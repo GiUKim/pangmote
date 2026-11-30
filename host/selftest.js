@@ -1943,6 +1943,15 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         check('same network: a loader given the address connects through the host\'s relay, the page and the session use it, no STUN, the access log says so',
           in1 && s1.relay === 'lan' && s1.server === `http://127.0.0.1:${port}` && hs1 && hs1.relay === 'lan' && hs1.ice === 0 && acc.some((e) => e.relay === 'lan'),
           JSON.stringify({ s1, hs1, acc: acc.map((e) => e.relay || '-') }));
+        // Same-network mode (host.js lanModeOn): such a session, on a Windows host with native capture, sends H.264 from the
+        // graphics card (its images handed over on the card); elsewhere it is like any other. Its path is read once it is
+        // up and remembered for this client's next connection.
+        let lm = null;
+        for (let i = 0; i < 20 && !(lm && lm.path); i++) { await sleep(500); lm = await hjs('session ? { from: session.codecFrom, codec: session.codec, rate: session.rateX || 1, want: LAN_RATE, gpu: !!session.gpu, path: session.path || "", key: session.lanKey, seen: !!lanSeen()[session.lanKey] } : null'); }
+        const winNative = await hjs('cfg.hostOs.os === "windows" && !!api.nativeCapture() && !nativeOff()');
+        check('same-network mode: the session through the relay for the network is taken for one, sends H.264 from the graphics card on a Windows host with native capture (else as usual), and its path is read as the network\'s and remembered',
+          !!lm && lm.path === 'lan' && lm.seen && (winNative ? lm.from === 'lan' && lm.codec === 'H264' && lm.rate === lm.want && lm.gpu : lm.from !== 'lan' && !lm.gpu),
+          JSON.stringify({ lm: lm && { ...lm, key: !!lm.key }, winNative }));
         await l1.close();
         // An address nobody answers on: the public relay, a moment later.
         const dead = http.createServer();
@@ -1954,6 +1963,14 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         let [in2, s2] = await l2.nuntil((x) => x.state === 'connected' && x.frames > 10, 40);
         check('same network: an address nobody answers on falls back to the public relay at once', in2 && s2.relay === 'main' && !s2.server && Date.now() - t1 < 30000, JSON.stringify(s2));
         await l2.close();
+        // An address that never answers at all (the office's seen from home: nothing there, no refusal): the loader's relay is
+        // asked alongside after LAN_HEAD (0.3 s), so this costs a moment, not the 4 s the network's addresses get at most.
+        const t2b = Date.now();
+        const l2b = await openLoader(`${['10', '255', '255', '1'].join('.')}:7264`); // (from its parts: the leak scan)
+        let [in2b, s2b] = await l2b.nuntil((x) => !!x.relay, 20);
+        const took2b = Date.now() - t2b;
+        check('same network: an address that never answers costs a moment only (the public relay is asked alongside)', in2b && s2b.relay === 'main' && took2b < 3500, `${took2b} ms, ${JSON.stringify(s2b)}`);
+        await l2b.close();
         // This network only: the public relay is left; the QR card says why it is off; then back.
         await sleep(3500); // turning on is refused for 3 s after a session (main.js remoteNow): not in an isolated run, but the page settles
         const only = await lanSet({ on: true, only: true });
@@ -2415,6 +2432,12 @@ window.mrShell = {
         if (lanSet) {
           check('same network: a PC of the client app\'s list with an address on this network connects there, with its token', lanPort > 0 && conn3.length >= 1 && conn3.every((e) => e.relay === 'lan'),
             `port ${lanPort}; relays of the connections: ${JSON.stringify(conn3.map((e) => e.relay || 'public'))}; relay counts before ${JSON.stringify(lanStats0)}, after ${JSON.stringify(lanState().stats)}; host routes ${JSON.stringify(await hostWin.webContents.executeJavaScript('[...routes.values()].map((r) => r.kind)'))}`);
+          // Its connection ran on this network, so the host told the app its addresses there (lanLearned), kept for the PC.
+          let learned = '';
+          for (let i = 0; i < 10 && !learned; i++) { try { learned = (JSON.parse(fs.readFileSync(path.join(prof, 'hosts.json'), 'utf8')).hosts[0] || {}).lanAuto || ''; } catch {} if (!learned) await sleep(500); }
+          const told = lanState().targets || [];
+          check('same network: the host tells the client app its addresses on the network once the connection ran there, and the app keeps them for that PC',
+            told.length > 0 && learned.split(', ').length === Math.min(4, told.length) && learned.split(', ').every((a) => told.includes(a)), `told ${told.length}, kept ${learned ? learned.split(', ').length : 0}`);
           await lanSet({ on: false, only: false }); // from here on its address answers nothing: the app falls back to the public relay
           await sleep(1000);
         }

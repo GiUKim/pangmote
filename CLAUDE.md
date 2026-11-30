@@ -805,6 +805,51 @@ the client app instead).
     (`pc` is '' then) and the exported file lists the addresses only.
     Not tried: a Windows host whose firewall has no rule yet (its prompt when the port opens), group policy rules, a
     real closed network, IPv6 addresses, a PC name resolved by another PC.
+  - **The loader asks the network first** (from the second commit of the day): the network's addresses get `LAN_HEAD`
+    (300 ms) to themselves, then the loader's own relay is asked alongside, and once that one is open the network gets
+    `LAN_GRACE` (400 ms) more (`pickRelay`). A reachable address opens in some tens of ms and nothing goes to the
+    internet at all; one that never answers (the office's address seen from home: nothing there, no refusal) costs a
+    moment instead of the 4 s (`LAN_WAIT`) it had before. The self-test times such an address (a black hole, from its
+    parts for the leak scan): under 3.5 s to the page.
+  - **Addresses learned by the client app**: once a session's path is read as the network's (`lanPath`, below) and the
+    relay for the network is open, the host tells the client its addresses there over the session's channel
+    (`{t:'lan', addrs}`, main.js `lanTargets` via `lanState().targets`); the page hands them to the app
+    (`mrShell.lanLearned`, a page a release signed only: they say where the app connects next time), which keeps them per
+    PC apart from what the person typed (`hosts.json` `lanAuto`; `lanAll` = typed first, then learned, 4 at most), and
+    its next connection to that PC tries them first. Only after the path was seen on the network: at home the app would
+    otherwise try the office's addresses (which `LAN_HEAD` makes cheap anyway). The list shows them as "같은 망(자동)".
+  - **Same-network mode** (`host.js` "same-network mode", config `lanMode: 'auto'|'off'`; the user's go-ahead after the
+    two-machine bench, "권고안대로 진행"): a session whose picture runs on the network, on a Windows host with native
+    capture, is sent as H.264 from the graphics card with its images handed over on the card (the GPU hand-over, which was
+    an experiment until then, see "Native capture"), at the usual bitrate, instead of AV1 from the processor.
+    - Measured 2026-11-30, this PC (i9-9900K, RTX 3060) as the host, the Linux PC as the client (Electron 45.3.4 under Xvfb,
+      software decoding, a desktop of the person's running there too), `bench-run.js --remote`, `--net=direct`, five runs
+      each, AV1 -> H.264 from the card: frames shown while scrolling 41-47 -> 57-60; scroll delay p50 68-94 (median 84)
+      -> 47-86 (57) ms; typing 50-63 (53) -> 46-54 (49) ms; the host's processor 16-20% -> 6%; the quality test: settled
+      37 -> 41 dB (medians), a dragged window 34 -> 37 dB, but a scrolling page 40 -> 32 dB and "good" (35 dB) after a big
+      change after about 1.5 s instead of 0.5. More bitrate made scrolling slower with that client: 1.5x p50 84-119 ms,
+      2x 117-126, 3x (H264HQ) 115-134; their quality runs came out of line (every run settled at exactly 35.1 dB, the first
+      picture three times sooner) and were not used. Before these, two runs each had shown no clear difference in delay:
+      the runs spread more than the settings did. So `LAN_RATE` is 1. Not measured: a Windows client (hardware
+      decoding; it may well take more bitrate), other graphics cards (AMD, Intel), a Wi-Fi network.
+    - The codec is chosen with the offer, before the path is known, so it is predicted (`lanPredict`): the hello came
+      through the relay for the network ('relay'), or this client's last connection ran on the network ('seen':
+      `mr_lan_seen` in the host page's storage, a device by its id, a page by its key, 30 days, 100 entries). Without a
+      codec chosen by the client or the config (they win), `pickCodec` then gives `{ codec: 'H264', rateX: LAN_RATE,
+      codecFrom: 'lan' }` and the session's loops get `gpu` (`s.gpu`; config `capture: 'gpu'` still does it for all).
+    - Once connected, every stats reading until it is known: `lanPath` reads the pair in use. This host's end must be one of
+      its own private addresses (candidate type 'host'), the client's no TURN server, the round trip 8 ms at most. The
+      client's address often hides behind an mDNS name, so this side and the time decide. A path on the network is
+      remembered (and the addresses told, above), a 'seen' guess that was wrong is forgotten, and a session that guessed
+      wrong keeps its codec until it is made anew (no reconnect only for that).
+    - A software H.264 encoder (`powerEfficientEncoder` false or OpenH264 in `encoderImplementation`, both hidden by
+      Chromium unless the page captures through the browser) or the processor limiting it for 10 s ends the mode for the
+      host page's life (`lanNoHw`). GitHub's Windows runner has no graphics card: there the self-test's session in this
+      mode runs on the read-back path (the loop falls back by itself) and OpenH264.
+    - The diagnostics report says the codec came from 'lan' ("같은 망 연결"); the host log says when it is used, when a
+      guess was wrong, and when the next connection will use it.
+    - `--capture-gpu` (isolated runs): every session hands its images over on the card, to run the whole self-test that
+      way (every monitor, renegotiations, the lock screen's pictures); no other check turned the GPU hand-over on before.
   - Not built: the Android app on the network (its loader, and cleartext HTTP in its WebView), discovery by broadcast or
     mDNS (left out on purpose: nothing announces a host on the network), updates inside a closed network (the shell's
     updater asks GitHub every 6 h and fails quietly; new versions go in by hand), TURN on the network.
@@ -1426,7 +1471,7 @@ the client app instead).
   Chromium, V8, ANGLE, Dawn and Skia; 45.3.3 Node 24.22.3; 45.3.4 a leak fix). A new shell identity: installed
   apps take the new package through the shell swap. The self-test passed on it (78 checks with
   `--client-app-check`). koffi stays 2.16.3 (it belongs to the shell; nothing in 2.16.4 called for a change).
-- **The GPU hand-over** (`capture: 'gpu'`, an experiment of 2026-11-18, off by default): `mc_next_gpu`
+- **The GPU hand-over** (`capture: 'gpu'`, an experiment of 2026-11-18; from 2026-11-30 what same-network mode uses on a Windows host, see "The host's own relay for its network"; off by default otherwise): `mc_next_gpu`
   copies each image on the graphics card into a new texture shared by an NT handle; the preload imports it
   with Electron's `sharedTexture.subtle.importSharedTexture` (the page's process loaded the DLL, so the
   handle is that process's, as Electron's design note allows) as a VideoFrame that stays on the graphics
@@ -1934,6 +1979,7 @@ Run from `host/` with Electron's env var cleared.
 | `node release/test-pagecheck.js` | The client app's check of a host's page (`client/pagecheck.js`): signed by a release key or not, a changed statement, another page, a manifest that is no statement; and that `release/build.js` signs the page a host builds for the default relay (a real build with a test key). Seconds |
 | `node release/test-qr.js`, `node release/test-totp.js` | The QR codes (`host/qr.js`) against the standard's worked example, format and version information and the layout; the one-time codes (`host/totp.js`) against RFC 6238's test values, base32, recovery codes. For the opt-in authenticator app of "Devices". A second |
 | `node release/test-lanrelay.js` | The host's own relay for its network (`host/lanrelay.js`) on 127.0.0.1: only the host's topics pass, both ways, in signal.js's format; made-up addresses outside the network cut off; limits; keepalive; a busy port. A second |
+| `electron . --selftest --capture-gpu` | The whole self-test with every session's images handed over on the graphics card (the GPU hand-over that same-network mode uses on Windows): every monitor, renegotiations, the lock screen's pictures |
 | `electron . --localtest --no-client --lan [--lan-only] [--lan-port=N]` | A local trial whose own relay for the network is open on every address (TCP 7264 unless given): a client on another PC of the network connects with the trial's loader plus `lan=<this PC>` in its preset. `--lan-only` leaves the trial's relay out, as a closed network would. It opens a port to the network: on the person's PC only when they agreed |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
 | `node release/test-watchdog.js` | The host's watchdog (`host/watchdog.js`) in plain Node with a fake host that starts it as `main.js` does: a quit on purpose, an end without a word, `abort()`, an older host's marker, the limit of 3 restarts in 30 minutes. Half a minute |
@@ -2107,7 +2153,8 @@ try) is unchanged: loaders handed out cannot change, and the client app's loader
 relay for its network" under Gotchas), with exactly the messages, topics and keys above. A loader learns its addresses
 from its field `#lan`, the preset `lan=<name[:port]>,...` or `mrShell.bootLan()`, tries them before its own relay, and
 hands the page `__mrBoot.server` (an origin) when the host answered there (a device's `server` likewise); the page
-connects there. The host answers each message on the relay it came by.
+connects there. The host answers each message on the relay it came by. Once a session runs on the network the host tells
+the client its addresses there on the `input` channel (`{t:'lan', addrs}`), which the client app keeps for that PC.
 
 Data channel `input` (JSON text):
 

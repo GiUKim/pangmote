@@ -354,6 +354,13 @@ function setupIpc() {
   // The PC's address on this network, which the loader tries before its own relay (from 2026-11-30): no secret, but
   // only for the window of that PC, like the rest.
   ipcMain.handle('shell:bootLan', (e) => { const s = listed(e); return s && list.lan ? list.lan(s.host) : ''; });
+  // Addresses the host told on its own once the connection was seen to run on its network (host.js lanPath). Only from a
+  // page a release signed: they say where this app connects next time (no secret goes there, but it is still a place).
+  ipcMain.handle('shell:lanLearned', (e, addrs) => {
+    const s = listed(e);
+    if (!s || !signedPage(e) || !list.lanLearned || !Array.isArray(addrs)) return false;
+    return list.lanLearned(s.host, addrs.filter((a) => typeof a === 'string').slice(0, 4).join(', '));
+  });
   // Only a page a release signed takes part in device tokens (a page from someone posing as the host must not
   // leave this app a token of theirs, nor make it let go of the key).
   ipcMain.handle('shell:deviceHello', (e) => (listed(e) && signedPage(e) && list.hello ? list.hello() : null));

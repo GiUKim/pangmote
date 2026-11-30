@@ -45,7 +45,8 @@
 // From 2026-11-30 a host may also take these messages itself, for the PCs of its network (host/lanrelay.js: a closed
 // network has no way to the public relay). The field "같은 망 주소" (or the file's preset `lan=`, as the host window's
 // "클라이언트 파일 내보내기" writes it, or the client app's address for that PC: mrShell.bootLan) names it: those addresses are
-// tried first, all at once, and the first that takes this key's topic is used, else the relay this file is built for.
+// tried first, all at once (this file's relay alongside after LAN_HEAD), and the first that takes this key's topic is
+// used, else the relay this file is built for.
 // The page is told which (__mrBoot.server), and its device token too. Everything is sealed the same way there.
 // The texts of this file and of the page are in every language (host/i18n.js and its catalogs, put in by
 // build-client.js from 0.9.6 on): this one is said in this PC's language, and the page gets its catalog
@@ -56,9 +57,11 @@
 /*__I18N_JS__*/
 const SERVER = '__SERVER__';
 const $ = (id) => document.getElementById(id);
-// A host's own relay on this network (host/lanrelay.js): its usual port, and how long its addresses are tried before
-// the relay this file is built for.
-const LAN_PORT = 7264, LAN_WAIT = 4000;
+// A host's own relay on this network (host/lanrelay.js): its usual port; how long its addresses have to themselves
+// before the relay this file is built for is asked too (a reachable one opens in some tens of ms, and then nothing
+// goes to the internet at all; one that cannot be reached, as the office's seen from home, then costs no more than
+// this); how much longer they get once that relay is open; and how long they are tried at most.
+const LAN_PORT = 7264, LAN_HEAD = 300, LAN_GRACE = 400, LAN_WAIT = 4000;
 // What was typed (names or addresses, with a port or not, separated by commas or spaces) -> ['http://host:port', ...]
 function lanList(text) {
   const out = [];
@@ -76,16 +79,18 @@ function lanList(text) {
   }
   return out;
 }
-// The first of those that takes this key's topic, with its subscription open: { server, chan }; null after LAN_WAIT,
-// or as soon as every one refused (the host's relay answers 404 to a topic not its own; nothing else is there).
+// The first of those that takes this key's topic, with its subscription open. done: { server, chan }, or null after
+// LAN_WAIT, as soon as every one refused (the host's relay answers 404 to a topic not its own; nothing else is
+// there), or when cancelled; cancel(): the tries still going are given up.
 function lanFirst(list, keys, onMessage) {
-  return new Promise((resolve) => {
+  let finish = () => {};
+  const done = new Promise((resolve) => {
     if (!list.length) return resolve(null);
-    let left = list.length, done = false;
+    let left = list.length, over = false;
     const all = [];
-    const finish = (win) => {
-      if (done) return;
-      done = true;
+    finish = (win) => {
+      if (over) return;
+      over = true;
       clearTimeout(timer);
       for (const x of all) if (!win || x !== win.chan) x.close();
       resolve(win);
@@ -94,12 +99,35 @@ function lanFirst(list, keys, onMessage) {
     for (const server of list) {
       const c = RD.channel({
         server, subTopic: keys.topicClient, pubTopic: keys.topicHost, rxKey: keys.h2c, txKey: keys.c2h, onMessage,
-        onState: (st) => { if (st !== 'retry' || done) return; c.close(); if (--left === 0) finish(null); },
+        onState: (st) => { if (st !== 'retry' || over) return; c.close(); if (--left === 0) finish(null); },
       });
       all.push(c);
       c.ready.then(() => finish({ server, chan: c }));
     }
   });
+  return { done, cancel: () => finish(null) };
+}
+const pause = (ms, v) => new Promise((r) => setTimeout(() => r(v), ms));
+// The relay to talk through, with its subscription open: { server, chan, near } (near: the host's own on this network).
+// The network's addresses first (LAN_HEAD to themselves), then this file's relay alongside; once that one is open the
+// network gets LAN_GRACE more. Throws when none opens in 10 s.
+async function pickRelay(lans, keys, onMessage) {
+  const probe = lanFirst(lans, keys, onMessage);
+  const early = lans.length ? await Promise.race([probe.done, pause(LAN_HEAD, undefined)]) : null;
+  if (early) return { ...early, near: true };
+  const main = RD.channel({ server: SERVER, subTopic: keys.topicClient, pubTopic: keys.topicHost, rxKey: keys.h2c, txKey: keys.c2h, onMessage });
+  const mainOpen = main.ready.then(() => 'main');
+  const late = pause(10000, 'timeout');
+  let r = early === undefined ? await Promise.race([probe.done, mainOpen, late]) : await Promise.race([mainOpen, late]);
+  if (r === 'main' && early === undefined) r = (await Promise.race([probe.done, pause(LAN_GRACE, null)])) || 'main';
+  else if (r === null) r = await Promise.race([mainOpen, late]); // every address of the network refused
+  probe.cancel();
+  if (r && typeof r === 'object') { main.close(); return { ...r, near: true }; }
+  if (r === 'main') return { server: SERVER, chan: main, near: false };
+  main.close();
+  throw new Error(lans.length
+    ? tl('같은 망 주소에 연결하지 못했고, 인터넷의 중개 서버에도 연결할 수 없습니다. 호스트 창의 "같은 망에서 접속"이 켜져 있는지, 주소와 방화벽을 확인하세요.')
+    : tl('중개 서버에 연결할 수 없습니다'));
 }
 let relayUsed = SERVER; // the relay the host answered through (the page and a device token use it too)
 const store = {
@@ -203,15 +231,10 @@ async function go(fresh) {
         fail(tl('호스트에서 클라이언트 화면을 받지 못했습니다. 다시 시도해 주세요.'));
       }
     };
-    const near = await lanFirst(lans, keys, onMessage);
-    if (near) { chan = near.chan; relayUsed = near.server; }
-    else {
-      relayUsed = SERVER;
-      chan = RD.channel({ server: SERVER, subTopic: keys.topicClient, pubTopic: keys.topicHost, rxKey: keys.h2c, txKey: keys.c2h, onMessage });
-      await Promise.race([chan.ready, new Promise((_, rej) => setTimeout(() => rej(new Error(lans.length
-        ? tl('같은 망 주소에 연결하지 못했고, 인터넷의 중개 서버에도 연결할 수 없습니다. 호스트 창의 "같은 망에서 접속"이 켜져 있는지, 주소와 방화벽을 확인하세요.')
-        : tl('중개 서버에 연결할 수 없습니다'))), 10000))]);
-    }
+    const picked = await pickRelay(lans, keys, onMessage);
+    const near = picked.near;
+    chan = picked.chan;
+    relayUsed = picked.server;
     if (device) device.server = relayUsed;
     await chan.send({ t: 'ver', sid, ts: Date.now(), have });
     setTimeout(() => {

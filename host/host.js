@@ -365,7 +365,7 @@ async function openNativeLoops(s, sources) {
   for (let i = 0; i < sources.length; i++) {
     const r = await new Promise((done) => {
       nativeOpening.set(i, done);
-      port.postMessage({ t: 'open', i, x: sources[i].x + 8, y: sources[i].y + 8, gap: Math.max(0, Number(cfg.captureGap) || 0), gpu: cfg.capture === 'gpu', keep: keepAliveMs(),
+      port.postMessage({ t: 'open', i, x: sources[i].x + 8, y: sources[i].y + 8, gap: Math.max(0, Number(cfg.captureGap) || 0), gpu: !!s.gpu, keep: keepAliveMs(),
         rect: { x: sources[i].x, y: sources[i].y, w: sources[i].width, h: sources[i].height } });
       // A capturer that has not answered in 4 s is not asked again: its answer, should it still come,
       // would be taken for the answer to a later request.
@@ -460,15 +460,97 @@ const CODECS = ['H264', 'VP9', 'AV1', 'VP8'];
 // change (50 dB and more in the bench, where AV1 levels off near 42 dB); on any slower link it is
 // the worst choice, because of the bursts described above.
 // `codecFrom` says whose choice it was ('client', 'config', 'auto'), for the diagnostics.
-function pickCodec(hello) {
+// lan: the session is expected to run on the local network (see "same-network mode" below): without a choice of the
+// client's or the config's, H.264 from the graphics card ('lan').
+function pickCodec(hello, lan) {
   const ok = (c) => c === 'H264HQ' || CODECS.includes(c);
   const want = ok(hello.codec) ? hello.codec : ok(cfg.codec) ? cfg.codec : '';
   const codecFrom = !want ? 'auto' : want === hello.codec ? 'client' : 'config';
   if (want === 'H264HQ') return { codec: 'H264', hq: true, codecFrom };
   if (want) return { codec: want, hq: false, codecFrom };
+  if (lan) return { codec: 'H264', hq: false, rateX: LAN_RATE, codecFrom: 'lan' };
   let av1 = false;
   try { av1 = RTCRtpSender.getCapabilities('video').codecs.some((c) => c.mimeType.toLowerCase() === 'video/av1'); } catch {}
   return { codec: av1 && navigator.hardwareConcurrency >= 8 ? 'AV1' : 'H264', hq: false, codecFrom };
+}
+// ---- same-network mode (2026-11-30; the user's go-ahead after the two-machine bench, CLAUDE.md "Same-network mode") ----
+// A connection whose picture runs on the local network has bandwidth to spare and a round trip of a millisecond. On a
+// Windows host with native capture such a session is sent as H.264 from the graphics card, its images handed over on
+// the card (the GPU hand-over, preload.js), at the usual bitrate (LAN_RATE), instead of AV1 from the processor.
+// Measured 2026-11-30 between this PC (i9-9900K, RTX 3060) and the Linux PC as the client (software decoding under Xvfb),
+// five runs each, AV1 -> H.264 from the card: 41-47 -> 57-60 frames shown while scrolling, scroll delay p50 about
+// 84 -> 57 ms, typing about 53 -> 49 ms, the host's processor 16-20% -> 6%, a still picture settling sharper (about
+// 37 -> 41 dB) and a dragged window too (34 -> 37 dB); but a scrolling page blurrier (about 40 -> 32 dB) and the picture
+// after a big change "good" (35 dB) only after about 1.5 s instead of 0.5. More bitrate (1.5x, 2x, 3x = H264HQ) made
+// scrolling slower with that client (p50 84-134 ms), so the usual bitrate it is. The codec is chosen
+// with the offer, before the path is known, so the path is predicted: the request came through this host's relay for
+// its network, or this client's last connection ran on the network (lanSeen: a device by its id, a page by its key).
+// Once connected the path is read (lanPath) and remembered for the next connection; a session that got it wrong keeps
+// its codec until it is made anew. A software H.264 encoder (no graphics card's) ends the mode for this host's page.
+const LAN_SEEN_KEY = 'mr_lan_seen', LAN_SEEN_MS = 30 * 86400e3;
+// The bitrate such a session gets, as a multiple of the usual (see the bench figures above).
+const LAN_RATE = 1;
+let lanNoHw = false;
+function lanSeen() {
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(LAN_SEEN_KEY) || '{}') || {}; } catch {}
+  return m && typeof m === 'object' ? m : {};
+}
+function lanSeenSet(key, on) {
+  if (!key) return;
+  const m = lanSeen(), now = Date.now();
+  if (on) m[key] = now; else delete m[key];
+  const keep = Object.entries(m).filter(([, t]) => now - t < LAN_SEEN_MS).sort((a, b) => b[1] - a[1]).slice(0, 100);
+  try { localStorage.setItem(LAN_SEEN_KEY, JSON.stringify(Object.fromEntries(keep))); } catch {}
+}
+const now30 = (t) => Number(t) > 0 && Date.now() - Number(t) < LAN_SEEN_MS;
+const lanKeyOf = (hello, route) => (route.kind === 'device' ? 'dev:' + route.id : typeof hello.pk === 'string' && hello.pk ? 'pk:' + hello.pk.slice(-64) : '');
+// Why the session is expected on the network: 'relay' (it came through this host's relay for it), 'seen', or ''.
+function lanPredict(hello, route) {
+  if (route.relay === 'lan') return 'relay';
+  const k = lanKeyOf(hello, route);
+  return k && now30(lanSeen()[k]) ? 'seen' : '';
+}
+const lanModeOn = () => cfg.lanMode !== 'off' && !!cfg.hostOs && cfg.hostOs.os === 'windows' && !lanNoHw && cfg.capture !== 'engine' && !nativeOff() && !!api.nativeCapture();
+const privateAddr = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(a) || /^(f[cd][0-9a-f]{2}|fe80):/i.test(a);
+// Whether the connection runs on the local network: this host's end of the pair in use is one of its own private
+// addresses (not one a router or a TURN server stands for), the client's end is no TURN server, and the round trip is
+// that of a network (8 ms at most; Wi-Fi included). The client's address often hides behind an mDNS name, so this
+// host's side and the time decide. null: not known yet.
+function lanPath(rep) {
+  let out = null;
+  rep.forEach((r) => {
+    const pair = r.type === 'transport' && r.selectedCandidatePairId ? rep.get(r.selectedCandidatePairId) : null;
+    if (!pair || pair.currentRoundTripTime == null) return;
+    const lc = rep.get(pair.localCandidateId), rc = rep.get(pair.remoteCandidateId);
+    if (!lc || !rc) return;
+    out = lc.candidateType === 'host' && rc.candidateType !== 'relay' && privateAddr(String(lc.address || lc.ip || '')) && pair.currentRoundTripTime <= 0.008;
+  });
+  return out;
+}
+// After connecting (every stats reading): the path, once known, is remembered for this client's next connection, and on
+// the network the client app is told this host's addresses there (its next connection tries them first; only while the
+// relay for the network is open). A session in this mode whose H.264 encoder turns out to be software (no graphics
+// card's; or the processor limits it for 10 s) ends the mode for this host's page: the next session uses the default.
+function lanFollowUp(s, rep, enc) {
+  if (s.path == null) {
+    const p = lanPath(rep);
+    if (p != null) {
+      s.path = p ? 'lan' : 'wan';
+      if (p) lanSeenSet(s.lanKey, true);
+      else if (s.lanGuess === 'seen') lanSeenSet(s.lanKey, false);
+      if (!p && s.codecFrom === 'lan') log(t('같은 망으로 예상했지만 이 연결은 같은 망 밖을 거칩니다 — 다음 연결부터는 기본 방식으로 보냅니다'));
+      if (p && !s.lanGuess && lanModeOn() && s.codecFrom === 'auto') log(t('같은 망 연결입니다 — 다음 연결부터 그래픽카드의 H.264로 보냅니다'));
+      if (p && lanNow && lanNow.listening && Array.isArray(lanNow.targets) && lanNow.targets.length) txTo(s, { t: 'lan', addrs: lanNow.targets.slice(0, 4) });
+    }
+  }
+  if (s.codecFrom === 'lan' && !lanNoHw) {
+    s.lanCpu = enc.cpu ? (s.lanCpu || 0) + 1 : 0;
+    if (enc.softEnc || s.lanCpu >= 5) {
+      lanNoHw = true;
+      log(t('이 PC의 H.264가 그래픽카드가 아닌 CPU로 인코딩되어 같은 망 방식을 끕니다 — 다음 연결부터 기본 방식으로 보냅니다'));
+    }
+  }
 }
 function preferCodec(pc, codec) {
   const want = 'video/' + codec.toLowerCase();
@@ -494,7 +576,7 @@ function encodingPlan(s) {
     const f = need.w > 0 && need.h > 0 ? Math.max(src.width / need.w, src.height / need.h) : 1;
     const scale = SCALE_STEPS.filter((x) => x <= f + 0.01).pop() || 1;
     const px = (src.width / scale) * (src.height / scale);
-    return { scale, mbps: Math.max(1.5, cfg.mbpsPer1080p * (s.hq ? 3 : 1) * Math.pow(px / (1920 * 1080), 0.75)) };
+    return { scale, mbps: Math.max(1.5, cfg.mbpsPer1080p * (s.hq ? 3 : s.rateX || 1) * Math.pow(px / (1920 * 1080), 0.75)) };
   });
   const total = plan.reduce((a, p) => a + (p ? p.mbps : 0), 0);
   if (total > cfg.maxTotalMbps) for (const p of plan) if (p) p.mbps *= cfg.maxTotalMbps / total;
@@ -970,6 +1052,14 @@ async function startSession(hello, route) {
   // Files the client drags or pastes in come on channels it opens (see receiveUpload).
   pc.ondatachannel = (e) => { if (e.channel.label === 'upload' && session === s) receiveUpload(s, e.channel); else try { e.channel.close(); } catch {} };
 
+  // The codec, and whether the images go to it on the graphics card (the GPU hand-over): a session expected on the local
+  // network sends H.264 from the card that way (see "same-network mode"); config `capture: 'gpu'` does it for every one.
+  s.lanKey = lanKeyOf(hello, route);
+  s.lanGuess = lanPredict(hello, route);
+  Object.assign(s, pickCodec(hello, !!s.lanGuess && lanModeOn()));
+  s.gpu = cfg.capture === 'gpu' || s.codecFrom === 'lan';
+  if (s.codecFrom === 'lan') log(t('같은 망 연결로 보고 그래픽카드의 H.264로 보냅니다 (더 부드럽고, 이 PC의 CPU를 덜 씁니다)'));
+
   // The native capturer when it is there: its images carry no pointer, so nothing has to be hidden
   // on this PC. Otherwise the engine's capturer, with this PC's pointer hidden before capture
   // starts, so that the frames carry no pointer (see input.js).
@@ -980,7 +1070,6 @@ async function startSession(hello, route) {
   s.cursorHidden = s.native ? true : await api.hideCursor(true);
   if (session !== s) return;
   log(s.native ? t('화면 캡처: 네이티브') : t('화면 캡처: 기본(브라우저 엔진) — {0}', s.capWhy));
-  Object.assign(s, pickCodec(hello));
   const refine = s.codec === 'AV1' ? (cfg.refine === 'always' ? 'always' : cfg.refine !== false) : false;
 
   // The lock screen or a permission prompt has the screen: the engine's capture, which brings the sound,
@@ -1068,7 +1157,7 @@ async function startSession(hello, route) {
     if (pc.connectionState !== 'connected') { stallForget(s); return; } // the readings stalled() compares follow each other
     const rep = await pc.getStats();
     if (session !== s) return;
-    let bytes = 0, fps = [], impl = '', codecId = '', rtt = null, kind = '', limit = '', avail = 0, target = 0;
+    let bytes = 0, fps = [], impl = '', codecId = '', rtt = null, kind = '', limit = '', avail = 0, target = 0, softEnc = false;
     const mons = {}, encoded = {};
     rep.forEach((r) => {
       if (r.type === 'outbound-rtp' && r.kind === 'video') {
@@ -1080,6 +1169,7 @@ async function startSession(hello, route) {
         }
         bytes += r.bytesSent; fps.push([Number(r.mid) || 0, r.active === false ? '–' : Math.round(r.framesPerSecond || 0)]);
         impl = r.encoderImplementation || impl; codecId = r.codecId || codecId;
+        if (r.powerEfficientEncoder === false) softEnc = true;
         if (r.qualityLimitationReason && r.qualityLimitationReason !== 'none') limit = r.qualityLimitationReason;
       }
       // The pair in use. (Several pairs can be "nominated" when a machine has several addresses.)
@@ -1089,6 +1179,7 @@ async function startSession(hello, route) {
     const codec = codecId && rep.get(codecId) ? rep.get(codecId).mimeType.replace('video/', '') : '';
     const now = performance.now();
     if (stalled(s, encoded)) return; // the session is made anew (see stalled)
+    lanFollowUp(s, rep, { softEnc: softEnc || /openh264/i.test(impl), cpu: limit === 'cpu' });
     // Host-side numbers for the client's diagnostics report.
     s.lastHs = { codec, from: s.codecFrom, enc: impl, availMbps: +(avail / 1e6).toFixed(1), targetMbps: +(target / 1e6).toFixed(1), rtt: rtt != null ? Math.round(rtt * 1000) : null, mons,
       cap: s.native ? 'native' : 'engine', ...(s.native ? {} : { capWhy: String(s.capWhy || '').slice(0, 120) }), ...(stallRenews ? { stalls: stallRenews } : {}) };

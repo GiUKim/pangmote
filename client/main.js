@@ -332,7 +332,8 @@ function listMode() {
     key: (id) => hosts.key(id),
     device: (id) => (hosts.keyKept(id) ? null : hosts.device(id)),
     // The PC's address on this network (its host's own relay, host/lanrelay.js): tried first by its window's loader.
-    lan: (id) => hosts.lan(id),
+    lan: (id) => hosts.lanAll(id),
+    lanLearned: (id, lan) => { const ok = hosts.setLanAuto(id, lan); if (ok) changed(); return ok; },
     hello: () => deviceHello(),
     // Whether that PC's host has sent a page a release signed (client/pagecheck.js decide).
     signedSeen: (id) => hosts.signedSeen(id),

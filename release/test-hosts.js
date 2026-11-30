@@ -67,6 +67,12 @@ const crypt = (opts = {}) => ({
   h = mk();
   check('the list is the same after reading the file again', h.list().length === 2 && (await h.key(a.id)) === k1 && (await h.key(b.id)) === k2 && h.get(b.id).lastAt === 5000 && h.lan(b.id).startsWith('DESKTOP-AB1'));
   check('an address taken away is gone', h.setLan(b.id, '') && h.lan(b.id) === '' && h.setLan(b.id, `DESKTOP-AB1, ${n1}:7300`));
+  // What the host told by itself once a connection ran on its network: kept apart, tried after the person's own.
+  const n2 = ['10', '1', '2', '9'].join('.');
+  check('learned addresses are kept apart from the typed ones, cleaned, and written only when they change', h.setLanAuto(b.id, `${n2}:7264 bad!x DESKTOP-AB1`) && h.get(b.id).lanAuto === `${n2}:7264, DESKTOP-AB1`
+    && h.get(b.id).lan === `DESKTOP-AB1, ${n1}:7300` && !h.setLanAuto(b.id, `${n2}:7264, DESKTOP-AB1`) && !h.setLanAuto('nosuchidhere', 'x'));
+  check('every address to try: the typed ones first, then the learned, none twice, 4 at most', h.lanAll(b.id) === `DESKTOP-AB1, ${n1}:7300, ${n2}:7264`
+    && (h.setLanAuto(b.id, 'a b c d') && h.lanAll(b.id).split(', ').length === 4) && h.setLanAuto(b.id, '') && h.lanAll(b.id) === h.lan(b.id));
 
   const k3 = key();
   const sk = await h.setKey(a.id, k3);

@@ -9,6 +9,7 @@
 "이 클라이언트에서 고름": {"en":"chosen on this client"},
 "호스트 설정": {"en":"host setting"},
 "자동": {"en":"automatic"},
+"같은 망 연결": {"en":"same-network connection"},
 "코덱: {0} · 인코더 {1} · 디코더 {2}": {"en":"Codec: {0} · encoder {1} · decoder {2}"},
 "대역폭: 수신 평균 {0} Mbps (최대 {1})": {"en":"Bandwidth: received avg {0} Mbps (max {1})"},
 "호스트 목표 {0} / 가용 {1} Mbps": {"en":"host target {0} / available {1} Mbps"},

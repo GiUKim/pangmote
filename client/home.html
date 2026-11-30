@@ -191,6 +191,7 @@
     <p id="lanText"></p>
     <label for="lanIn" data-i18n>같은 망 주소</label>
     <input id="lanIn" type="text" maxlength="200" placeholder="예: PC 이름 또는 IP 주소" spellcheck="false" autocomplete="off" data-i18n-placeholder>
+    <div class="hint" id="lanAutoNote"></div>
     <div class="btns">
       <button type="button" class="plain" id="lanCancel" data-i18n>취소</button>
       <button type="submit" class="primary" id="lanGo" data-i18n>저장</button>
@@ -276,6 +277,7 @@ function subOf(h) {
   const os = [h.osName, h.monitors > 0 ? t('모니터 {0}개', h.monitors) : '', h.paired ? t('기기로 등록됨') : ''].filter(Boolean).join(' · ');
   if (os) lines.push(os);
   if (h.lan) lines.push(t('같은 망: {0}', h.lan));
+  else if (h.lanAuto) lines.push(t('같은 망(자동): {0}', h.lanAuto));
   return lines.length ? lines : [t('접속하면 정보가 채워집니다')];
 }
 function card(h) {
@@ -492,6 +494,8 @@ function openLan(id) {
   lanFor = id;
   I18N.withName($('lanText'), t('{0}에 인터넷 없이 같은 망에서 접속할 때 쓰는 주소입니다. 호스트 PC의 Pangmote 창에서 "같은 망에서 접속"을 켜면 나오는 이름이나 주소를 넣으세요. 접속할 때 이 주소를 먼저 시도하고, 닿지 않으면 인터넷으로 접속합니다. 비워 두면 인터넷으로만 접속합니다.'), shown(h));
   $('lanIn').value = h.lan || '';
+  // Addresses the host told by itself once a connection ran on its network (tried after the person's own).
+  $('lanAutoNote').textContent = h.lanAuto ? t('같은 망으로 연결했을 때 호스트가 알려 준 주소(자동): {0}', h.lanAuto) : '';
   $('lanDlg').showModal();
   $('lanIn').focus();
 }

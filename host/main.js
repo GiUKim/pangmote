@@ -98,6 +98,8 @@ const DEFAULTS = {
   lanPort: 7264,        // its TCP port
   lanOnly: false,       // only the network: the public relay (`server`) is not used at all, nor STUN
   lanFrom: [],          // ranges (CIDR) that may reach that relay besides the private ones and this PC's own subnets
+  lanMode: 'auto',      // a session on the local network: H.264 from the graphics card, its images handed over on the card
+                        // (Windows, host.js "same-network mode") | 'off': as any other session
 };
 const CLIP_MAX = 60000;
 
@@ -1080,7 +1082,7 @@ function lanStop() {
 function lanState() {
   return {
     on: !!cfg.lanRelay, only: !!(cfg.lanRelay && cfg.lanOnly), listening: !!lan, port: lan ? lan.port : lanPortOf(), why: lanWhy,
-    url: lan ? `http://127.0.0.1:${lan.port}` : '', stats: lan ? lan.stats() : null,
+    url: lan ? `http://127.0.0.1:${lan.port}` : '', stats: lan ? lan.stats() : null, targets: lan ? lanTargets() : [],
     // This PC's name, when another PC can type it as an address (a name with Hangul in it cannot).
     pc: /^[A-Za-z0-9.-]{1,63}$/.test(os.hostname()) ? os.hostname() : '', fwAsked: !!lanFw, win: process.platform === 'win32', exe: path.basename(process.execPath),
     addrs: lanrelay.addresses(os.networkInterfaces()).slice(0, 8).map((a) => ({ ip: a.ip, iface: a.iface, virtual: a.virtual, fw: firewall.forIface(lanFw, a.iface) })),
@@ -1399,6 +1401,9 @@ else {
     cfg.viewOnly = input.viewOnlyReason(); // '' = input from the client is injected here
     if (cfg.viewOnly) console.warn(`[host] WARNING: the host is view-only, input from the client is not injected: ${cfg.viewOnly}`);
     if (BENCH) Object.assign(cfg, benchCfg.cfg || {});
+    // An isolated run whose every session hands its images over on the graphics card (the GPU hand-over, as same-network
+    // mode does), to run the whole self-test that way: every monitor, renegotiations, the lock screen's pictures.
+    if (ISOLATED && process.argv.includes('--capture-gpu')) cfg.capture = 'gpu';
     if (process.argv.includes('--cursor-check')) cfg.capture = 'engine'; // that check is about the engine's capturer; the native one never has the pointer in its images
     if (ISOLATED) cfg.hideHostCursor = false; // local trials share this PC's cursor with the person using it
     // A previous run that crashed while connected may have left the cursors hidden.

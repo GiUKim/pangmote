@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('mrShell', {
     bootDevice: () => ipcRenderer.invoke('shell:bootDevice'),
     // The PC's address on this network (its host's own relay; from 2026-11-30): the loader tries it first.
     bootLan: () => ipcRenderer.invoke('shell:bootLan'),
+    // The host told its addresses on this network once this connection was seen to run there: kept for this PC.
+    lanLearned: (addrs) => ipcRenderer.invoke('shell:lanLearned', addrs),
     deviceHello: () => ipcRenderer.invoke('shell:deviceHello'),
     devicePaired: (dev) => ipcRenderer.invoke('shell:devicePaired', dev),
     deviceVerified: (id) => ipcRenderer.invoke('shell:deviceVerified', id),
