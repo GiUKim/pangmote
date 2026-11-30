@@ -1,0 +1,14 @@
+{
+  "ko": [
+    "Windows 호스트에서 작업 관리자처럼 관리자 권한으로 실행된 창이 앞에 오면 원격 조종이 멈추던 문제를 고쳤습니다: 이제 클라이언트에 안내가 뜨고, 다른 창이나 작업 표시줄을 누르면 그쪽으로 넘어가며, 안내의 '이 창 최소화'로 그 창을 내릴 수 있습니다",
+    "그 창이 뜰 때 누르고 있던 키(Ctrl+Shift+Esc 등)가 호스트에 눌린 채 남던 문제도 고쳤습니다",
+    "관리자 권한 창 자체는 Windows의 보안 규칙 때문에 원격에서 누르거나 입력할 수 없습니다. 뒤에 깔린 관리자 권한 창을 누르면 그 창이 앞으로 오고 안내가 뜹니다",
+    "호스트를 이 버전으로 업데이트해야 적용됩니다"
+  ],
+  "en": [
+    "Fixed remote control freezing on a Windows host when a window running as administrator, such as Task Manager, came to the front: the client now says so, a click on another window or the taskbar switches to it, and the note's 'Minimize this window' puts that window away",
+    "Keys held while such a window came up (Ctrl+Shift+Esc, say) no longer stay held on the host",
+    "The administrator window itself still cannot be clicked or typed into remotely (a Windows security rule). Clicking one that lies behind other windows brings it to the front with the note",
+    "Update the host to this version"
+  ]
+}
