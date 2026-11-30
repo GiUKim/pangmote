@@ -43,7 +43,7 @@ const NEUTRAL = {
   ownFrame: () => null, windowPos: () => null, moveWindow: () => false, frameAction: () => false, mainThreadId: () => 0,
   // A window of a program running above this one (Windows: as administrator) in front, which keeps all injected
   // input out (see platform/win32.js). Elsewhere there is no such thing.
-  frontAbove: () => null, elevatedFront: () => null, leaveElevated: () => false, minimizeElevated: () => false,
+  frontAbove: () => null, elevatedFront: () => null, leaveElevated: () => false, raiseElevated: () => null, minimizeElevated: () => false,
 };
 const platformModule = { win32: './platform/win32', linux: './platform/linux' }[process.platform];
 const backend = { ...NEUTRAL, ...(platformModule ? require(platformModule) : {}) };
@@ -118,10 +118,12 @@ function record(entry, act) { if (dry) dry.push(entry); else act(); }
 // (the taskbar, the desktop, any program not above this one) brings that window to the front first and then goes in,
 // as a click at the PC would; presses on the elevated window itself, keys, the wheel and text are not injected (they
 // could not be) and their releases are not either; releases of what was pressed before are kept and sent the moment
-// nothing like it is in front any more (`lost`), the first message after or main's tick(). handle() says 'elevated'
-// for input it held back, so the client is told why nothing happens.
+// nothing like it is in front any more (`lost`), the first message after or main's tick(). A press on such a window
+// while it lies behind another one (Windows drops that press too) brings it to the front instead, as at the PC.
+// handle() says 'elevated' for input it held back, so the client is told why nothing happens.
 let blockedBy = () => backend.frontAbove(); // the dry run puts a stand-in here (opts.elevated)
 let leaveAt = (px, py) => backend.leaveElevated(px, py);
+let raiseAt = (px, py) => backend.raiseElevated(px, py);
 const INJECTS = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset']);
 const lostKeys = new Map(); // code -> key: releases Windows would have dropped, sent once nothing above is in front
 let lostButtons = 0;        // the same for mouse buttons (bits as buttonsDown)
@@ -315,13 +317,16 @@ function handle(text) {
   if (stormed(m, now)) { reset(); return 'storm'; }
   if (INJECTS.has(m.t)) { // a window of a program running as administrator in front: see blockedBy
     let above = blockedBy();
-    if (above && m.t === 'md' && BTN[m.b | 0] && !(buttonsDown & (1 << (m.b | 0)))) {
-      const t = target(m.d | 0, +m.x, +m.y), ok = !!t && leaveAt(t.px, t.py);
+    const press = m.t === 'md' && BTN[m.b | 0] && !(buttonsDown & (1 << (m.b | 0)));
+    const t = press ? target(m.d | 0, +m.x, +m.y) : null;
+    if (above && press) {
+      const ok = !!t && leaveAt(t.px, t.py);
       if (dry) dry.push({ elevated: 'leave', ok });
       if (ok) above = null;
     }
     if (above) return heldBack(m);
     if (hasLost()) flushLost();
+    if (t && raiseAt(t.px, t.py)) { if (dry) dry.push({ elevated: 'raise' }); return heldBack(m); } // such a window behind another
   }
   switch (m.t) {
     case 'mm': {
@@ -420,13 +425,14 @@ function tap(codes) {
 // what would have been injected, without injecting anything; then `then()` if given, in the same dry
 // run (to see what tap() and buttonUp() would do). The real state is put back afterwards.
 // opts.ownFrame: a stand-in for the platform's (px, py) -> { hwnd, hit } | null, to try the frame presses.
-// opts.elevated: { on, leave(px, py) }, to try what is held back while a window running as administrator is in front (see
-// blockedBy): `on` says whether one is (the message { t: 'front', above } sets it on the way; then() may set it and call
-// tick()), leave() whether a press at that point brings another window to the front (which then clears `on`).
+// opts.elevated: { on, leave(px, py), raise(px, py) }, to try what is held back while a window running as administrator is
+// in front (see blockedBy): `on` says whether one is (the message { t: 'front', above } sets it on the way; then() may set
+// it and call tick()), leave() whether a press at that point brings another window to the front (which then clears
+// `on`), raise() whether a press there is on such a window behind another one (which then sets `on`).
 function simulate(rects, msgs, then, opts = {}) {
   const saved = {
     monitors, buttonsDown, released, down: [...down], ownFrame, framePress, frameButtons, lastCaption, storm,
-    blockedBy, leaveAt, lostKeys: [...lostKeys], lostButtons, unsentKeys: [...unsentKeys], unsentButtons,
+    blockedBy, leaveAt, raiseAt, lostKeys: [...lostKeys], lostButtons, unsentKeys: [...unsentKeys], unsentButtons,
   };
   dry = [];
   monitors = rects; buttonsDown = 0; released = 0; down.clear();
@@ -435,6 +441,7 @@ function simulate(rects, msgs, then, opts = {}) {
   const el = opts.elevated || {};
   blockedBy = () => (el.on ? { hwnd: 1, exe: 'dry-run' } : null); // never this PC's windows in a dry run
   leaveAt = (px, py) => { const ok = !!(el.leave && el.leave(px, py)); if (ok) el.on = false; return ok; };
+  raiseAt = (px, py) => { const ok = !!(el.raise && el.raise(px, py)); if (ok) el.on = true; return ok; };
   storm = { keys: new Map(), clicks: [], until: 0, last: -1e15, pause: 0 }; // the dry run's guard is its own,
   let t = 1e12;                                                              // and so is its clock
   clock = () => t;
@@ -455,7 +462,7 @@ function simulate(rects, msgs, then, opts = {}) {
     down.clear(); for (const [c, k] of saved.down) down.set(c, k);
     ownFrame = saved.ownFrame; framePress = saved.framePress; frameButtons = saved.frameButtons; lastCaption = saved.lastCaption;
     storm = saved.storm; clock = Date.now;
-    blockedBy = saved.blockedBy; leaveAt = saved.leaveAt;
+    blockedBy = saved.blockedBy; leaveAt = saved.leaveAt; raiseAt = saved.raiseAt;
     lostKeys.clear(); for (const [c, k] of saved.lostKeys) lostKeys.set(c, k);
     unsentKeys.clear(); for (const c of saved.unsentKeys) unsentKeys.add(c);
     lostButtons = saved.lostButtons; unsentButtons = saved.unsentButtons;

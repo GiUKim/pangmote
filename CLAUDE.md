@@ -291,14 +291,13 @@ the client app instead).
   timer once a second (`input.tick`, with a session or without), with the masking key first for a lone Alt or Windows
   key. The client is told (`elev`) and shows a note with the window's title and `이 창 최소화` (`elevmin`). The same
   old run on the new host: the click on Notepad brought it forward and let go of Ctrl, Shift and Esc at once, the
-  letter went in; Task Manager brought back, the note's button minimized it and the next letter went in. The same with Task Manager opened from the Start menu (the Windows key, "taskmgr", Enter): the old host froze the same way (no key stuck: Enter was let go before it came up), the new one got away from it and minimized it. Checked by the
+  letter went in; Task Manager brought back, the note's button minimized it and the next letter went in. The same with Task Manager opened from the Start menu (the Windows key, "taskmgr", Enter): the old host froze the same way (no key stuck: Enter was let go before it came up), the new one got away from it and minimized it. A sweep of other programs the same day (the real page, the trial host in the VM): Device Manager and Services (mmc, which elevates by itself) behaved as Task Manager; Registry Editor asks for consent at the default UAC level (the secure desktop: view-only, as designed), and started elevated beforehand it behaved the same; an elevated console too. Found by it and fixed: (1) a press on such a window lying behind another one was dropped by Windows with no word (the pointer moved, nothing came forward), so it now brings that window to the front and holds the press back (`raiseElevated`; the note then shows); (2) when the elevated window came to the front by itself (not through the host's input: opened at the PC, an installer's next step), Windows did not let the host change the window in front at all, neither call worked, so the press elsewhere stayed held back: now that window is minimized first (`WM_SYSCOMMAND` goes through), Windows gives the front to the next window and the press goes where it was meant (`leaveElevated`, waiting at most 0.3 s). Win+L injected (the phone key row) does not lock Windows: the L is typed. Checked by the
   self-test with a stand-in (`simulate`'s `elevated`). Still not possible: using the elevated window itself from the
   client. That would need an injector at that level, i.e. the assist service's LocalSystem helper typing outside the
   lock screen, which any program of the same user could then use to drive Task Manager's "Run new task" as
   administrator without the person (the trap named under "Lock screen / UAC"): not built; the person's call. A host
-  started as administrator is not affected (nothing of the session's user is above it). Not tried: other elevated
-  programs than Task Manager and Notepad (an installer, an elevated console), several monitors, Windows 11, a
-  phone's trackpad (it sends the same messages).
+  started as administrator is not affected (nothing of the session's user is above it). Not tried: an installer,
+  several monitors, Windows 11, a phone's trackpad (it sends the same messages).
 - **Another remote-control program connected at the same time.** In that session the host's main
   thread stalled three times (57, 71, 19 s), each stall ending when a Chrome Remote Desktop session
   to the same PC (re)connected (Windows Application log, source `chromoting`). Clicks did nothing

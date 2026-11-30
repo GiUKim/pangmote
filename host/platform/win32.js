@@ -648,14 +648,43 @@ function elevatedFront() {
 // A press at (px, py) while such a window is in front: the window there comes to the front, when it is not one of
 // those (another program, the taskbar, the desktop), so that the press and what follows reach it, as at the PC.
 // -> true when the window in front is no longer above this program.
+// Windows lets a program change the window in front only on some terms (it brought up the one in front, or had the
+// last input): when the elevated window came up by itself - opened at the PC, an installer's next step, a console
+// started elsewhere - this program may not (the test VM: an elevated console that took the front by itself; neither
+// call changed it). That window is then minimized (WM_SYSCOMMAND goes through), Windows gives the front to the next
+// window, and the press goes to the one it was meant for, which a real press brings forward as usual.
+const SLEEP = new Int32Array(new SharedArrayBuffer(4));
+const nap = (ms) => { try { Atomics.wait(SLEEP, 0, 0, ms); } catch { const end = Date.now() + ms; while (Date.now() < end); } };
 function leaveElevated(px, py) {
   try {
     const leaf = WindowFromPoint({ x: Math.round(px), y: Math.round(py) });
     const root = leaf ? GetAncestor(leaf, 2) || leaf : 0; // GA_ROOT
     if (!root || above(root)) return false;
-    if (!SetForegroundWindow(root) || above(GetForegroundWindow())) SwitchToThisWindow(root, true);
-    return !above(GetForegroundWindow());
+    const front = () => GetForegroundWindow();
+    if (!SetForegroundWindow(root) || above(front())) SwitchToThisWindow(root, true);
+    if (!above(front())) return true;
+    const a = above(front());
+    if (!a || !PostMessageW(a.hwnd, 0x0112, 0xF020, 0)) return false; // WM_SYSCOMMAND SC_MINIMIZE
+    for (let i = 0; i < 30 && above(front()); i++) nap(10); // at most 0.3 s, on this rare path
+    if (above(front())) return false;
+    SetForegroundWindow(root);
+    return true;
   } catch { return false; }
+}
+// A press on a window of a program above this one that is not in front (behind another window): Windows drops the
+// press itself (the test VM, 2026-11-30: Device Manager behind Notepad, a click on it did nothing, no window came
+// forward), so the window is brought to the front, as the press would at the PC, and the press is held back.
+// -> { hwnd, pid, exe } when the point is on such a window, else null.
+function raiseElevated(px, py) {
+  if (sink) return null;
+  try {
+    const leaf = WindowFromPoint({ x: Math.round(px), y: Math.round(py) });
+    const root = leaf ? GetAncestor(leaf, 2) || leaf : 0; // GA_ROOT
+    const a = root ? above(root) : null;
+    if (!a) return null;
+    if (!SetForegroundWindow(root) || Number(GetForegroundWindow()) !== Number(root)) SwitchToThisWindow(root, true);
+    return a;
+  } catch { return null; }
 }
 // The client's 최소화: that window minimized. -> true when it was asked.
 function minimizeElevated() {
@@ -664,7 +693,7 @@ function minimizeElevated() {
 
 module.exports = {
   viewOnlyReason: () => '',
-  frontAbove, elevatedFront, leaveElevated, minimizeElevated,
+  frontAbove, elevatedFront, leaveElevated, raiseElevated, minimizeElevated,
   koreanKeyboard, caretAt, caretBox,
   hidesCursors: true,
   virtualDesktop, move, button, wheel, keyOf, sendKey, typeText, maskKey, setSink, clipboardPrivate,

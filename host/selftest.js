@@ -275,12 +275,18 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
     const alt = run([k('kd', 'AltLeft'), at('md', 0.2, { b: 2 }), { t: 'front', above: true }, { t: 'reset' }, at('mm', 0.7, { h: 0 })], (el) => { el.on = false; input.tick(); });
     // Still in front at the end: nothing let go yet; the client's 최소화.
     const kept = run([k('kd', 'ControlLeft'), { t: 'front', above: true }, k('ku', 'ControlLeft'), { t: 'elevmin' }]);
+    // Behind another window (the right half): a press on it brings it to the front instead of going in (Windows would
+    // drop it), its release goes nowhere; a press on the other window then gets away from it again.
+    const behind = run([at('md', 0.7, { b: 0 }), at('mu', 0.7, { b: 0 }), at('md', 0.2, { b: 0 }), at('mu', 0.2, { b: 0 })], null,
+      { on: false, leave: (px) => px < 960, raise: (px) => px >= 960 });
     check('a window running as administrator in front: nothing is injected into it, a press elsewhere brings that window forward, keys held meanwhile are let go once it is gone',
       seq(held) === '+ControlLeft +ShiftLeft +Escape elev:leave-no -Escape -ShiftLeft -ControlLeft move' && held.said.join() === 'elevated,elevated,elevated,elevated' && held.held === 0 &&
       seq(away) === 'elev:leave move press move release +KeyB -KeyB' && away.said.length === 0 &&
       seq(alt) === '+AltLeft move press +mask -AltLeft release' && alt.held === 0 && alt.kept.keys.length === 0 &&
-      seq(kept) === '+ControlLeft elev:min' && kept.kept.keys.join() === 'ControlLeft',
-      `held: ${seq(held)} (said ${held.said.join() || 'nothing'}); away: ${seq(away)}; alt: ${seq(alt)}; still in front: ${seq(kept)}, kept ${kept.kept.keys.join() || 'nothing'}`);
+      seq(kept) === '+ControlLeft elev:min' && kept.kept.keys.join() === 'ControlLeft' &&
+      seq(behind) === 'elev:raise elev:leave move press move release' && behind.said.join() === 'elevated' && behind.held === 0,
+      `held: ${seq(held)} (said ${held.said.join() || 'nothing'}); away: ${seq(away)}; alt: ${seq(alt)}; still in front: ${seq(kept)}, kept ${kept.kept.keys.join() || 'nothing'}; ` +
+      `behind another window: ${seq(behind)} (said ${behind.said.join() || 'nothing'})`);
   }
 
   // Input that runs away (input.js stormed): a connection that comes back on itself, which a browser cannot be
