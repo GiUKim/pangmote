@@ -739,6 +739,75 @@ the client app instead).
     isolated runs never get it). Bit while fixing: the once-a-minute limit started at 0 and the host page (reloaded by
     the self-test a minute earlier) answered nobody. Not tried: the real ntfy.sh with a real host and
     several tokens, a Linux client app, a browser whose key a real old loader had kept.
+- **The host's own relay for its network: closed networks** (2026-11-30; the user's question, "폐쇄망 안의 PC끼리는 ntfy에
+  닿지 않아 접속할 수 없지 않나요? 클라이언트 PC가 중계가 되면?", answered with "호스트가 중계를 겸하기", and their go-ahead
+  "권고안을 제시하고 개발에 착수"). A network without the internet cannot reach the public relay, so the two PCs never
+  meet, although the media would flow directly on that network. The host, which waits for connections anyway, is the
+  meeting point (a relay on the client would need the host to know every client's address beforehand and keep trying
+  while it is off). Off by default; the host window's card "같은 망에서 접속" turns it on (`main.js lanSet`,
+  `cfg.lanRelay`, saved in config.json).
+  - `host/lanrelay.js` speaks just enough ntfy for `signal.js` (POST /<topic>, GET /<t1>,<t2>/sse, a keepalive event every
+    45 s) on TCP `lanPort` (7264, "PANG" on a phone's keys) and is a door of this host only: it passes only the topics
+    the host page names (`lan-topics`, sent by `subscribe` before it connects: every route's topicHost and topicClient,
+    i.e. the key's, every device token's, a one-time code's, the QR codes'), answers anything else 404 (no health or
+    account path: to anyone without a secret the port says nothing), cuts off without an answer addresses outside
+    loopback, RFC 1918, link-local, CGNAT, ULA and this PC's own subnets (`lanFrom` adds CIDRs, for a company network
+    on public addresses), limits bodies (8 KB), messages (300 a minute per address) and subscriptions (64, 12 per
+    address; loopback, the host page itself, not counted), and keeps nothing. Every message is sealed as on the public
+    relay: the handshake, the gate, device tokens and one-time codes are unchanged.
+  - The host page listens on both relays (`subscribe`: one channel per relay; `openChans` maps a channel to its relay,
+    whose old channel goes once its new one is open; `chans`, `relayUp`). A request heard on the relay for the network
+    is answered there (`viaLan` wraps the route; comparisons go by `route.key`/`route.keys`, so a wrapped route is the
+    same route), and its session asks no STUN server (`s.ice = []`, also in the offer's `ice`), as does every session
+    of a host for its network only (`lanOnly`, the card's "같은 망에서만": the public relay is not subscribed at all,
+    `chan` is null and `relaySend` refuses; the QR card says `lanonly`). The status line says when only the network
+    can reach the host. The access log marks such connections (`relay: 'lan'`, shown as "같은 망").
+  - Turning it on, and `lanOnly` on, are refused during a remote session (and for 3 s after); `lanOnly` is also asked
+    about at the PC (`askHere`): Windows may raise its firewall prompt when the port opens, which nobody can answer
+    from the client, and a person connected from outside would lock themselves out with `lanOnly`. Off is always
+    allowed and also ends `lanOnly` (the public relay is back). A port another program has: the card says so
+    (`EADDRINUSE`), nothing is saved.
+  - Clients: the loader (from this version) takes addresses (names or addresses, a port or not, up to 4) from its field
+    "같은 망 주소" (behind a link; kept in `mr_lan`: no secret), the preset `lan=` (the host window's "클라이언트 파일
+    내보내기" writes this PC's name and non-virtual IPv4 addresses into the file while the relay is on: `lanTargets`),
+    or the client app's address for that PC of its list (`hosts.json` `lan`, the list's "같은 망 주소" in the add dialog
+    and the card's menu, `mrShell.bootLan`, listed windows only). It tries them all at once for `LAN_WAIT` (4 s; a
+    refused connection or a 404 counts at once) and takes the first that opens the key's topic, else its own relay.
+    `__mrBoot.server` and a device token's `server` carry it, and the page uses it (`RELAY`, an origin only, else
+    its own `SERVER`). So the page is the same on both relays and keeps its release signature (`pagecheck` never
+    looked at the statement's `server`). Old loaders and apps keep using the public relay.
+  - Windows Firewall: the rules its prompt makes are per profile and per protocol: on this PC electron.exe had TCP and
+    UDP allowed on private networks and blocked on public ones. So whoever allowed the host's UDP earlier has its TCP
+    allowed on that profile, and a "Cancel" leaves block rules (which win over allow rules). `host/firewall.js` reads
+    them (HNetCfg.FwPolicy2 and Get-NetConnectionProfile through PowerShell, read only, about a second; its output set
+    to UTF-8: the alias of a Korean adapter came garbled otherwise), and the card shows each address with its network's
+    profile and what the firewall does there, how an administrator allows it, and to ask IT on a company PC. Linux: a
+    ufw hint only. Group policy rules may not be seen.
+  - The leak scan (`release/ci-checks.js`) takes any written-out private address for a leaked one: the relay builds
+    its ranges from their parts, its test makes its addresses with `ip(...)`, and the placeholders say "PC 이름 또는 IP 주소".
+  - Checked: `release/test-lanrelay.js` (28: topics both ways and in signal.js's format, nothing kept, limits, who may
+    come with made-up addresses, Chromium's private-network preflight, keepalive, a topic taken away, a busy port, the
+    address list), the self-test (the relay passes the host's topics only; a loader given the address connects through
+    it, page and session on it, no STUN, the access log's mark; an address nobody answers on falls back at once;
+    "같은 망에서만": the public relay left, the status, the QR card, a client of the network still in; off: the port
+    closed) and its `--client-app-check` (a PC of the list with an address on the network connects there with its
+    device token, a topic the relay learnt when the token came). That last check once failed on a race of the test
+    itself: a relay opened again starts with the topics it had, the page sends the new ones a moment later, and a
+    client that asks in between is answered 404 and rightly goes to the public relay; the test now waits for the
+    page's subscription and every route's topics (`lanReady`). Two real machines on the LAN (2026-11-30, different
+    subnets, local trials with `--lan --lan-only`, so the public relay was out of reach as in a closed network):
+    the Linux PC's host (Ubuntu 24.04, Xvfb, a firewall service active) and this PC's client app: connected through
+    the relay, candidate `host`, RTT 1 ms, the page signed; this PC's host (Windows 10) and the Linux PC's client
+    app: 53 fps, RTT 2 ms, the card reading Windows Firewall right (this PC's Ethernet: private network, allowed);
+    and headless Edge 158 with the loader file (`file://`) reaching this PC's host the same way (Chromium's Local
+    Network Access did not stop a file's page from reaching a private address; Electron turns those checks off).
+    This PC's name has Hangul in it, which no other PC can type as an address: the card leaves such a name out
+    (`pc` is '' then) and the exported file lists the addresses only.
+    Not tried: a Windows host whose firewall has no rule yet (its prompt when the port opens), group policy rules, a
+    real closed network, IPv6 addresses, a PC name resolved by another PC.
+  - Not built: the Android app on the network (its loader, and cleartext HTTP in its WebView), discovery by broadcast or
+    mDNS (left out on purpose: nothing announces a host on the network), updates inside a closed network (the shell's
+    updater asks GitHub every 6 h and fails quietly; new versions go in by hand), TURN on the network.
 - **The self-test keeps every display's picture moving.** The native capturer sent nothing while a
   screen stayed the same (since 2026-11-18 its last picture once a second), and the checks that count frames failed now and then on a PC with two
   monitors, one of them idle. A 64x28 counter window (no focus, no clicks) sits in a corner of every
@@ -1864,6 +1933,8 @@ Run from `host/` with Electron's env var cleared.
 | `node release/test-devices.js` | The host's device tokens (`host/devices.js`) and access log (`host/accesslog.js`) in plain Node: tokens never as text, the same app pairing again, blocking, removal, the limit, a file that cannot be read never written over, a broken file kept; log entries with known fields only, kept 90 days and under 2 MB. A second |
 | `node release/test-pagecheck.js` | The client app's check of a host's page (`client/pagecheck.js`): signed by a release key or not, a changed statement, another page, a manifest that is no statement; and that `release/build.js` signs the page a host builds for the default relay (a real build with a test key). Seconds |
 | `node release/test-qr.js`, `node release/test-totp.js` | The QR codes (`host/qr.js`) against the standard's worked example, format and version information and the layout; the one-time codes (`host/totp.js`) against RFC 6238's test values, base32, recovery codes. For the opt-in authenticator app of "Devices". A second |
+| `node release/test-lanrelay.js` | The host's own relay for its network (`host/lanrelay.js`) on 127.0.0.1: only the host's topics pass, both ways, in signal.js's format; made-up addresses outside the network cut off; limits; keepalive; a busy port. A second |
+| `electron . --localtest --no-client --lan [--lan-only] [--lan-port=N]` | A local trial whose own relay for the network is open on every address (TCP 7264 unless given): a client on another PC of the network connects with the trial's loader plus `lan=<this PC>` in its preset. `--lan-only` leaves the trial's relay out, as a closed network would. It opens a port to the network: on the person's PC only when they agreed |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
 | `node release/test-watchdog.js` | The host's watchdog (`host/watchdog.js`) in plain Node with a fake host that starts it as `main.js` does: a quit on purpose, an end without a word, `abort()`, an older host's marker, the limit of 3 restarts in 30 minutes. Half a minute |
 | `node release/test-shellswap.js` | The shell replaced by a newer package (`host/shellswap.js`) in plain Node with keys, a feed on 127.0.0.1 and app folders of its own: the signed list, which package replaces which shell, staging (and archives that are not the listed one), and the real swap script (PowerShell / sh) on fake folders whose program is a copy of Node: swapped and confirmed, not confirmed (put back), still running (not swapped), nothing to start, the sweep. About a minute |
@@ -1927,6 +1998,8 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/assist.js` | The host's side of that service (main process): installed/current/running, install and remove (elevated), and during a session the overlapped pipe client with its server-session checks, the input sink while locked, frames to the page |
 | `native/shellops.cpp`, `host/bin/shellops.dll` (+ `.json`) | `so_drop`: drops files onto whatever is under the pointer as a real drag-and-drop (see Gotchas). Committed like `capture.dll` |
 | `host/cycle.js`, `release/test-cycle.js` | Whether a hello comes back on itself (`self`: this PC's own client app; `loop`: the client app of a PC this PC's client app controls), from the hello's `from`, this start's id and the client app's `live.json`; its test, plain Node. See "Connections that come back on themselves" |
+| `host/lanrelay.js`, `release/test-lanrelay.js` | The host's own relay for the PCs of its network (closed networks): the host's topics only, who may come, limits; its test, plain Node. See "The host's own relay for its network" |
+| `host/firewall.js` | Windows Firewall read (never changed) for the card "같은 망에서 접속": per network profile, per adapter |
 | `host/files.js` | Safe names and paths for files from the other side (`stagedPath` never leaves its folder), sweeping old transfers. Used by the host and the client app |
 | `host/profile-cleanup.js` | Removes an isolated run's throwaway profile once the run has ended, and old ones (see Gotchas) |
 | `host/dragcheck.js` | The opt-in real-input checks `--dragout-check` and `--dropin-check` |
@@ -2029,6 +2102,12 @@ again replaces its question there, and a host takes at most 6 in 10 minutes. Onc
 again on 연결, on a connection up, and at each reconnect). The self-test has its relay lose an offer and an
 answer (`relayDrop`): up again after 8 and 10 s. The loader's own `ver`/`app` exchange (15 s, no second
 try) is unchanged: loaders handed out cannot change, and the client app's loader is the same file.
+
+**Same network** (2026-11-30): the relay may be the host's own on its network (`host/lanrelay.js`, see "The host's own
+relay for its network" under Gotchas), with exactly the messages, topics and keys above. A loader learns its addresses
+from its field `#lan`, the preset `lan=<name[:port]>,...` or `mrShell.bootLan()`, tries them before its own relay, and
+hands the page `__mrBoot.server` (an origin) when the host answered there (a device's `server` likewise); the page
+connects there. The host answers each message on the relay it came by.
 
 Data channel `input` (JSON text):
 

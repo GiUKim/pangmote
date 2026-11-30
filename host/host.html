@@ -28,6 +28,10 @@
   input.ren { font: inherit; font-weight: 600; background: #0e1014; color: #fff; border: 1px solid #3a4350; border-radius: 4px; padding: 1px 6px; width: 16em; }
   #ask { border-color: #e0b341; background: #2a2618; }
   #askCode { font: 600 22px Consolas, monospace; letter-spacing: .15em; color: #fff; }
+  #lanAddrs > div { margin: 2px 0; }
+  #lanAddrs code { font: 600 15px Consolas, monospace; color: #fff; user-select: all; }
+  #lanAddrs .virt code { color: #8b94a1; font-weight: 400; }
+  #lanAddrs .bad { color: #e0b341; }
   #otCode { font: 600 26px Consolas, monospace; letter-spacing: .12em; color: #fff; user-select: all; }
   #ot.on { border-color: #2b6cff; }
   #qr.on { border-color: #2b6cff; }
@@ -106,6 +110,15 @@
       <div class="row" style="align-items:flex-start; flex-wrap:nowrap; gap:14px"><div id="qrImg"></div><small id="qrText"></small></div>
     </div>
     <small id="qrNote"></small>
+  </div>
+  <div class="card" id="lan">
+    <div class="row"><b data-i18n>같은 망에서 접속</b> <small id="lanState"></small><span style="flex:1"></span><label class="switch"><button id="lanOn" role="switch" aria-checked="false" aria-label="같은 망에서 접속" data-i18n-aria></button></label></div>
+    <div id="lanBox" style="display:none; margin-top:8px">
+      <div id="lanAddrs"></div>
+      <small id="lanFw"></small>
+      <div class="row sec"><label class="switch" title="인터넷의 중계 서버에 연결하지 않습니다. 같은 망의 PC만 접속할 수 있습니다." data-i18n-title><span data-i18n>같은 망에서만</span><button id="lanOnly" role="switch" aria-checked="false" aria-label="같은 망에서만" data-i18n-aria></button></label></div>
+    </div>
+    <small id="lanNote"></small>
   </div>
   <div class="card" id="devs">
     <div class="row"><b data-i18n>접속한 기기</b> <small id="devsNote"></small><span style="flex:1"></span><button id="accessBtn" class="sub mini" data-i18n>접속 기록</button></div>

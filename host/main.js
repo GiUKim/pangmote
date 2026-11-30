@@ -94,6 +94,10 @@ const DEFAULTS = {
   hideHostCursor: true, // while connected, hide the cursor on this PC so the video has no trailing cursor
   confirmNew: false,    // a connection with the access key waits until it is allowed here (or with the authenticator app's
                         // code); a new install turns it on (see loadConfig), one from before keeps going as it did
+  lanRelay: false,      // this host's own relay for the PCs of its network (lanrelay.js): they connect without the internet
+  lanPort: 7264,        // its TCP port
+  lanOnly: false,       // only the network: the public relay (`server`) is not used at all, nor STUN
+  lanFrom: [],          // ranges (CIDR) that may reach that relay besides the private ones and this PC's own subnets
 };
 const CLIP_MAX = 60000;
 
@@ -1036,6 +1040,99 @@ let sessionLive = false;
 // would land just after it).
 let sessionEndedAt = 0;
 const remoteNow = () => sessionLive || Date.now() - sessionEndedAt < 3000;
+
+// ---- this host's own relay for the PCs of its network (lanrelay.js; the user's go-ahead 2026-11-30) ----------
+// A closed network (no internet) cannot reach the public relay. Turned on in the host window ("같은 망에서 접속"),
+// this host takes the handshake's messages itself on a TCP port (lanPort), for the topics its page names (lan-topics)
+// and nothing else; the page listens there besides the public relay, or only there (lanOnly). Turning it on, and
+// leaving the public relay, are done at this PC only (lanSet): Windows may ask about its firewall then, which nobody
+// can answer from the client, and a person connected from outside would lock themselves out with lanOnly.
+const lanrelay = require('./lanrelay');
+const firewall = require('./firewall');
+let lan = null, lanWhy = '', lanTopicList = [];
+let lanFw = null, lanFwAt = -1e12, lanFwBusy = null;
+const lanPortOf = () => (Number.isInteger(cfg.lanPort) && cfg.lanPort > 0 && cfg.lanPort < 65536 ? cfg.lanPort : lanrelay.DEFAULT_PORT);
+async function lanStart() {
+  if (lan) return true;
+  // The self-test's: on loopback only, on any free port (no firewall prompt, nothing reachable from outside).
+  const r = lanrelay.create({ port: SELFTEST ? 0 : lanPortOf(), host: SELFTEST ? '127.0.0.1' : undefined, from: Array.isArray(cfg.lanFrom) ? cfg.lanFrom : [], log: (s) => console.log('[host] ' + s) });
+  const st = await r.start();
+  if (!st.listening) {
+    lanWhy = st.why || 'error';
+    console.warn(`[host] WARNING: the relay for this network could not open TCP port ${lanPortOf()}: ${lanWhy}`);
+    return false;
+  }
+  lan = r;
+  lanWhy = '';
+  r.setTopics(lanTopicList);
+  console.log(`[host] relay for this network on TCP port ${r.port}${cfg.lanOnly ? ' (this network only: the public relay is not used)' : ''}`);
+  return true;
+}
+function lanStop() {
+  lanWhy = '';
+  if (!lan) return;
+  lan.stop();
+  lan = null;
+  console.log('[host] relay for this network stopped');
+}
+// What the host window shows: on, only, listening, the port, why it could not open it, the URL its page listens on
+// (loopback), this PC's name and addresses (each with what Windows Firewall does on its network, when that is known).
+function lanState() {
+  return {
+    on: !!cfg.lanRelay, only: !!(cfg.lanRelay && cfg.lanOnly), listening: !!lan, port: lan ? lan.port : lanPortOf(), why: lanWhy,
+    url: lan ? `http://127.0.0.1:${lan.port}` : '', stats: lan ? lan.stats() : null,
+    // This PC's name, when another PC can type it as an address (a name with Hangul in it cannot).
+    pc: /^[A-Za-z0-9.-]{1,63}$/.test(os.hostname()) ? os.hostname() : '', fwAsked: !!lanFw, win: process.platform === 'win32', exe: path.basename(process.execPath),
+    addrs: lanrelay.addresses(os.networkInterfaces()).slice(0, 8).map((a) => ({ ip: a.ip, iface: a.iface, virtual: a.virtual, fw: firewall.forIface(lanFw, a.iface) })),
+  };
+}
+const lanChanged = () => { if (win && !win.isDestroyed()) win.webContents.send('lan-changed', lanState()); };
+// Windows Firewall, read (firewall.js, about a second through PowerShell): at most every 5 s unless forced.
+function lanFirewall(force) {
+  if (process.platform !== 'win32' || SELFTEST || BENCH) return Promise.resolve();
+  if (lanFwBusy) return lanFwBusy;
+  if (!force && Date.now() - lanFwAt < 5000) return Promise.resolve();
+  lanFwBusy = firewall.check(process.execPath, lan ? lan.port : lanPortOf())
+    .then((r) => { lanFw = r; lanFwAt = Date.now(); }, () => {})
+    .finally(() => { lanFwBusy = null; lanChanged(); });
+  return lanFwBusy;
+}
+// The addresses a client of this network types (the exported client file has them): this PC's name and its IPv4
+// addresses (not those of virtual adapters), with the port when it is not the usual one.
+function lanTargets() {
+  const port = lan ? lan.port : lanPortOf();
+  const withPort = (h) => (port === lanrelay.DEFAULT_PORT ? h : `${h}:${port}`);
+  return [os.hostname(), ...lanrelay.addresses(os.networkInterfaces()).filter((a) => !a.virtual).map((a) => a.ip)]
+    .filter((h) => /^[A-Za-z0-9.-]{1,63}$/.test(h)).slice(0, 4).map(withPort);
+}
+// on: the relay; only: and not the public relay. -> { ok, why?, ...lanState() }. `ask` asks at this PC before the
+// public relay is left (set by the IPC; the self-test, with nobody to answer, does not).
+async function lanSet(o, ask) {
+  const on = !!(o && o.on), only = on && !!(o && o.only);
+  const wasOn = !!cfg.lanRelay, wasOnly = wasOn && !!cfg.lanOnly;
+  if (((on && !wasOn) || (only && !wasOnly)) && remoteNow() && !ISOLATED) return { ok: false, why: 'remote', ...lanState() };
+  if (only && !wasOnly && ask && !(await ask())) return { ok: false, why: 'cancel', ...lanState() };
+  if (on && !(await lanStart())) return { ok: false, why: lanWhy, ...lanState() };
+  const before = { ...savedCfg }, had = { lanRelay: cfg.lanRelay, lanOnly: cfg.lanOnly };
+  cfg.lanRelay = savedCfg.lanRelay = on;
+  cfg.lanOnly = savedCfg.lanOnly = only;
+  if (!ISOLATED) {
+    try { await saveConfig(cfg.key); } catch (e) {
+      savedCfg = before;
+      Object.assign(cfg, had);
+      if (!had.lanRelay) lanStop();
+      lanChanged();
+      return { ok: false, why: e.message, ...lanState() };
+    }
+  }
+  if (!on) lanStop();
+  console.log(`[host] relay for this network ${on ? 'on' : 'off'}${only ? ', this network only' : ''}`);
+  // Windows asks about its firewall the first time the program listens: what the person answered shows a moment later.
+  if (on && !wasOn) { lanFirewall(true); setTimeout(() => lanFirewall(true), 8000); setTimeout(() => lanFirewall(true), 30000); }
+  lanChanged();
+  return { ok: true, ...lanState() };
+}
+
 const appVersion = () => (APP ? APP.version : require('./package.json').version);
 const updateInfo = () => ({ version: appVersion(), installed: !!APP, rolledBack: APP ? APP.rolledBack : [], startScreen: canStartScreen(), ...(APP && APP.update ? APP.update.status() : { state: 'none' }) });
 // "나가기" in the host window (the user's wish, 2026-11-16): the start screen with its two big buttons, which is
@@ -1312,6 +1409,15 @@ else {
       cfg.server = await selftest.startRelay();
       cfg.iceServers = [];
     }
+    // A local trial for another PC of the network (a harness there, see CLAUDE.md "Same network"): --lan opens this
+    // host's own relay on every address (--lan-port=), --lan-only leaves the trial's relay out as a closed network would.
+    if (LOCALTEST && process.argv.includes('--lan')) {
+      cfg.lanRelay = true;
+      cfg.lanOnly = process.argv.includes('--lan-only');
+      const p = Number((process.argv.find((a) => a.startsWith('--lan-port=')) || '').slice(11));
+      if (p > 0 && p < 65536) cfg.lanPort = p;
+    }
+    if (cfg.lanRelay && (!ISOLATED || LOCALTEST)) await lanStart();
     powerSaveBlocker.start('prevent-app-suspension');
     getClientApp(); // build the client page now, from the same code this process loaded
 
@@ -1574,7 +1680,18 @@ else {
     // The card "휴대폰 추가" (host.js qrShow): never during a remote session (whoever is connected, a helper on a one-time
     // code too, must not add a phone of theirs for good), and only on the default relay, the one the Android app's loader
     // talks to. '' = it may show a code.
-    ipcMain.handle('qr-allowed', () => (remoteNow() ? 'remote' : !ISOLATED && cfg.server !== builder.DEFAULT_SERVER ? 'relay' : ''));
+    ipcMain.handle('qr-allowed', () => (remoteNow() ? 'remote' : cfg.lanRelay && cfg.lanOnly ? 'lanonly' : !ISOLATED && cfg.server !== builder.DEFAULT_SERVER ? 'relay' : ''));
+    // The relay for this network (see lanSet).
+    ipcMain.handle('lan-state', () => { lanFirewall(false); return lanState(); });
+    ipcMain.handle('lan-set', (_e, o) => lanSet(o, () => askHere(t('같은 망에서만 접속받을까요?'),
+      t('인터넷의 중계 서버에 연결하지 않습니다. 이 PC에는 같은 망의 PC에서만 접속할 수 있고, 집처럼 밖에서는 접속할 수 없게 됩니다.'), t('같은 망에서만'))));
+    // The topics the page listens and answers on (host.js subscribe): only these pass the relay.
+    ipcMain.handle('lan-topics', (e, list) => {
+      if (!win || e.sender !== win.webContents) return false;
+      lanTopicList = Array.isArray(list) ? list.filter((x) => typeof x === 'string' && lanrelay.TOPIC.test(x)).slice(0, 512) : [];
+      if (lan) lan.setTopics(lanTopicList);
+      return true;
+    });
     ipcMain.handle('gate-set', async (_e, on) => {
       if (!on && remoteNow()) return { ok: false, why: 'remote', ...gateInfo() };
       if (!on && !(await askHere(t('새 기기 확인을 끌까요?'), t('끄면 접속 키만 있으면 어느 기기든 묻지 않고 접속합니다.'), t('끄기')))) return { ok: false, why: 'cancel', ...gateInfo() };
@@ -1656,7 +1773,8 @@ else {
       if (ISOLATED) return null;
       const r = await dialog.showSaveDialog(win, { defaultPath: 'pangmote-client.html', filters: [{ name: 'HTML', extensions: ['html'] }] });
       if (r.canceled || !r.filePath) return null;
-      fs.writeFileSync(r.filePath, buildLoaderHtml());
+      // With the relay for this network on, the file knows this PC's addresses there (the loader tries them first).
+      fs.writeFileSync(r.filePath, buildLoaderHtml(lan ? 'lan=' + lanTargets().join(',') : ''));
       return r.filePath;
     });
 
@@ -1691,7 +1809,7 @@ else {
       }
     }
     if (SHELL_SWAP_TRIAL) shellSetup(); // the test VM's end-to-end check of the swap (see SHELL_SWAP_TRIAL)
-    if (SELFTEST) selftest.run({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dragOut, closeDragFiles, listFolder, devices, deviceStore, accessLog, devicesChanged, pageKey: testPageKeyPub, getClientApp, inputGuardHb: () => startInputGuard.hb || null, koreanKeyCame,
+    if (SELFTEST) selftest.run({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dragOut, closeDragFiles, listFolder, devices, deviceStore, accessLog, devicesChanged, pageKey: testPageKeyPub, getClientApp, inputGuardHb: () => startInputGuard.hb || null, koreanKeyCame, lanSet, lanState,
       caretFake: (c) => { caretFake = c; }, caretNow: CARET_CHECK ? caretNow : null });
     if (BENCH) require('./bench').run({ cfg, bench: benchCfg, buildClientHtml, app });
     if (LOCALTEST) {

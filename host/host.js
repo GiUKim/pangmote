@@ -30,7 +30,13 @@ let session = null;
 // token alone, so it reaches this host without the key, and nobody without the token can read or forge
 // what goes to it). routes: the topic this host listens on -> its route. See subscribe().
 let master = null, routes = new Map(), subSeq = 0;
-const openChans = new Set(); // relay subscriptions not let go yet (see subscribe)
+const openChans = new Map(); // relay subscriptions not let go yet -> the relay's id (see subscribe)
+// The relays this host listens on (see subscribe): 'main', the public one (cfg.server), unless it is for its network
+// only; 'lan', its own relay for the PCs of its network while that is open (main.js lanSet, lanrelay.js). chans: the
+// current subscription on each; relayUp: whether it is open. lanNow: that relay's state as main gives it.
+let chans = {}, lanNow = null;
+const relayUp = { main: false, lan: false };
+const lanOnlyNow = () => !!(lanNow && lanNow.only);
 
 function log(s) {
   const line = `${new Date().toLocaleTimeString(t.lang)}  ${s}`;
@@ -46,7 +52,13 @@ const statsText = (x) => `${x.head} · ${x.relay ? t('TURN 중계') : t('P2P 직
 relabel.add(() => { if (session && session.statsLine && $('stats').textContent) $('stats').textContent = statsText(session.statsLine); });
 // The status line while no session is on: waiting, unless the relay refuses what this host sends (relayLimit).
 function idle() {
-  if (relayLimit.on) status('대기 중 — 시그널링 서버가 메시지를 받지 않아 지금은 접속할 수 없습니다', 'wait');
+  if (lanOnlyNow()) {
+    if (relayUp.lan) status('대기 중 — 같은 망에서 접속을 기다리는 중', 'ok');
+    else if (lanNow && !lanNow.listening) status('같은 망 접속을 열지 못했습니다 — 아래 "같은 망에서 접속"을 보세요', 'wait');
+    else status('같은 망 접속 준비 중…', 'wait');
+  } else if (relayLimit.on) status('대기 중 — 시그널링 서버가 메시지를 받지 않아 지금은 접속할 수 없습니다', 'wait');
+  else if (!relayUp.main && relayUp.lan) status('대기 중 — 같은 망에서만 접속할 수 있습니다 (인터넷의 시그널링 서버에 연결할 수 없음)', 'wait');
+  else if (!relayUp.main && chans.lan) status('시그널링 서버 재연결 중…', 'wait'); // neither relay is open now
   else status('대기 중 — 접속을 기다리는 중', 'ok');
 }
 
@@ -65,6 +77,7 @@ const RELAY_RECHECK = 600e3, RELAY_BURST = 180e3, RELAY_ASK_GAP = 30e3;
 // at once, which ntfy gives back within minutes), '' (no account answered: another relay, or none could be asked).
 const relayLimit = { on: false, kind: '', reset: 0, limit: 0, asked: -1e12, asking: false, timer: 0, told: false };
 function relaySend(o, to) {
+  if (!chan) return Promise.reject(new Error(t('시그널링 서버를 쓰지 않습니다'))); // this network only (lanOnly)
   return chan.send(o, to).then(
     () => { if (relayLimit.on) relayFree(false); },
     (e) => { if (/HTTP 429\b/.test((e && e.message) || '')) relayRefused(); throw e; },
@@ -403,8 +416,8 @@ function teardown(reason, silent) {
   log(t('세션 종료: {0}', t(reason)));
   if (s.connectedAt) {
     // Its 'connect' first, when the address had not come yet (noteConnected then writes nothing).
-    if (!s.connectLogged) { s.connectLogged = true; api.access({ ev: 'connect', via: s.route.kind, dev: s.route.id, name: s.who }); }
-    api.access({ ev: 'end', via: s.route.kind, dev: s.route.id, name: s.who, ip: s.ip, dur: (Date.now() - s.connectedAt) / 1000, in: s.filesIn, out: s.filesOut, why: reason });
+    if (!s.connectLogged) { s.connectLogged = true; api.access({ ev: 'connect', via: s.route.kind, dev: s.route.id, name: s.who, relay: s.route.relay }); }
+    api.access({ ev: 'end', via: s.route.kind, dev: s.route.id, name: s.who, relay: s.route.relay, ip: s.ip, dur: (Date.now() - s.connectedAt) / 1000, in: s.filesIn, out: s.filesOut, why: reason });
     showDevices(); // no longer "접속 중"
   }
   // A session on a one-time code: the code ends a moment later, unless its page comes back (see oneTime).
@@ -911,7 +924,7 @@ async function noteConnected(s) {
   s.connectLogged = true;
   s.ip = a.ip;
   const r = s.route;
-  api.access({ ev: 'connect', via: r.kind, dev: r.id, name: s.who, ip: a.ip, kind: a.kind });
+  api.access({ ev: 'connect', via: r.kind, dev: r.id, name: s.who, relay: r.relay, ip: a.ip, kind: a.kind });
   if (r.kind === 'device') api.devices.seen(r.id, a.ip); else showDevices();
 }
 // A client app connected with the key may ask for a token of its own (hello.pair: what it says it is).
@@ -934,13 +947,17 @@ async function startSession(hello, route) {
     route, pair: pairWish(hello, route), filesIn: 0, filesOut: 0, connectedAt: 0, bind: hello.bind || null, allowed: hello.allowed || '',
   });
   s.who = whoOf(route, s.pair);
-  log(t('접속 요청 수신 ({0}) — 화면 캡처 시작', whoText(s.who)));
+  log(t('접속 요청 수신 ({0}) — 화면 캡처 시작', whoText(s.who)) + (route.relay === 'lan' ? ' · ' + t('같은 망') : ''));
   status('연결 협상 중…', 'wait');
   const sources = await (s.sourcesP = api.getSources());
   if (session !== s) return;
   if (!sources.length) { log(t('캡처할 모니터를 찾지 못했습니다')); teardown('모니터 없음', true); return; }
   for (const src of sources) if (src.hdr) log(t('주의: 모니터 {0}은 Windows HDR이 켜져 있어 원격 화면에서 색이 밝게 날아갑니다. 이 PC의 설정 > 시스템 > 디스플레이에서 그 모니터의 HDR을 끄면 정상으로 보입니다.', src.idx + 1));
-  const pc = (s.pc = new RTCPeerConnection({ iceServers: cfg.iceServers }));
+  // A session that came through the relay for this network (or a host for its network only) asks no STUN server: the
+  // two PCs reach each other by their addresses on the network, and nothing goes to the internet (a closed network has
+  // none to reach, and gathering would only wait for it).
+  s.ice = route.relay === 'lan' || lanOnlyNow() ? [] : cfg.iceServers;
+  const pc = (s.pc = new RTCPeerConnection({ iceServers: s.ice }));
   s.sources = sources;
   s.need = new Map(sources.map((_, i) => [i, { w: 0, h: 0 }])); // w,h 0 = full size
 
@@ -1037,7 +1054,7 @@ async function startSession(hello, route) {
   await route.send({
     app: appHash,
     // `instance`: this start of the host, which a client app keeps in its live.json while it controls this PC (cycle.js).
-    t: 'offer', sid: s.sid, ts: Date.now(), sdp: pc.localDescription.sdp, ice: cfg.iceServers, audio, codec: s.codec, cursorHidden: s.cursorHidden, os: cfg.hostOs, instance: cfg.instance,
+    t: 'offer', sid: s.sid, ts: Date.now(), sdp: pc.localDescription.sdp, ice: s.ice, audio, codec: s.codec, cursorHidden: s.cursorHidden, os: cfg.hostOs, instance: cfg.instance,
     monitors: sources.map((src, i) => ({ idx: i, mid: mids[i], x: src.x, y: src.y, width: src.width, height: src.height, primary: src.primary, hdr: src.hdr || undefined })),
   });
   if (session !== s) return; // ended while the offer was being posted: no timers for it
@@ -1181,6 +1198,8 @@ function firstTime(m) {
 // blocked. The new one is made before the old one is let go, so what is sent meanwhile is not missed: a
 // message heard on both is taken once (firstTime; an answer only fits the offer it answers). The route is
 // looked up when a message arrives, so a token removed meanwhile is not heard on the old subscription.
+// A route as heard through this host's relay for its network: its answers go back there, where its client listens.
+const viaLan = (r, c) => ({ ...r, relay: 'lan', send: (o) => c.send(o, { pubTopic: r.keys.topicClient, txKey: r.keys.h2c }) });
 async function subscribe() {
   const my = ++subSeq;
   const list = await api.devices.secrets().catch(() => []);
@@ -1203,21 +1222,47 @@ async function subscribe() {
     next.set(c.keys.topicHost, { kind: 'qr', key: 'qr:' + c.code, keys: c.keys, send: (o) => relaySend(o, { pubTopic: c.keys.topicClient, txKey: c.keys.h2c }) });
   }
   if (my !== subSeq) return; // a newer list is on its way
+  // Where to listen: the public relay, unless this host is for its network only, and its own relay for its network
+  // while that is open (on loopback here). That relay passes only the topics named to it, both ways: every route's.
+  const relays = [];
+  if (!lanOnlyNow()) relays.push({ id: 'main', server: cfg.server });
+  if (lanNow && lanNow.listening && lanNow.url) {
+    const all = [];
+    for (const r of next.values()) all.push(r.keys.topicHost, r.keys.topicClient);
+    await api.lan.topics(all).catch(() => {});
+    if (my !== subSeq) return;
+    relays.push({ id: 'lan', server: lanNow.url });
+  }
   routes = next;
-  const c = RD.channel({
-    server: cfg.server, subTopic: [...next.keys()].join(','), pubTopic: keys.topicClient, txKey: keys.h2c,
-    rxKey: (t) => { const r = t ? next.get(t) : master; return r ? r.keys.c2h : null; },
-    onMessage: (m, t) => { const r = t ? routes.get(t) : master; if (r) onMessage(m, r); },
-    onState: (st) => { if (c === chan && !session) { if (st === 'open') idle(); else status('시그널링 서버 재연결 중…', 'wait'); } },
-  });
-  chan = c;
-  // The subscriptions before this one go once it is open (a minute at most, should it never open): until
-  // then the host still hears what comes on the topics it had.
+  // The subscriptions before these go once the new one on the same relay is open (a minute at most, should it never
+  // open): until then the host still hears what comes on the topics it had. One on a relay no longer listened on goes now.
   const before = [...openChans];
-  openChans.add(c);
-  const drop = () => { for (const x of before) { x.close(); openChans.delete(x); } };
-  c.ready.then(drop);
-  setTimeout(drop, 60000);
+  const made = {};
+  for (const rl of relays) {
+    const c = RD.channel({
+      server: rl.server, subTopic: [...next.keys()].join(','), pubTopic: keys.topicClient, txKey: keys.h2c,
+      rxKey: (t) => { const r = t ? next.get(t) : master; return r ? r.keys.c2h : null; },
+      // A request that came through the relay for this network is answered there: its client listens there.
+      onMessage: (m, t) => { const r = t ? routes.get(t) : master; if (r) onMessage(m, rl.id === 'lan' ? viaLan(r, c) : r); },
+      onState: (st) => {
+        if (chans[rl.id] !== c) return;
+        relayUp[rl.id] = st === 'open';
+        if (session) return;
+        // The public relay lost and nothing else to be reached by: reconnecting. Anything else: idle() says how it stands.
+        if (rl.id === 'main' && st !== 'open' && !relayUp.lan && !lanOnlyNow()) status('시그널링 서버 재연결 중…', 'wait');
+        else idle();
+      },
+    });
+    made[rl.id] = c;
+    openChans.set(c, rl.id);
+    c.ready.then(() => { for (const [x, id] of before) if (id === rl.id && openChans.has(x)) { x.close(); openChans.delete(x); } });
+  }
+  chans = made;
+  chan = made.main || null;
+  for (const id of Object.keys(relayUp)) if (!made[id]) relayUp[id] = false;
+  for (const [x, id] of before) if (!made[id]) { x.close(); openChans.delete(x); }
+  setTimeout(() => { for (const [x] of before) if (openChans.has(x)) { x.close(); openChans.delete(x); } }, 60000);
+  if (!session && !relays.length) idle();
   // A device blocked or removed while its session is on: that session ends, and its client is told not to come back.
   const s = session;
   if (s && s.route.kind === 'device') {
@@ -1486,6 +1531,7 @@ function qrPaint() {
   const done = qrDone && Date.now() - qrDone.at < 5 * 60e3 ? qrDone : null;
   $('qrNote').textContent = qrWhy === 'remote' ? t('원격 접속 중에는 휴대폰을 추가할 수 없습니다. 이 PC 앞에서 하세요.')
     : qrWhy === 'relay' ? t('이 호스트는 다른 시그널링 서버를 써서 Pangmote 앱을 QR로 추가할 수 없습니다.')
+    : qrWhy === 'lanonly' ? t('같은 망에서만 접속받는 동안에는 휴대폰을 QR로 추가할 수 없습니다. 휴대폰 앱은 인터넷의 중계 서버로 접속합니다.')
       : done ? t('휴대폰을 등록했습니다: {0}. 다음부터 그 앱은 키 없이 이 PC에 접속합니다. 접속한 기기에서 차단하거나 지울 수 있습니다.', done.name)
         : t('휴대폰의 Pangmote 앱으로 QR을 찍으면 이 PC가 앱에 등록되어, 다음부터 키 없이 접속합니다. 접속 키는 QR에 들어가지 않습니다.');
   $('qrNote').style.display = c ? 'none' : '';
@@ -1865,6 +1911,70 @@ function renameDevice(d, el) {
 // (Words of their own, not the buttons' '허용'/'거부' or the tray's '종료': a translation reads them as what happened.)
 const ACCESS_WHAT = { connect: '접속', end: '접속 종료', denied: '거부됨', paired: '기기 등록', asked: '허용 요청', approved: '허용됨' };
 const ACCESS_WHY = { blocked: '차단된 기기', refused: '거부함', timeout: '2분 안에 허용하지 않음', busy: '요청이 겹치거나 너무 잦음', locked: '코드를 여러 번 틀림', self: '이 PC 자신에 접속', loop: '서로를 조종' };
+// ---- the card "같은 망에서 접속": this host's own relay for the PCs of its network (main.js lanSet) -------------------
+// Off by default. On, this PC takes the handshake's messages itself on a TCP port: PCs of a network without the
+// internet (a closed company network) connect with this PC's name or address. Turned on (and "같은 망에서만") at this
+// PC only. The addresses come with what Windows Firewall does on their network (main.js lanFirewall).
+const FW_TEXT = { allowed: 'Windows 방화벽: 허용됨', blocked: 'Windows 방화벽이 막고 있음', blockall: 'Windows 방화벽이 들어오는 연결을 모두 막고 있음', none: 'Windows 방화벽: 아직 허용되지 않음', off: '' };
+const FW_NET = { private: '개인 네트워크', public: '공용 네트워크', domain: '도메인 네트워크' };
+const LAN_WHY = { remote: '원격 접속 중에는 켤 수 없습니다. 이 PC 앞에서 켜세요(Windows가 방화벽 허용을 물을 수 있습니다).', EADDRINUSE: '다른 프로그램이 이 포트를 쓰고 있습니다', EACCES: '이 포트를 쓸 수 없습니다' };
+let lanSaid = '';
+function showLan(st) {
+  if (st) lanNow = st;
+  const L = lanNow;
+  if (!L) return;
+  $('lanOn').setAttribute('aria-checked', String(!!L.on));
+  $('lanOnly').setAttribute('aria-checked', String(!!L.only));
+  $('lanBox').style.display = L.on && L.listening ? '' : 'none';
+  $('lanState').textContent = !L.on ? t('꺼짐') : !L.listening ? t('열지 못함') : L.only ? t('켜짐 · 같은 망에서만') : t('켜짐');
+  const box = $('lanAddrs');
+  box.textContent = '';
+  let bad = '';
+  const line = (text, sub, cls, subBad) => {
+    const d = document.createElement('div');
+    if (cls) d.className = cls;
+    const c = document.createElement('code');
+    c.textContent = text;
+    d.append(c);
+    if (sub) { const sm = document.createElement('small'); sm.textContent = '  ' + sub; if (subBad) sm.className = 'bad'; d.append(sm); }
+    box.append(d);
+  };
+  const port = L.port && L.port !== 7264 ? ':' + L.port : '';
+  if (L.pc) line(L.pc + port, t('이 PC의 이름'));
+  for (const a of L.addrs || []) {
+    const fw = a.fw && FW_TEXT[a.fw.v] ? t(FW_TEXT[a.fw.v]) : '';
+    const no = !!(a.fw && ['blocked', 'blockall', 'none'].includes(a.fw.v));
+    if (!a.virtual && no && (!bad || bad === 'none')) bad = a.fw.v;
+    line(a.ip + port, [a.iface, a.fw && FW_NET[a.fw.p] ? t(FW_NET[a.fw.p]) : '', fw].filter(Boolean).join(' · '), a.virtual ? 'virt' : '', no);
+  }
+  const p = L.port || 7264;
+  $('lanFw').textContent = bad === 'none' ? t('Windows가 방화벽 허용을 묻는 창을 띄우면 "허용"을 누르세요(관리자 확인이 필요할 수 있습니다). 창이 없었다면 아래의 방법으로 허용하세요.') + ' ' : '';
+  if (bad) $('lanFw').textContent += t('관리자 계정으로 제어판 > Windows Defender 방화벽 > "Windows Defender 방화벽을 통해 앱 또는 기능 허용"에서 {0}을(를) 이 네트워크에 허용하세요. 회사 PC는 IT 담당자에게 TCP 포트 {1}을(를) 열어 달라고 하세요.', L.exe || 'Pangmote', p);
+  else if (L.on && L.listening && !L.win) $('lanFw').textContent = t('이 PC에 방화벽(ufw 등)이 켜져 있으면 TCP 포트 {0}을(를) 열어야 합니다. 예: sudo ufw allow {0}/tcp', p);
+  $('lanNote').textContent = lanSaid ? lanSaid
+    : !L.on ? t('인터넷이 안 되는 사내망(폐쇄망)에서도 같은 망의 PC가 이 PC에 바로 접속하게 합니다. 켜면 이 PC가 TCP 포트 {0}을(를) 열고, 접속 키나 등록된 기기, 1회용 코드로 암호화된 연결 요청만 받습니다. 켜기는 이 PC 앞에서 하세요.', p)
+    : !L.listening ? t('포트 {0}을(를) 열지 못했습니다: {1}. 설정 파일의 lanPort로 다른 포트를 정할 수 있습니다.', p, LAN_WHY[L.why] ? t(LAN_WHY[L.why]) : L.why || '?')
+    : t('클라이언트에서 "같은 망 주소"에 위의 이름이나 주소 중 하나를 넣으세요(PC 목록 앱은 PC마다, 브라우저는 접속 화면에서). "클라이언트 파일 내보내기"로 만든 파일에는 이 주소들이 들어 있습니다.')
+      + ' ' + (L.only ? t('인터넷의 중계 서버는 쓰지 않으므로 밖(집 등)에서는 이 PC에 접속할 수 없습니다.') : t('인터넷의 중계 서버로도 그대로 접속할 수 있습니다.'));
+}
+relabel.add(() => showLan());
+async function lanSetTo(o) {
+  lanSaid = '';
+  const r = await api.lan.set(o).catch((e) => ({ ok: false, why: e.message }));
+  if (!r.ok && r.why !== 'cancel') lanSaid = LAN_WHY[r.why] ? t(LAN_WHY[r.why]) : t('바꾸지 못했습니다: {0}', r.why || '?');
+  lanFollow(r);
+  if (r.ok) log(!r.on ? t('같은 망 접속을 껐습니다') : r.only ? t('같은 망 접속: 켜짐 (같은 망에서만, 포트 {0})', r.port) : t('같은 망 접속: 켜짐 (포트 {0})', r.port));
+}
+// What main says now: the card, and the subscriptions when where to listen changed.
+function lanFollow(st) {
+  if (!st || typeof st !== 'object' || !('on' in st)) return;
+  const was = lanNow;
+  showLan(st);
+  if (!was || was.listening !== st.listening || was.url !== st.url || was.only !== st.only) { subscribe(); if (!session) idle(); }
+}
+$('lanOn').onclick = () => lanSetTo({ on: !(lanNow && lanNow.on), only: false });
+$('lanOnly').onclick = () => lanSetTo({ on: true, only: !(lanNow && lanNow.only) });
+
 async function showAccess() {
   const box = $('accessList');
   if (box.style.display !== 'none') { box.style.display = 'none'; return; }
@@ -1880,6 +1990,7 @@ async function renderAccess() {
   for (const e of list) {
     const parts = [fmtTime(e.t), ACCESS_WHAT[e.ev] ? t(ACCESS_WHAT[e.ev]) : e.ev, e.name ? whoText(e.name) : e.via === 'device' ? t('기기') : e.via === 'code' ? t('1회용 코드') : e.via === 'qr' ? t('QR로 추가') : t('키로 접속')];
     if (e.ip) parts.push(e.ip);
+    if (e.relay === 'lan') parts.push(t('같은 망'));
     if (e.ev === 'end') {
       parts.push(t('{0}분', Math.max(1, Math.round((e.dur || 0) / 60))));
       if (e.in || e.out) parts.push(t('파일 받음 {0} · 보냄 {1}', e.in || 0, e.out || 0));
@@ -1951,12 +2062,18 @@ $('otpCancel').onclick = () => otpForm(false);
   cfg = await api.getConfig();
   keys = await RD.derive(cfg.key);
   master = { kind: 'key', key: 'key', keys, send: (o) => relaySend(o) };
+  lanNow = await api.lan.state().catch(() => null);
+  showLan();
   await subscribe();
+  api.lan.onChanged(lanFollow);
+  // This PC's addresses change (DHCP, a cable, a VPN), and what Windows Firewall does with them (its prompt answered).
+  setInterval(() => { if (lanNow && lanNow.on) api.lan.state().then(lanFollow, () => {}); }, 15000);
   api.devices.onChanged((resub) => { if (resub) subscribe(); showDevices(); showGate(); });
   showDevices();
   showGate();
   $('accessBtn').onclick = showAccess;
-  log(t('시그널링 서버: {0}', cfg.server));
+  if (lanOnlyNow()) log(t('같은 망에서만 접속을 받습니다 (인터넷의 시그널링 서버를 쓰지 않음, 포트 {0})', lanNow.port));
+  else log(t('시그널링 서버: {0}', cfg.server) + (lanNow && lanNow.listening ? ' · ' + t('같은 망에서도 접속 (포트 {0})', lanNow.port) : ''));
   log(t('호스트 시작: {0}', new Date().toLocaleString(t.lang)));
   if (cfg.viewOnly) log(t('주의: 이 PC에서는 원격 입력을 넣을 수 없어 보기 전용으로 동작합니다 ({0})', cfg.viewOnly));
   if (cfg.updateNote) log(t('주의: {0}', cfg.updateNote));

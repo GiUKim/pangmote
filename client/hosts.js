@@ -29,6 +29,9 @@ const fingerprint = (key) => crypto.createHash('sha256').update('my-remote host\
 // and freed of control characters here, once, on the way in.
 const clean = (s, max) => Array.from(String(s == null ? '' : s), (c) => { const n = c.codePointAt(0); return n < 32 || n === 127 || n === 0x2028 || n === 0x2029 ? ' ' : c; }).join('').trim().slice(0, max);
 const OSES = new Set(['windows', 'linux', 'mac']);
+// The PC's address on this network, where its host's own relay is (host/lanrelay.js; from 2026-11-30): names and
+// addresses with a port or not, separated by commas or spaces, as the host window shows them. No secret: kept as text.
+const cleanLan = (s) => String(s == null ? '' : s).split(/[\s,;]+/).filter((a) => /^(\[[0-9a-fA-F:.]+\](:\d{1,5})?|[A-Za-z0-9.:-]+)$/.test(a) && a.length <= 80).slice(0, 4).join(', ');
 const validDevId = (id) => typeof id === 'string' && /^[0-9a-f]{16}$/.test(id);
 // A token is known by this hash of it (the page says which token worked, see dropKey): 64 bits of a hash of
 // 256 random bits say nothing about it.
@@ -52,7 +55,7 @@ function readJson(f) {
 
 function create({ file, crypt, now = () => Date.now() }) {
   const tokFile = path.join(path.dirname(file), 'tokens.json');
-  let hosts = []; // { id, name, fp, keyEnc, addedAt, lastAt, os, osName, pc, monitors }
+  let hosts = []; // { id, name, fp, keyEnc, addedAt, lastAt, os, osName, pc, monitors, lan }
   let tokens = {}; // entry id -> { id, secretEnc, fp }: that host's token for this app
   // Entries whose host has sent a page a release signed (client/pagecheck.js decide): from then on an
   // unsigned page from it runs as in a browser; before, it keeps what it had before 0.8.0.
@@ -81,6 +84,7 @@ function create({ file, crypt, now = () => Date.now() }) {
         id: h.id, name: clean(h.name, 40), fp: typeof h.fp === 'string' ? h.fp.slice(0, 16) : '', keyEnc: h.keyEnc,
         addedAt: Number(h.addedAt) || 0, lastAt: Number(h.lastAt) || 0,
         os: OSES.has(h.os) ? h.os : '', osName: clean(h.osName, 60), pc: clean(h.pc, 60), monitors: Math.max(0, Math.min(64, Number(h.monitors) | 0)),
+        lan: cleanLan(h.lan),
       });
     }
     let t;
@@ -115,7 +119,7 @@ function create({ file, crypt, now = () => Date.now() }) {
   const hasKey = (h) => !!h.keyEnc && h.keyEnc !== NO_KEY;
   // What a page may know of an entry: everything but the key and the token. `paired`: it connects with a
   // token of its own; `hasKey`: the key is still kept (until the token has been seen to work).
-  const pub = (h) => ({ id: h.id, name: h.name, pc: h.pc, os: h.os, osName: h.osName, monitors: h.monitors, addedAt: h.addedAt, lastAt: h.lastAt, paired: !!tokens[h.id], hasKey: hasKey(h) });
+  const pub = (h) => ({ id: h.id, name: h.name, pc: h.pc, os: h.os, osName: h.osName, monitors: h.monitors, addedAt: h.addedAt, lastAt: h.lastAt, paired: !!tokens[h.id], hasKey: hasKey(h), lan: h.lan || '' });
 
   async function seal(key) {
     if (!(await crypt.ready())) throw new Error('nostore');
@@ -131,7 +135,7 @@ function create({ file, crypt, now = () => Date.now() }) {
     list() { ensure(); return hosts.map(pub); },
     get(id) { const h = find(id); return h ? pub(h) : null; },
     // -> { ok: true, id } | { ok: false, why: 'badkey' | 'exists' (with id) | 'nostore' }
-    async add({ key, name }) {
+    async add({ key, name, lan }) {
       if (!canWrite()) return { ok: false, why: 'nostore' };
       key = String(key || '').trim();
       if (!validKey(key)) return { ok: false, why: 'badkey' };
@@ -142,7 +146,7 @@ function create({ file, crypt, now = () => Date.now() }) {
       if (!canWrite()) return { ok: false, why: 'nostore' };
       let id;
       do { id = crypto.randomBytes(6).toString('hex'); } while (hosts.some((h) => h.id === id));
-      hosts.push({ id, name: clean(name, 40), fp, keyEnc, addedAt: now(), lastAt: 0, os: '', osName: '', pc: '', monitors: 0 });
+      hosts.push({ id, name: clean(name, 40), fp, keyEnc, addedAt: now(), lastAt: 0, os: '', osName: '', pc: '', monitors: 0, lan: cleanLan(lan) });
       save();
       return { ok: true, id };
     },
@@ -153,6 +157,15 @@ function create({ file, crypt, now = () => Date.now() }) {
       save();
       return true;
     },
+    // The PC's address on this network ('' = none): its window tries it first (mrShell.bootLan).
+    setLan(id, lan) {
+      const h = find(id);
+      if (!h || !canWrite()) return false;
+      h.lan = cleanLan(lan);
+      save();
+      return true;
+    },
+    lan(id) { const h = find(id); return h ? h.lan || '' : ''; },
     // The host was given a new key (its "새 키 발급"), or forgot this app's token: the entry stays, with its
     // name and its history, and connects with the key again (and is given a new token then).
     async setKey(id, key) {
@@ -253,4 +266,4 @@ function create({ file, crypt, now = () => Date.now() }) {
   };
 }
 
-module.exports = { create, validKey, fingerprint, clean, tokenFp };
+module.exports = { create, validKey, fingerprint, clean, tokenFp, cleanLan };

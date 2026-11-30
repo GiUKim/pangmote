@@ -331,6 +331,8 @@ function listMode() {
     // and a lost PC whose key is gone holds only its token, which the host can block.
     key: (id) => hosts.key(id),
     device: (id) => (hosts.keyKept(id) ? null : hosts.device(id)),
+    // The PC's address on this network (its host's own relay, host/lanrelay.js): tried first by its window's loader.
+    lan: (id) => hosts.lan(id),
     hello: () => deviceHello(),
     // Whether that PC's host has sent a page a release signed (client/pagecheck.js decide).
     signedSeen: (id) => hosts.signedSeen(id),
@@ -385,7 +387,8 @@ function listMode() {
   }
   handle('home:checkUpdate', checkNow);
   ipcMain.handle('start:checkUpdate', (e) => (fromLauncher(e) ? checkNow() : null));
-  handle('home:add', async (o) => { const r = await hosts.add({ key: o && o.key, name: o && o.name }); if (r.ok) changed(); return r; });
+  handle('home:add', async (o) => { const r = await hosts.add({ key: o && o.key, name: o && o.name, lan: o && o.lan }); if (r.ok) changed(); return r; });
+  handle('home:setLan', (id, lan) => { const ok = hosts.setLan(String(id), lan); if (ok) changed(); return ok; });
   handle('home:rename', (id, name) => { const ok = hosts.rename(String(id), name); if (ok) { retitle(String(id)); changed(); } return ok; });
   handle('home:setKey', async (id, key) => {
     id = String(id);
@@ -522,7 +525,7 @@ function listMode() {
     let items = [];
     try { items = JSON.parse(fs.readFileSync(file, 'utf8')); fs.rmSync(file, { force: true }); } catch {}
     for (const it of Array.isArray(items) ? items : []) {
-      const r = await hosts.add({ key: it && it.key, name: it && it.name });
+      const r = await hosts.add({ key: it && it.key, name: it && it.name, lan: it && it.lan });
       console.log(`[client] import: ${r.ok ? 'added' : r.why}`);
       if (r.id && it && it.loader) loaders.set(r.id, path.resolve(testDir, String(it.loader)));
       if (homeShot && r.ok && it.seen) hosts.seen(r.id, it.seen, it.lastAt);

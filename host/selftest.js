@@ -109,10 +109,23 @@ async function restoreClipboard(rec) {
 module.exports.keepTextClipboard = keepTextClipboard; // also for dragcheck.js
 module.exports.restoreClipboard = restoreClipboard;
 
-exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dragOut, closeDragFiles, listFolder, devices, deviceStore, accessLog, devicesChanged, pageKey, getClientApp, inputGuardHb, koreanKeyCame, caretFake, caretNow }) => {
+exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dragOut, closeDragFiles, listFolder, devices, deviceStore, accessLog, devicesChanged, pageKey, getClientApp, inputGuardHb, koreanKeyCame, caretFake, caretNow, lanSet, lanState }) => {
   const results = [];
   const check = (name, ok, detail) => { results.push(!!ok); console.log(`[selftest] ${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  - ' + detail : ''}`); };
   const info = (text) => console.log(`[selftest] INFO  ${text}`);
+  // The host page listens on its relay for the network, and that relay holds every route's topics (both ways): a client
+  // that asks before then is answered 404 and rightly goes to the public relay (a relay opened again starts with the
+  // topics it had, and the page sends the new ones a moment later).
+  // only: whether the page has left the public relay too ("같은 망에서만").
+  const lanReady = async (hw, only = false) => {
+    for (let i = 0; i < 60; i++) {
+      const st = lanState ? lanState().stats : null;
+      const r = await hw.webContents.executeJavaScript('({ up: relayUp.lan, n: routes.size, main: !!chans.main })').catch(() => null);
+      if (st && r && r.up && st.topics === 2 * r.n && r.main === !only) return true;
+      await sleep(250);
+    }
+    return false;
+  };
 
   // --frame-check: only presses from the client onto the host window's own frame (framecheck.js), then exit.
   // It injects input onto the host window for about fifteen seconds: the test VM, or with the person's agreement.
@@ -1896,6 +1909,69 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       check('an open client updates itself when the host version changes', ok3, JSON.stringify(c));
       lw.destroy();
 
+      // The host's own relay for its network (lanrelay.js, main.js lanSet; 2026-11-30): here on loopback, on a free
+      // port. Only the host's topics pass; a loader given the address reaches the host through it (the page and the
+      // session then use it, with no STUN); an address nobody answers on falls back to the public relay; and a host
+      // for its network only listens there alone.
+      if (lanSet) {
+        const hjs = (code) => hostWin.webContents.executeJavaScript(code);
+        const on = await lanSet({ on: true, only: false });
+        await lanReady(hostWin); // the page subscribes there too (lan-changed)
+        const port = on && on.port;
+        const get = (p) => new Promise((resolve) => {
+          const r = http.get({ host: '127.0.0.1', port, path: p }, (res) => { resolve(res.statusCode); res.destroy(); });
+          r.on('error', () => resolve(0));
+          r.setTimeout(3000, () => { r.destroy(); resolve(-1); });
+        });
+        const own = await hjs('keys.topicClient');
+        const relayOk = on && on.ok && on.listening && (await get(`/${own}/sse`)) === 200 && (await get(`/mr${'0'.repeat(32)}/sse`)) === 404 && (await get('/v1/health')) === 404;
+        const up = await hjs('({ main: relayUp.main, lan: relayUp.lan })');
+        check('same network: the host opens its own relay, listens there too, and it passes the host\'s topics only', relayOk && up.main && up.lan, JSON.stringify({ on, up }));
+        // A client through it.
+        const openLoader = async (lanAddr, extra = '') => {
+          const nw = new BrowserWindow({ show: false, width: 1280, height: 720, webPreferences: { backgroundThrottling: false } });
+          await nw.loadFile(lf, { query: { lan: String(Math.random()) }, hash: `k=${cfg.key}&auto&ro${lanAddr ? '&lan=' + lanAddr : ''}${extra}` });
+          const n = (code) => nw.webContents.executeJavaScript(code);
+          const nuntil = async (pred, secs) => { let x; for (let i = 0; i < secs * 2; i++) { await sleep(500); try { x = await n(`({ state: window.__rd ? window.__rd.state : '', frames: window.__rd ? window.__rd.frames : 0, relay: window.__rd ? window.__rd.relay : '', server: window.__mrBoot && window.__mrBoot.server || '', msg: (document.getElementById('msg') || {}).textContent || '' })`); if (pred(x)) return [true, x]; } catch {} } return [false, x]; };
+          return { nw, n, nuntil, close: async () => { try { await n('disconnect("")'); } catch {} await sleep(800); nw.destroy(); } };
+        };
+        const t0 = Date.now();
+        const l1 = await openLoader(`127.0.0.1:${port}`);
+        let [in1, s1] = await l1.nuntil((x) => x.state === 'connected' && x.frames > 10, 40);
+        const hs1 = await hjs('session ? { relay: session.route.relay || "", ice: session.ice ? session.ice.length : -1 } : null');
+        const acc = accessLog.read(50).filter((e) => e.t >= t0 && e.ev === 'connect');
+        check('same network: a loader given the address connects through the host\'s relay, the page and the session use it, no STUN, the access log says so',
+          in1 && s1.relay === 'lan' && s1.server === `http://127.0.0.1:${port}` && hs1 && hs1.relay === 'lan' && hs1.ice === 0 && acc.some((e) => e.relay === 'lan'),
+          JSON.stringify({ s1, hs1, acc: acc.map((e) => e.relay || '-') }));
+        await l1.close();
+        // An address nobody answers on: the public relay, a moment later.
+        const dead = http.createServer();
+        await new Promise((r) => dead.listen(0, '127.0.0.1', r));
+        const deadPort = dead.address().port;
+        await new Promise((r) => dead.close(r));
+        const t1 = Date.now();
+        const l2 = await openLoader(`127.0.0.1:${deadPort}`);
+        let [in2, s2] = await l2.nuntil((x) => x.state === 'connected' && x.frames > 10, 40);
+        check('same network: an address nobody answers on falls back to the public relay at once', in2 && s2.relay === 'main' && !s2.server && Date.now() - t1 < 30000, JSON.stringify(s2));
+        await l2.close();
+        // This network only: the public relay is left; the QR card says why it is off; then back.
+        await sleep(3500); // turning on is refused for 3 s after a session (main.js remoteNow): not in an isolated run, but the page settles
+        const only = await lanSet({ on: true, only: true });
+        await lanReady(hostWin, true);
+        const ho = await hjs('({ main: !!chans.main, lan: relayUp.lan, chan: !!chan, status: document.getElementById("status").textContent })');
+        const qrWhy = await hjs('hostApi.qrAllowed()');
+        const l3 = await openLoader(`127.0.0.1:${port}`);
+        let [in3, s3] = await l3.nuntil((x) => x.state === 'connected' && x.frames > 10, 40);
+        await l3.close();
+        check('same network only: the host leaves the public relay, says so, keeps the QR card off, and a client of the network still connects',
+          only && only.ok && only.only && !ho.main && !ho.chan && ho.lan && /같은 망/.test(ho.status) && qrWhy === 'lanonly' && in3 && s3.relay === 'lan', JSON.stringify({ only: only && only.only, ho, qrWhy, s3 }));
+        const off = await lanSet({ on: false, only: false });
+        await sleep(1500);
+        const hb = await hjs('({ main: !!chans.main, lan: !!chans.lan })');
+        const gone = await get(`/${own}/sse`);
+        check('same network off: the port is closed and the host is back on the public relay alone', off && off.ok && !off.listening && hb.main && !hb.lan && gone === 0, JSON.stringify({ off, hb, gone }));
+      }
+
       // New devices confirmed at the host (host.js ask, main.js 'gate'): a hello with the key waits until the
       // person allows it, or the client gives the authenticator app's code (opt-in). Pages of their own, like
       // a browser's (no device token); the host's card is pressed here as the person would.
@@ -2302,6 +2378,20 @@ window.mrShell = {
           devList.length === 1 && !!got.e && !!got.d && got.d.id === dev0.id && got.d.fp === fp && got.e.keyEnc === 'none' && !!tok && !got.text.includes(tok) && !got.text.includes(cfg.key) && dev0.pc === os.hostname().slice(0, 60) && !!again && again.secret === tok,
           `host lists ${devList.length} device(s)${dev0 ? ` (${JSON.stringify({ pc: dev0.pc === os.hostname().slice(0, 60), osName: dev0.osName, app: dev0.app })})` : ''}; read back from devices.json: ${!!again && again.secret === tok}; app entry ${got.e ? JSON.stringify({ token: !!got.d, sameId: !!(got.d && dev0 && got.d.id === dev0.id), sameToken: !!(got.d && got.d.fp === fp), keyKept: got.e.keyEnc !== 'none' }) : 'none'}; token or key as text in the files: ${!!tok && got.text.includes(tok)}/${got.text.includes(cfg.key)}`);
         await quitGently(child2); // so that what it stored can be read by the next start (see quitGently)
+        // The PC's address on this network (home.html "같은 망 주소", mrShell.bootLan): with the host's own relay for its
+        // network open (lanrelay.js), the next start connects there, with its token (a topic the relay learns anew).
+        let lanPort = 0, lanStats0 = null;
+        if (lanSet) {
+          const st = await lanSet({ on: true, only: false });
+          lanPort = st && st.listening ? st.port : 0;
+          await lanReady(hostWin); // the device's topics included
+          lanStats0 = lanState().stats;
+          try {
+            const f = path.join(prof, 'hosts.json'), j = JSON.parse(fs.readFileSync(f, 'utf8'));
+            j.hosts[0].lan = '127.0.0.1:' + lanPort;
+            fs.writeFileSync(f, JSON.stringify(j, null, 1) + '\n');
+          } catch (e) { info('could not give the PC its address on this network: ' + e.message); }
+        }
 
         // Started again, the PC opens with its token: no key anywhere (the loader gets the token from the
         // app), on the token's own topics. The host notes the device and logs where it came from.
@@ -2322,6 +2412,12 @@ window.mrShell = {
         check('devices: started again, the app connects with its token alone, and the host logs the device and where it came from',
           !!seen3 && conn3.length >= 1 && !!dev3 && dev3.n >= 1 && dev3.last >= t3,
           `${seen3 ? 'picture shown' : 'no measurements from the app arrived'}; access log ${JSON.stringify(conn3.map((e) => ({ ev: e.ev, via: e.via, ip: !!e.ip, kind: e.kind })))}; device seen ${dev3 ? dev3.n : '-'} time(s)`);
+        if (lanSet) {
+          check('same network: a PC of the client app\'s list with an address on this network connects there, with its token', lanPort > 0 && conn3.length >= 1 && conn3.every((e) => e.relay === 'lan'),
+            `port ${lanPort}; relays of the connections: ${JSON.stringify(conn3.map((e) => e.relay || 'public'))}; relay counts before ${JSON.stringify(lanStats0)}, after ${JSON.stringify(lanState().stats)}; host routes ${JSON.stringify(await hostWin.webContents.executeJavaScript('[...routes.values()].map((r) => r.kind)'))}`);
+          await lanSet({ on: false, only: false }); // from here on its address answers nothing: the app falls back to the public relay
+          await sleep(1000);
+        }
 
         // Blocked at the host: the session under way ends, and the token no longer gets in (the host says so).
         const t4 = Date.now();

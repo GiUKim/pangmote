@@ -351,6 +351,9 @@ function setupIpc() {
   // instead of the key, what the host is told about this PC, the token the host gave, and that it worked.
   // The relay a token's loader talks to is its own (the one it is built for), never one a page names.
   ipcMain.handle('shell:bootDevice', async (e) => { const s = listed(e); return s && list.device ? list.device(s.host) : null; });
+  // The PC's address on this network, which the loader tries before its own relay (from 2026-11-30): no secret, but
+  // only for the window of that PC, like the rest.
+  ipcMain.handle('shell:bootLan', (e) => { const s = listed(e); return s && list.lan ? list.lan(s.host) : ''; });
   // Only a page a release signed takes part in device tokens (a page from someone posing as the host must not
   // leave this app a token of theirs, nor make it let go of the key).
   ipcMain.handle('shell:deviceHello', (e) => (listed(e) && signedPage(e) && list.hello ? list.hello() : null));

@@ -96,6 +96,15 @@ contextBridge.exposeInMainWorld('hostApi', {
     check: (code) => ipcRenderer.invoke('otp-check', String(code || '')), // a client's code -> { ok, how, why, left }
   },
   exportClient: () => ipcRenderer.invoke('export-client'),
+  // This host's own relay for the PCs of its network (main.js lanSet, lanrelay.js): its state { on, only, listening,
+  // port, why, url, pc, addrs: [{ ip, iface, virtual, fw }], fwAsked, win }, turning it on and off ({ on, only } ->
+  // { ok, why, ...state }), the topics the page listens and answers on (only these pass it), and its changes.
+  lan: {
+    state: () => ipcRenderer.invoke('lan-state'),
+    set: (o) => ipcRenderer.invoke('lan-set', { on: !!(o && o.on), only: !!(o && o.only) }),
+    topics: (list) => ipcRenderer.invoke('lan-topics', Array.isArray(list) ? list.map(String) : []),
+    onChanged: (fn) => ipcRenderer.on('lan-changed', (_e, s) => fn(s || {})),
+  },
   // The installed app's version and updates (main.js: updateInfo). `state` is 'none' when run from a source folder.
   update: {
     status: () => ipcRenderer.invoke('update-status'),

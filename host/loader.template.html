@@ -8,11 +8,12 @@
   html, body { height: 100%; margin: 0; background: #14171c; color: #e6e8eb; font: 14px/1.5 var(--mr-font, "Segoe UI", sans-serif); overflow-wrap: anywhere; }
   body { display: flex; align-items: center; justify-content: center; }
   .box { width: min(460px, 90vw); background: #1d2229; border: 1px solid #2c333d; border-radius: 10px; padding: 22px; }
-  input[type=password] { width: 100%; box-sizing: border-box; font: 14px Consolas, monospace; padding: 8px; border-radius: 6px; border: 1px solid #3a4350; background: #0e1014; color: #fff; margin: 8px 0; }
+  input[type=password], input[type=text] { width: 100%; box-sizing: border-box; font: 14px Consolas, monospace; padding: 8px; border-radius: 6px; border: 1px solid #3a4350; background: #0e1014; color: #fff; margin: 8px 0; }
   button { font: inherit; background: #2b6cff; color: #fff; border: 0; border-radius: 5px; padding: 8px 18px; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
   #msg { color: #e0b341; min-height: 1.5em; margin-top: 8px; }
   small { color: #8b94a1; }
+  a { color: #8fb3ff; font-size: 13px; }
   .lang { display: inline-flex; align-items: center; gap: 4px; color: #8b94a1; font-size: 12px; }
   .lang select { font: inherit; font-size: 12.5px; background: #343c48; color: #fff; border: 0; border-radius: 5px; padding: 3px 6px; cursor: pointer; }
 </style>
@@ -22,7 +23,9 @@
   <div style="display:flex;align-items:center;gap:8px;margin:0 0 6px"><h2 style="margin:0;flex:1">Pangmote</h2><label class="lang" title="Language"><span aria-hidden="true">🌐</span><select id="lang" aria-label="Language"></select></label></div>
   <small id="hint" data-i18n>호스트 프로그램의 접속 키, 또는 호스트에서 받은 1회용 코드를 입력하세요.</small>
   <input id="key" type="password" placeholder="접속 키 또는 1회용 코드" autocomplete="off" spellcheck="false" data-i18n-placeholder>
-  <div style="margin-top:12px"><button id="go" data-i18n>접속</button></div>
+  <div id="lanRow" style="display:none"><small data-i18n>같은 망 주소: 인터넷 없이 같은 망에서 접속할 때, 호스트 창의 "같은 망에서 접속"에 나온 이름이나 주소</small>
+    <input id="lan" type="text" placeholder="예: PC 이름 또는 IP 주소" autocomplete="off" spellcheck="false" data-i18n-placeholder></div>
+  <div style="margin-top:12px; display:flex; align-items:center; gap:14px"><button id="go" data-i18n>접속</button><a id="lanLink" href="#" data-i18n>같은 망 주소로 접속</a></div>
   <div id="msg"></div>
 </div>
 <script>
@@ -39,6 +42,11 @@
 // window.mrShell.bootDevice): the same exchange on the token's own topics (RD.DEVICE). A host refuses a
 // blocked token: { t: 'denied', sid, why }. From 0.9.0 the field also takes a one-time code the host window
 // made (RD.codeOf): the same exchange on the code's own topics (RD.deriveCode); the page gets the code as `key`.
+// From 2026-11-30 a host may also take these messages itself, for the PCs of its network (host/lanrelay.js: a closed
+// network has no way to the public relay). The field "같은 망 주소" (or the file's preset `lan=`, as the host window's
+// "클라이언트 파일 내보내기" writes it, or the client app's address for that PC: mrShell.bootLan) names it: those addresses are
+// tried first, all at once, and the first that takes this key's topic is used, else the relay this file is built for.
+// The page is told which (__mrBoot.server), and its device token too. Everything is sealed the same way there.
 // The texts of this file and of the page are in every language (host/i18n.js and its catalogs, put in by
 // build-client.js from 0.9.6 on): this one is said in this PC's language, and the page gets its catalog
 // (__mrBoot.i18n), so that it speaks that language before the host has sent it anything.
@@ -48,6 +56,52 @@
 /*__I18N_JS__*/
 const SERVER = '__SERVER__';
 const $ = (id) => document.getElementById(id);
+// A host's own relay on this network (host/lanrelay.js): its usual port, and how long its addresses are tried before
+// the relay this file is built for.
+const LAN_PORT = 7264, LAN_WAIT = 4000;
+// What was typed (names or addresses, with a port or not, separated by commas or spaces) -> ['http://host:port', ...]
+function lanList(text) {
+  const out = [];
+  for (let a of String(text || '').split(/[\s,;]+/)) {
+    a = a.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    if (!a) continue;
+    let host = '', port = LAN_PORT, m;
+    if ((m = /^\[([0-9a-fA-F:.]+)\](?::(\d{1,5}))?$/.exec(a))) { host = '[' + m[1] + ']'; if (m[2]) port = +m[2]; }
+    else if ((m = /^([A-Za-z0-9.-]+)(?::(\d{1,5}))?$/.exec(a))) { host = m[1]; if (m[2]) port = +m[2]; }
+    else if (/^[0-9a-fA-F:]+$/.test(a) && a.split(':').length > 2) host = '[' + a + ']';
+    if (!host || !(port > 0 && port < 65536)) continue;
+    const u = 'http://' + host + ':' + port;
+    if (!out.includes(u)) out.push(u);
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+// The first of those that takes this key's topic, with its subscription open: { server, chan }; null after LAN_WAIT,
+// or as soon as every one refused (the host's relay answers 404 to a topic not its own; nothing else is there).
+function lanFirst(list, keys, onMessage) {
+  return new Promise((resolve) => {
+    if (!list.length) return resolve(null);
+    let left = list.length, done = false;
+    const all = [];
+    const finish = (win) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      for (const x of all) if (!win || x !== win.chan) x.close();
+      resolve(win);
+    };
+    const timer = setTimeout(() => finish(null), LAN_WAIT);
+    for (const server of list) {
+      const c = RD.channel({
+        server, subTopic: keys.topicClient, pubTopic: keys.topicHost, rxKey: keys.h2c, txKey: keys.c2h, onMessage,
+        onState: (st) => { if (st !== 'retry' || done) return; c.close(); if (--left === 0) finish(null); },
+      });
+      all.push(c);
+      c.ready.then(() => finish({ server, chan: c }));
+    }
+  });
+}
+let relayUsed = SERVER; // the relay the host answered through (the page and a device token use it too)
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} },
@@ -83,7 +137,7 @@ async function launch(html, key, updated, sig) {
   let signed;
   if (app) { try { signed = (await app.pageCheck({ statement: sig && sig.statement, sig: sig && sig.sig, sha256: await digest(html) })) === true; } catch { signed = false; } }
   // Replace this document with the client page. The window object is kept, so the page can read __mrBoot.
-  window.__mrBoot = { key: device ? '' : key, device: device || undefined, remember: false, preset, updated, signed, i18n: CATALOG.page || undefined };
+  window.__mrBoot = { key: device ? '' : key, device: device || undefined, remember: false, preset, updated, signed, i18n: CATALOG.page || undefined, server: relayUsed !== SERVER ? relayUsed : undefined };
   document.open();
   document.write(html);
   document.close();
@@ -108,52 +162,66 @@ async function go(fresh) {
   const code = device ? '' : RD.codeOf(key);
   let keys;
   try { keys = device ? await RD.derive(device.secret, RD.DEVICE) : code ? await RD.deriveCode(code) : await RD.derive(key); } catch (e) { fail(/형식/.test(e.message) ? tl('접속 키나 1회용 코드의 형식이 올바르지 않습니다') : tl('오류: {0}', e.message)); return; }
+  // The host's own relay on this network: the addresses typed (kept in this browser: they are no secret), and the
+  // client app's for this PC of its list.
+  const typed = $('lan').value.trim();
+  store.set('mr_lan', typed || null);
+  let appLan = '';
+  try { if (window.mrShell && typeof window.mrShell.bootLan === 'function') appLan = String((await window.mrShell.bootLan()) || ''); } catch {}
+  const lans = lanList(typed + ' ' + appLan);
   const cached = fresh ? null : store.get('mr_app_html');
   const have = cached ? store.get('mr_app_hash') || '' : '';
   const sid = RD.rand(16);
   let done = false, chan = null;
   try {
     msg(tl('호스트에 연결하는 중…'));
-    chan = RD.channel({
-      server: SERVER, subTopic: keys.topicClient, pubTopic: keys.topicHost, rxKey: keys.h2c, txKey: keys.c2h,
-      onMessage: async (m) => {
-        if (done || !m || m.sid !== sid) return;
-        if (m.t === 'denied') {
-          done = true;
-          chan.close();
-          fail(m.why === 'blocked' ? tl('이 PC는 호스트에서 차단되었습니다. 호스트 PC의 "접속한 기기"에서 차단을 풀 수 있습니다.') : tl('호스트가 접속을 거부했습니다.'));
-          return;
-        }
-        if (m.t !== 'app') return;
+    const onMessage = async (m) => {
+      if (done || !m || m.sid !== sid) return;
+      if (m.t === 'denied') {
         done = true;
         chan.close();
-        const sig = m.sig && typeof m.sig === 'object' ? m.sig : null; // the release's signature of the page (the client app checks it)
-        if (typeof m.html === 'string' && m.html.length > 1000) {
-          store.set('mr_app_html', m.html);
-          store.set('mr_app_hash', String(m.hash || ''));
-          launch(m.html, key, true, sig);
-        } else if (cached && m.hash === have) {
-          // Other local files opened in this browser can share this storage, so the stored copy may
-          // not be the page it claims to be. It gets the key only when its own hash is the host's;
-          // otherwise the page is fetched anew.
-          let same = false;
-          try { same = have.length >= 20 && (await digest(cached)).startsWith(have); } catch {}
-          if (same) launch(cached, key, false, sig);
-          else { fail(''); go(true); }
-        } else {
-          fail(tl('호스트에서 클라이언트 화면을 받지 못했습니다. 다시 시도해 주세요.'));
-        }
-      },
-    });
-    await Promise.race([chan.ready, new Promise((_, rej) => setTimeout(() => rej(new Error(tl('중개 서버에 연결할 수 없습니다'))), 10000))]);
+        fail(m.why === 'blocked' ? tl('이 PC는 호스트에서 차단되었습니다. 호스트 PC의 "접속한 기기"에서 차단을 풀 수 있습니다.') : tl('호스트가 접속을 거부했습니다.'));
+        return;
+      }
+      if (m.t !== 'app') return;
+      done = true;
+      chan.close();
+      const sig = m.sig && typeof m.sig === 'object' ? m.sig : null; // the release's signature of the page (the client app checks it)
+      if (typeof m.html === 'string' && m.html.length > 1000) {
+        store.set('mr_app_html', m.html);
+        store.set('mr_app_hash', String(m.hash || ''));
+        launch(m.html, key, true, sig);
+      } else if (cached && m.hash === have) {
+        // Other local files opened in this browser can share this storage, so the stored copy may
+        // not be the page it claims to be. It gets the key only when its own hash is the host's;
+        // otherwise the page is fetched anew.
+        let same = false;
+        try { same = have.length >= 20 && (await digest(cached)).startsWith(have); } catch {}
+        if (same) launch(cached, key, false, sig);
+        else { fail(''); go(true); }
+      } else {
+        fail(tl('호스트에서 클라이언트 화면을 받지 못했습니다. 다시 시도해 주세요.'));
+      }
+    };
+    const near = await lanFirst(lans, keys, onMessage);
+    if (near) { chan = near.chan; relayUsed = near.server; }
+    else {
+      relayUsed = SERVER;
+      chan = RD.channel({ server: SERVER, subTopic: keys.topicClient, pubTopic: keys.topicHost, rxKey: keys.h2c, txKey: keys.c2h, onMessage });
+      await Promise.race([chan.ready, new Promise((_, rej) => setTimeout(() => rej(new Error(lans.length
+        ? tl('같은 망 주소에 연결하지 못했고, 인터넷의 중개 서버에도 연결할 수 없습니다. 호스트 창의 "같은 망에서 접속"이 켜져 있는지, 주소와 방화벽을 확인하세요.')
+        : tl('중개 서버에 연결할 수 없습니다'))), 10000))]);
+    }
+    if (device) device.server = relayUsed;
     await chan.send({ t: 'ver', sid, ts: Date.now(), have });
     setTimeout(() => {
       if (done) return;
       done = true;
       chan.close();
-      fail(device ? tl('호스트가 응답하지 않습니다. 호스트가 꺼져 있거나, 호스트에서 이 PC의 등록을 지웠을 수 있습니다. 지웠다면 PC 목록의 "키 바꾸기"로 접속 키를 다시 넣으면 다시 등록됩니다.')
+      fail((device ? tl('호스트가 응답하지 않습니다. 호스트가 꺼져 있거나, 호스트에서 이 PC의 등록을 지웠을 수 있습니다. 지웠다면 PC 목록의 "키 바꾸기"로 접속 키를 다시 넣으면 다시 등록됩니다.')
         : code ? tl('응답이 없습니다. 1회용 코드가 틀렸거나, 만료되었거나(10분), 이미 쓰였을 수 있습니다. 호스트 PC에서 새 코드를 받아 다시 넣어 보세요.')
-        : tl('호스트가 응답하지 않습니다. 호스트 프로그램이 켜져 있는지와 접속 키를 확인하세요.'));
+        : tl('호스트가 응답하지 않습니다. 호스트 프로그램이 켜져 있는지와 접속 키를 확인하세요.'))
+        + (lans.length && !near ? ' ' + tl('같은 망 주소에는 연결하지 못해 인터넷의 중개 서버로 시도했습니다.') : ''));
     }, 15000);
   } catch (e) {
     done = true;
@@ -164,6 +232,10 @@ async function go(fresh) {
 
 $('go').onclick = () => go();
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+const showLan = () => { $('lanRow').style.display = ''; $('lanLink').style.display = 'none'; };
+$('lanLink').onclick = (e) => { e.preventDefault(); showLan(); $('lan').focus(); };
+$('lan').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+{ const v = params.get('lan') || store.get('mr_lan'); if (v) { $('lan').value = v.slice(0, 300); showLan(); } }
 // A key in the slot where loaders before 2026-11-16 remembered one: the hand-over of a page that updated
 // itself (#auto), or one an older loader kept. Used once and removed.
 { const k = store.get('mr_key'); if (k) { $('key').value = k; store.set('mr_key', null); } }

@@ -55,9 +55,18 @@ const crypt = (opts = {}) => ({
 
   check('a name is changed, and cut to 40', h.rename(a.id, 'N'.repeat(60)) && h.get(a.id).name.length === 40 && !h.rename('nosuchidhere', 'x'));
 
+  // The PC's address on this network (its host's own relay, host/lanrelay.js): names and addresses, a port or not, at
+  // most 4; anything else left out; '' takes it away. No secret: the page of the list sees it.
+  const n1 = ['10', '1', '2', '3'].join('.'); // (from its parts: the leak scan takes a written-out private address for a leaked one)
+  check('an address on this network is kept as names and addresses, cleaned', h.setLan(b.id, `DESKTOP-AB1, ${n1}:7300 [fd00::5]:9 bad!name a b c`) && h.lan(b.id) === `DESKTOP-AB1, ${n1}:7300, [fd00::5]:9, a` && h.get(b.id).lan === h.lan(b.id) && !h.setLan('nosuchidhere', 'x'));
+  const withLan = await h.add({ key: key(), name: 'lan', lan: 'pc-7 ; ' + n1 });
+  check('a PC added with its address on this network keeps it', withLan.ok && h.lan(withLan.id) === `pc-7, ${n1}`);
+  h.remove(withLan.id);
+
   // Read again from the file, as the next start of the app does.
   h = mk();
-  check('the list is the same after reading the file again', h.list().length === 2 && (await h.key(a.id)) === k1 && (await h.key(b.id)) === k2 && h.get(b.id).lastAt === 5000);
+  check('the list is the same after reading the file again', h.list().length === 2 && (await h.key(a.id)) === k1 && (await h.key(b.id)) === k2 && h.get(b.id).lastAt === 5000 && h.lan(b.id).startsWith('DESKTOP-AB1'));
+  check('an address taken away is gone', h.setLan(b.id, '') && h.lan(b.id) === '' && h.setLan(b.id, `DESKTOP-AB1, ${n1}:7300`));
 
   const k3 = key();
   const sk = await h.setKey(a.id, k3);

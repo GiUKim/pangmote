@@ -54,6 +54,8 @@ contextBridge.exposeInMainWorld('mrShell', {
     // devicePaired({ id, secret }) keeps the token the host gave; deviceVerified(fp): the token with that
     // hash worked, so the app lets go of the key.
     bootDevice: () => ipcRenderer.invoke('shell:bootDevice'),
+    // The PC's address on this network (its host's own relay; from 2026-11-30): the loader tries it first.
+    bootLan: () => ipcRenderer.invoke('shell:bootLan'),
     deviceHello: () => ipcRenderer.invoke('shell:deviceHello'),
     devicePaired: (dev) => ipcRenderer.invoke('shell:devicePaired', dev),
     deviceVerified: (id) => ipcRenderer.invoke('shell:deviceVerified', id),

@@ -231,6 +231,9 @@ const store = {
 };
 // When this page was fetched from the host by the loader file, the loader leaves the key here.
 const boot = window.__mrBoot || null;
+// The relay the loader reached the host through: the host's own on its network (host/lanrelay.js, from 2026-11-30;
+// `server`, an origin only), else the one this page is built for. Every message is sealed the same way on either.
+const RELAY = boot && typeof boot.server === 'string' && /^https?:\/\/[A-Za-z0-9.:[\]-]+$/.test(boot.server) ? boot.server : SERVER;
 // Present when running inside the client app (client/shell.js) rather than a browser tab.
 const shell = window.mrShell || null;
 const hash = new URLSearchParams(boot ? boot.preset : location.hash.slice(1) || '__PRESET__');
@@ -296,6 +299,7 @@ window.__rd = { state: 'idle', monitors: 0, frames: 0, fps: {}, res: {}, cursor:
   ptr: { cancel: 0, lost: 0, drag: 0, released: 0 }, others: null, // ptr: pointer streams the browser broke off, and what was done about it
   xfer: { out: 0, late: 0, files: 0, placed: 0, text: 0, none: 0, failed: 0, why: '', how: '', inStart: 0, inDone: 0, inFailed: 0, inHow: '', clipNotes: 0, clipGets: 0 }, trace: null,
   stillOver: false, lock: '' }; // lock: what the host says about its screen ('', 'lock', 'secure'); stillOver: files dragged over the picture do not move the host's pointer (a test on one PC, where both pointers are one) // xfer: things dragged out; trace: the self-test sees what would be sent
+window.__rd.relay = RELAY === SERVER ? 'main' : 'lan'; // the self-test: which relay this page came through
 let hostDrag = false; // the host says a drag-and-drop is under way there (a file, selected text, ...)
 let hostDragWhat = null; // and, where it can tell (X11 hosts), what: { kind: 'files', n, name } | { kind: 'text' }
 let drop = null;      // the last thing dragged out to this PC: where it was let go, what has arrived
@@ -2975,7 +2979,7 @@ async function verifyDevice(dev) {
       const end = (v) => { if (done) return; done = true; clearTimeout(t); if (c) c.close(); resolve(v); };
       const t = setTimeout(() => end(false), 12000);
       c = RD.channel({
-        server: SERVER, subTopic: k.topicClient, pubTopic: k.topicHost, rxKey: k.h2c, txKey: k.c2h,
+        server: RELAY, subTopic: k.topicClient, pubTopic: k.topicHost, rxKey: k.h2c, txKey: k.c2h,
         onMessage: (m) => { if (m && m.sid === vsid && m.t === 'app') end(true); },
       });
       c.ready.then(() => c.send({ t: 'ver', sid: vsid, ts: Date.now(), have: store.get('mr_app_hash') || '' })).catch(() => end(false));
@@ -3352,7 +3356,7 @@ async function begin() {
   try {
     if (!ever) msg(tr('시그널링 서버 연결 중…'));
     const c = (chan = RD.channel({
-      server: DEVICE && DEVICE.server ? DEVICE.server : SERVER, subTopic: keys.topicClient, pubTopic: keys.topicHost, rxKey: keys.h2c, txKey: keys.c2h,
+      server: DEVICE && DEVICE.server ? DEVICE.server : RELAY, subTopic: keys.topicClient, pubTopic: keys.topicHost, rxKey: keys.h2c, txKey: keys.c2h,
       onMessage: (m) => {
         if (!m || m.sid !== sid) return;
         if (m.t === 'offer' && !pc) { hideAsk(); connNote('offer', sinceHello()); onOffer(m).catch((e) => lost(tr('오류: {0}', e.message))); }

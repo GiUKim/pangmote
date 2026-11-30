@@ -133,6 +133,7 @@
   <hr>
   <button data-do="rename" role="menuitem"><span data-i18n>이름 바꾸기</span> <small style="float:right;color:#8b94a1">F2</small></button>
   <button data-do="key" role="menuitem" data-i18n>키 바꾸기</button>
+  <button data-do="lan" role="menuitem" data-i18n>같은 망 주소</button>
   <hr>
   <button data-do="remove" class="del" role="menuitem"><span data-i18n>목록에서 지우기</span> <small style="float:right;color:#b98">Del</small></button>
 </div>
@@ -146,6 +147,8 @@
     <div class="hint" id="addHint"></div>
     <label for="addName"><span data-i18n>이름</span> <small style="color:#8b94a1" data-i18n>(나중에 바꿀 수 있습니다. 비워 두면 컴퓨터 이름을 씁니다)</small></label>
     <input id="addName" type="text" maxlength="40" placeholder="예: 회사 PC, 집 서버" spellcheck="false" autocomplete="off" data-i18n-placeholder>
+    <label for="addLan"><span data-i18n>같은 망 주소</span> <small style="color:#8b94a1" data-i18n>(선택: 인터넷 없이 같은 망에서 접속할 때, 호스트 창의 "같은 망에서 접속"에 나온 이름이나 주소)</small></label>
+    <input id="addLan" type="text" maxlength="200" placeholder="예: PC 이름 또는 IP 주소" spellcheck="false" autocomplete="off" data-i18n-placeholder>
     <div class="btns">
       <button type="button" class="plain" id="addCancel" data-i18n>취소</button>
       <button type="button" class="plain" id="addOnly" data-i18n>추가만</button>
@@ -178,6 +181,19 @@
     <div class="btns">
       <button type="button" class="plain" id="keyCancel" data-i18n>취소</button>
       <button type="submit" class="primary" id="keyGo" data-i18n>바꾸기</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="lanDlg">
+  <form method="dialog">
+    <h3 data-i18n>같은 망 주소</h3>
+    <p id="lanText"></p>
+    <label for="lanIn" data-i18n>같은 망 주소</label>
+    <input id="lanIn" type="text" maxlength="200" placeholder="예: PC 이름 또는 IP 주소" spellcheck="false" autocomplete="off" data-i18n-placeholder>
+    <div class="btns">
+      <button type="button" class="plain" id="lanCancel" data-i18n>취소</button>
+      <button type="submit" class="primary" id="lanGo" data-i18n>저장</button>
     </div>
   </form>
 </dialog>
@@ -259,6 +275,7 @@ function subOf(h) {
   if (h.name && h.pc && h.pc !== h.name) lines.push(h.pc);
   const os = [h.osName, h.monitors > 0 ? t('모니터 {0}개', h.monitors) : '', h.paired ? t('기기로 등록됨') : ''].filter(Boolean).join(' · ');
   if (os) lines.push(os);
+  if (h.lan) lines.push(t('같은 망: {0}', h.lan));
   return lines.length ? lines : [t('접속하면 정보가 채워집니다')];
 }
 function card(h) {
@@ -367,6 +384,7 @@ $('menu').onclick = (ev) => {
   else if (what === 'close') api.close(id);
   else if (what === 'rename') rename(id);
   else if (what === 'key') openKey(id);
+  else if (what === 'lan') openLan(id);
   else if (what === 'remove') askRemove(id);
 };
 document.addEventListener('pointerdown', (ev) => { if (menuFor && !ev.target.closest('#menu')) hideMenu(); }, true);
@@ -413,13 +431,13 @@ const addKey = keyField($('addKey'), $('addHint'), $('addShow'));
 const newKey = keyField($('newKey'), $('keyHint'), $('newShow'));
 function openAdd() {
   if (!storeOk) { toast(t(WHY.nostore), 5000); return; }
-  addKey.reset(); $('addName').value = '';
+  addKey.reset(); $('addName').value = ''; $('addLan').value = '';
   $('addDlg').showModal();
   $('addKey').focus();
 }
 async function doAdd(thenOpen) {
   if (!addKey.check()) { $('addHint').className = 'hint bad'; if (!$('addKey').value.trim()) $('addHint').textContent = t('접속 키를 붙여 넣으세요.'); $('addKey').focus(); return; }
-  const r = await api.add({ key: $('addKey').value.trim(), name: $('addName').value });
+  const r = await api.add({ key: $('addKey').value.trim(), name: $('addName').value, lan: $('addLan').value });
   if (!r || (!r.ok && r.why !== 'exists')) { $('addHint').className = 'hint bad'; $('addHint').textContent = why(r && r.why, '추가하지 못했습니다.'); return; }
   addKey.reset();
   $('addDlg').close();
@@ -464,6 +482,26 @@ $('keyDlg').querySelector('form').onsubmit = async (ev) => {
   await load();
   flash(keyFor);
   toast(t('키를 바꿨습니다.'));
+};
+
+// ---- the PC's address on this network (its host's own relay: host/lanrelay.js) ----
+let lanFor = '';
+function openLan(id) {
+  const h = hosts.find((v) => v.id === id);
+  if (!h || !api.setLan) return;
+  lanFor = id;
+  I18N.withName($('lanText'), t('{0}에 인터넷 없이 같은 망에서 접속할 때 쓰는 주소입니다. 호스트 PC의 Pangmote 창에서 "같은 망에서 접속"을 켜면 나오는 이름이나 주소를 넣으세요. 접속할 때 이 주소를 먼저 시도하고, 닿지 않으면 인터넷으로 접속합니다. 비워 두면 인터넷으로만 접속합니다.'), shown(h));
+  $('lanIn').value = h.lan || '';
+  $('lanDlg').showModal();
+  $('lanIn').focus();
+}
+$('lanCancel').onclick = () => $('lanDlg').close();
+$('lanDlg').querySelector('form').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const ok = await api.setLan(lanFor, $('lanIn').value).catch(() => false);
+  $('lanDlg').close();
+  await load();
+  if (ok) { flash(lanFor); toast(t('같은 망 주소를 저장했습니다.')); }
 };
 
 // ---- removing a PC ----

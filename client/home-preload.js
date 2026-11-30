@@ -10,8 +10,9 @@ contextBridge.exposeInMainWorld('mrHome', {
   onI18n: (f) => { ipcRenderer.on('i18n:changed', (_e, code) => { try { f(String(code || '')); } catch {} }); },
   info: () => ipcRenderer.invoke('home:info'),           // { version, store: 'os' | 'obscured' | 'none', rolledBack, updates }
   list: () => ipcRenderer.invoke('home:list'),           // { hosts: [{ id, name, pc, os, osName, monitors, addedAt, lastAt, open, connected }], note }
-  add: (o) => ipcRenderer.invoke('home:add', o),         // { key, name } -> { ok, id, why }
+  add: (o) => ipcRenderer.invoke('home:add', o),         // { key, name, lan } -> { ok, id, why }
   rename: (id, name) => ipcRenderer.invoke('home:rename', id, name),
+  setLan: (id, lan) => ipcRenderer.invoke('home:setLan', id, String(lan || '')), // the PC's address on this network ('' = none)
   setKey: (id, key) => ipcRenderer.invoke('home:setKey', id, key),
   open: (id) => ipcRenderer.invoke('home:open', id),     // -> { ok, why }
   oneTime: (code) => ipcRenderer.invoke('home:oneTime', code), // a one-time code from someone's host window -> { ok, why }: a window of its own, not in the list
