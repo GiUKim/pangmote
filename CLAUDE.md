@@ -291,7 +291,7 @@ the client app instead).
   timer once a second (`input.tick`, with a session or without), with the masking key first for a lone Alt or Windows
   key. The client is told (`elev`) and shows a note with the window's title and `이 창 최소화` (`elevmin`). The same
   old run on the new host: the click on Notepad brought it forward and let go of Ctrl, Shift and Esc at once, the
-  letter went in; Task Manager brought back, the note's button minimized it and the next letter went in. Checked by the
+  letter went in; Task Manager brought back, the note's button minimized it and the next letter went in. The same with Task Manager opened from the Start menu (the Windows key, "taskmgr", Enter): the old host froze the same way (no key stuck: Enter was let go before it came up), the new one got away from it and minimized it. Checked by the
   self-test with a stand-in (`simulate`'s `elevated`). Still not possible: using the elevated window itself from the
   client. That would need an injector at that level, i.e. the assist service's LocalSystem helper typing outside the
   lock screen, which any program of the same user could then use to drive Task Manager's "Run new task" as
