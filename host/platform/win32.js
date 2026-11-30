@@ -560,8 +560,111 @@ function caretBox() {
   } catch { return null; }
 }
 
+// ---- a window of a program that runs as administrator, in front -----------------------------------------
+// Windows keeps input that one program injects out of programs running at a higher integrity level (User Interface
+// Privilege Isolation): Task Manager, which an administrator's account starts as administrator without asking, an
+// installer, a console or an editor run "as administrator". While such a window is in front, SendInput drops ALL of it
+// - moves anywhere on the screen, clicks on other windows and the taskbar, keys - and still says it sent everything
+// (measured in the test VM, 2026-11-30, UAC on, the host's level being medium: the pointer did not move over Notepad
+// or the desktop either, nothing was typed, and keys pressed before Task Manager came up stayed held: their releases
+// were dropped, so Ctrl and Shift were still down after leaving it). From the client that was a PC that froze (the CS
+// report of 2026-11-30: Task Manager opened from the client). What still works from this level, tried there on Task
+// Manager and on an elevated Notepad: another window brought to the front (SetForegroundWindow, else
+// SwitchToThisWindow), and WM_SYSCOMMAND SC_MINIMIZE posted to the elevated window. Never while the assist
+// service's helper takes the input (the lock screen, setSink): it injects as LocalSystem.
+const advapi32 = koffi.load('advapi32.dll');
+const OpenProcess = kernel32.func('OpenProcess', 'intptr_t', ['uint32', 'bool', 'uint32']);
+const OpenProcessToken = advapi32.func('OpenProcessToken', 'bool', ['intptr_t', 'uint32', koffi.out(koffi.pointer('intptr_t'))]);
+const GetTokenInformation = advapi32.func('GetTokenInformation', 'bool', ['intptr_t', 'int', 'uint8*', 'uint32', koffi.out(koffi.pointer('uint32'))]);
+const QueryFullProcessImageNameW = kernel32.func('QueryFullProcessImageNameW', 'bool', ['intptr_t', 'uint32', 'uint8*', koffi.inout(koffi.pointer('uint32'))]);
+const GetWindowPid = user32.func('GetWindowThreadProcessId', 'uint32', ['uintptr_t', koffi.out(koffi.pointer('uint32'))]);
+const GetWindowTextW = user32.func('GetWindowTextW', 'int', ['uintptr_t', 'uint8*', 'int']);
+const SwitchToThisWindow = user32.func('SwitchToThisWindow', 'void', ['uintptr_t', 'bool']);
+// The mandatory label's SID in a TokenIntegrityLevel answer: revision 1, one sub-authority, authority 16; then the level.
+const LABEL_SID = Buffer.from([1, 1, 0, 0, 0, 0, 0, 16]);
+// A process's integrity level (0x2000 medium, 0x3000 high: as administrator, 0x4000 system) and its program's file
+// name. PROCESS_QUERY_LIMITED_INFORMATION and TOKEN_QUERY are granted on processes of higher levels too. il: null
+// when it cannot be read.
+function processLevel(pid) {
+  const h = OpenProcess(0x1000, false, pid);
+  if (!h) return { il: null, exe: '' };
+  try {
+    let il = null;
+    const tok = [0];
+    if (OpenProcessToken(h, 0x8, tok) && tok[0]) {
+      try {
+        const buf = Buffer.alloc(64), len = [0];
+        if (GetTokenInformation(tok[0], 25, buf, buf.length, len)) { // TokenIntegrityLevel: { SID*, attributes }, the SID after it
+          const at = buf.indexOf(LABEL_SID, P64 ? 8 : 4);
+          if (at >= 0 && at + 12 <= len[0]) il = buf.readUInt32LE(at + 8);
+        }
+      } finally { CloseHandle(tok[0]); }
+    }
+    const name = Buffer.alloc(1040), n = [520];
+    const exe = QueryFullProcessImageNameW(h, 0, name, n) ? name.toString('utf16le', 0, n[0] * 2).replace(/^.*\\/, '') : '';
+    return { il, exe };
+  } finally { CloseHandle(h); }
+}
+const levels = new Map(); // pid -> { il, exe, at }: asked again after 5 s (a pid can be used again)
+function levelOf(pid) {
+  const now = Date.now(), c = levels.get(pid);
+  if (c && now - c.at < 5000) return c;
+  let r = { il: null, exe: '' };
+  try { r = processLevel(pid); } catch {}
+  if (levels.size > 64) levels.clear();
+  const e = { il: r.il, exe: r.exe, at: now };
+  levels.set(pid, e);
+  return e;
+}
+let ownLevel; // this process's (undefined: not read yet; null: unknown, and nothing counts as above it)
+// The window's program when it runs above this one, else null.
+function above(hwnd) {
+  if (!hwnd) return null;
+  if (ownLevel === undefined) ownLevel = levelOf(process.pid).il;
+  if (ownLevel == null) return null;
+  const pid = [0];
+  GetWindowPid(hwnd, pid);
+  if (!pid[0] || pid[0] === process.pid) return null;
+  const l = levelOf(pid[0]);
+  return l.il != null && l.il > ownLevel ? { hwnd: Number(hwnd), pid: pid[0], exe: l.exe } : null;
+}
+// Whether input sent now would be dropped: the window in front is above this program. Cheap (input.js asks for every
+// message): the level is kept per process.
+function frontAbove() {
+  if (sink) return null;
+  try { return above(GetForegroundWindow()); } catch { return null; }
+}
+// The same with what the client is shown: the window's title and where it is (physical pixels).
+function elevatedFront() {
+  const a = frontAbove();
+  if (!a) return null;
+  try {
+    const buf = Buffer.alloc(512), n = GetWindowTextW(a.hwnd, buf, 256); // another program's window: its title is read without a message
+    const r = {};
+    const rect = GetWindowRect(a.hwnd, r) ? { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top } : null;
+    return { ...a, title: n > 0 ? buf.toString('utf16le', 0, n * 2) : '', rect };
+  } catch { return { ...a, title: '', rect: null }; }
+}
+// A press at (px, py) while such a window is in front: the window there comes to the front, when it is not one of
+// those (another program, the taskbar, the desktop), so that the press and what follows reach it, as at the PC.
+// -> true when the window in front is no longer above this program.
+function leaveElevated(px, py) {
+  try {
+    const leaf = WindowFromPoint({ x: Math.round(px), y: Math.round(py) });
+    const root = leaf ? GetAncestor(leaf, 2) || leaf : 0; // GA_ROOT
+    if (!root || above(root)) return false;
+    if (!SetForegroundWindow(root) || above(GetForegroundWindow())) SwitchToThisWindow(root, true);
+    return !above(GetForegroundWindow());
+  } catch { return false; }
+}
+// The client's 최소화: that window minimized. -> true when it was asked.
+function minimizeElevated() {
+  try { const a = frontAbove(); return !!a && PostMessageW(a.hwnd, 0x0112, 0xF020, 0); } catch { return false; } // WM_SYSCOMMAND SC_MINIMIZE
+}
+
 module.exports = {
   viewOnlyReason: () => '',
+  frontAbove, elevatedFront, leaveElevated, minimizeElevated,
   koreanKeyboard, caretAt, caretBox,
   hidesCursors: true,
   virtualDesktop, move, button, wheel, keyOf, sendKey, typeText, maskKey, setSink, clipboardPrivate,

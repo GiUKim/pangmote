@@ -267,7 +267,7 @@ I18N.apply(document, tr);
 // (the self-test's picture of the phone layout).
 const TOUCH = matchMedia('(pointer: coarse)').matches || hash.has('touch');
 if (TOUCH) document.documentElement.classList.add('touch');
-const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq']);
+const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin']);
 const CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help']);
 const HINT = 'Ctrl+Alt+←/→ 모니터 전환 · ↑ 전체 보기 · ↓ 원본 크기 · Enter 전체화면 끝내기'; // tr(HINT) where shown
 
@@ -562,6 +562,58 @@ function imeEl(view) {
   });
   return n;
 }
+// ---- a window of a program running as administrator in front on the host (Windows) ----
+// Windows keeps what another program injects out of such a window (Task Manager, which an administrator's account opens
+// as administrator, an installer, a console run as administrator), and while it is in front out of everything else too:
+// the PC looked frozen from here (the CS report of 2026-11-30). The host now brings the window under a press elsewhere to
+// the front (host/input.js), so a click on the taskbar or on another window gets away from it, and it lets go of keys
+// that were held when it came up. This note says so on the windows that show its monitor (else the main one) and offers
+// to minimize it; × hides it until another such window comes up or input is held back again.
+let hostElev = null; // { title, exe, d } while the host says one is in front
+function elevEl(view) {
+  if (view.elevEl) return view.elevEl;
+  const doc = view.win.document, el = doc.createElement('div'), mk = (tag, css, parent = el) => { const n = doc.createElement(tag); n.style.cssText = css; parent.appendChild(n); return n; };
+  el.setAttribute('role', 'status');
+  el.style.cssText = 'position:absolute;z-index:6;display:none;left:50%;top:28px;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(560px,calc(100% - 16px));padding:10px 34px 10px 12px;border-radius:8px;background:rgba(20,23,28,.96);border:1px solid #e0a030;box-shadow:0 6px 24px rgba(0,0,0,.45);color:#e6e8eb;font:13px/1.45 var(--mr-font);overflow-wrap:anywhere';
+  const x = mk('button', 'position:absolute;top:4px;right:4px;width:24px;height:24px;padding:0;border:0;border-radius:4px;background:none;color:#9aa3af;font:16px/1 sans-serif;cursor:pointer');
+  x.textContent = '×';
+  const head = mk('div', 'font-weight:600'), name = mk('div', 'margin-top:2px;color:#f0c674'), how = mk('div', 'margin-top:4px;color:#c3ccd8');
+  const min = mk('button', 'margin-top:8px;padding:5px 10px;border:0;border-radius:5px;background:#2b6cff;color:#fff;font:12px var(--mr-font);cursor:pointer');
+  view.root.appendChild(el);
+  const n = (view.elevEl = { el, head, name, how, min, x });
+  const back = () => { const p = view.panes[0]; if (doc.activeElement && el.contains(doc.activeElement) && p) p.video.focus(); }; // the keys go to the host again
+  n.hide = () => { el.style.display = 'none'; back(); };
+  x.addEventListener('click', () => { n.closed = hostElev ? hostElev.key : ''; n.hide(); });
+  min.addEventListener('click', () => { if (!READONLY) send({ t: 'elevmin' }); back(); });
+  return n;
+}
+function showElev(hit) {
+  const e = hostElev;
+  const want = !e ? [] : liveViews().filter((v) => e.d !== null && selList(v.sel).includes(e.d));
+  if (e && !want.length) want.push(mainView);
+  for (const v of liveViews()) {
+    if (!want.includes(v)) { if (v.elevEl) v.elevEl.hide(); continue; }
+    const n = elevEl(v);
+    if (hit) n.closed = '';
+    if (n.closed === e.key) continue;
+    n.head.textContent = tr('관리자 권한으로 실행된 창이 앞에 있어 원격 입력이 막혀 있습니다');
+    n.name.textContent = e.title || e.exe;
+    n.name.style.display = e.title || e.exe ? '' : 'none';
+    n.how.textContent = tr('Windows는 관리자 권한 창(작업 관리자 등)에 다른 프로그램이 보내는 입력을 막습니다. 다른 창이나 작업 표시줄을 누르면 그쪽으로 넘어갑니다.');
+    n.min.textContent = tr('이 창 최소화');
+    n.min.style.display = READONLY ? 'none' : '';
+    n.x.title = n.x.ariaLabel = tr('닫기');
+    n.el.style.display = 'block';
+  }
+  window.__rd.elev = e ? { title: e.title, exe: e.exe, d: e.d, shown: liveViews().filter((v) => v.elevEl && v.elevEl.el.style.display === 'block').length, hits: (window.__rd.elev ? window.__rd.elev.hits : 0) + (hit ? 1 : 0) } : null;
+}
+function gotElev(m) {
+  const was = hostElev;
+  hostElev = m.on ? { title: String(m.title || '').slice(0, 120), exe: String(m.exe || '').slice(0, 60), d: Number.isInteger(m.d) && monitors[m.d] ? m.d : null } : null;
+  if (hostElev) hostElev.key = `${hostElev.exe}:${hostElev.title}`;
+  showElev(!!m.hit);
+  if (was && !hostElev) for (const v of liveViews()) if (v.elevEl) v.elevEl.closed = '';
+}
 function imeNote(m) {
   const t = IME_TEXT[`${m.os}/${m.why}`];
   if (!t) return;
@@ -611,6 +663,7 @@ function render(view) {
     v.play().catch(() => {});
   }
   layout(view);
+  if (hostElev) showElev(false); // the note goes with the monitor it is about
 }
 // Positions the video(s). The element is sized to the monitor's exact aspect
 // ratio, so there is never a letterbox inside the element and pointer mapping
@@ -3048,6 +3101,7 @@ function forgetSession() {
   if (ghostAt) ghost(false);
   hostLockLive = null; window.__rd.lockLive = null;
   if (hostLock) { hostLock = ''; window.__rd.lock = ''; showLock(); } // the next session says how the screen is
+  if (hostElev) gotElev({ on: false }); // likewise a window running as administrator in front
   clipSeqSeen = null; // the next session starts from the clipboard as it is then (the host's text counts)
   for (const v of views) { v.leftAt = 0; v.dragOut = false; v.cmdKeys.clear(); }
   applyCursor();
@@ -3142,6 +3196,7 @@ function onHostMessage(data) {
   }
   else if (m.t === 'caret') gotCaret(m); // after a tap: whether a text caret came up on the host (caretAsk)
   else if (m.t === 'ime') imeNote(m); // a Korean key cannot work on the host: why, and what fixes it
+  else if (m.t === 'elev') gotElev(m); // a window running as administrator in front on the host keeps input out
   else if (m.t === 'device') gotDevice(m);
   else if (m.t === 'dragdata') gotDragData(m);
   else if (m.t === 'put') gotPut(m);

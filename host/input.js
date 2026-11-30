@@ -41,6 +41,9 @@ const NEUTRAL = {
   // The frame of this host's own windows (Windows: see framePress below). Elsewhere a window manager of its
   // own draws and runs the frames, so presses there are injected as any other.
   ownFrame: () => null, windowPos: () => null, moveWindow: () => false, frameAction: () => false, mainThreadId: () => 0,
+  // A window of a program running above this one (Windows: as administrator) in front, which keeps all injected
+  // input out (see platform/win32.js). Elsewhere there is no such thing.
+  frontAbove: () => null, elevatedFront: () => null, leaveElevated: () => false, minimizeElevated: () => false,
 };
 const platformModule = { win32: './platform/win32', linux: './platform/linux' }[process.platform];
 const backend = { ...NEUTRAL, ...(platformModule ? require(platformModule) : {}) };
@@ -108,6 +111,68 @@ function frameUp(b, t) {
 // What the dry run notes instead of doing it.
 function record(entry, act) { if (dry) dry.push(entry); else act(); }
 
+// ---- a window of a program running as administrator in front (Windows) ----------------------------------
+// Windows drops everything injected while such a window is in front (Task Manager opened from the client: the CS
+// report of 2026-11-30, "the PC froze"; see frontAbove in platform/win32.js), releases included: keys pressed before
+// it came up then stay held in the system after it is gone. So, while one is in front: a press on another window
+// (the taskbar, the desktop, any program not above this one) brings that window to the front first and then goes in,
+// as a click at the PC would; presses on the elevated window itself, keys, the wheel and text are not injected (they
+// could not be) and their releases are not either; releases of what was pressed before are kept and sent the moment
+// nothing like it is in front any more (`lost`), the first message after or main's tick(). handle() says 'elevated'
+// for input it held back, so the client is told why nothing happens.
+let blockedBy = () => backend.frontAbove(); // the dry run puts a stand-in here (opts.elevated)
+let leaveAt = (px, py) => backend.leaveElevated(px, py);
+const INJECTS = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset']);
+const lostKeys = new Map(); // code -> key: releases Windows would have dropped, sent once nothing above is in front
+let lostButtons = 0;        // the same for mouse buttons (bits as buttonsDown)
+const unsentKeys = new Set(); // presses that were not sent for that reason: their releases are not sent either
+let unsentButtons = 0;
+const hasLost = () => lostKeys.size > 0 || lostButtons !== 0;
+function flushLost() {
+  // A lone release of Alt or the Windows key opens the program's menu bar or the Start menu (see reset).
+  if ([...lostKeys.keys()].some((c) => /^(Alt|Meta)/.test(c))) { if (dry) dry.push({ key: 'mask', up: false }); else backend.maskKey(); }
+  for (const [c, k] of lostKeys) { if (dry) dry.push({ key: c, up: true }); else backend.sendKey(k, true); }
+  lostKeys.clear();
+  for (let b = 0; b < BTN.length; b++) if (lostButtons & (1 << b)) button(b, false);
+  lostButtons = 0;
+}
+// A message while such a window is in front: kept track of, not injected. -> 'elevated' for input the person meant
+// to do something (a press, a key, the wheel, text), so that the client says why it did nothing.
+function heldBack(m) {
+  const c = String(m.c), bit = 1 << (m.b | 0);
+  switch (m.t) {
+    case 'kd':
+      if (!down.has(c)) unsentKeys.add(c); // a key held before keeps its place in `down`: its release is kept below
+      return 'elevated';
+    case 'ku':
+      if (!unsentKeys.delete(c) && down.has(c)) { lostKeys.set(c, down.get(c)); down.delete(c); }
+      return undefined;
+    case 'md':
+      if (BTN[m.b | 0] && !(buttonsDown & bit)) unsentButtons |= bit;
+      return 'elevated';
+    case 'mu':
+      if (unsentButtons & bit) unsentButtons &= ~bit;
+      else if (buttonsDown & bit) { buttonsDown &= ~bit; lostButtons |= bit; }
+      return undefined;
+    case 'mm':
+      if (Number.isInteger(m.h)) { // what the client no longer holds (see 'mm' in handle)
+        const gone = buttonsDown & ~m.h;
+        buttonsDown &= ~gone; lostButtons |= gone; released += countBits(gone);
+        unsentButtons &= m.h;
+      }
+      return undefined;
+    case 'reset':
+      for (const [code, k] of down) lostKeys.set(code, k);
+      down.clear(); unsentKeys.clear();
+      lostButtons |= buttonsDown; buttonsDown = 0; unsentButtons = 0;
+      queued.length = 0; framePress = null; frameButtons = 0; lastCaption = null;
+      return undefined;
+    default:
+      return 'elevated'; // mw, text
+  }
+}
+const countBits = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
+
 function setMonitors(rects) { monitors = rects; }
 // Where a point of the desktop (physical pixels) is on the monitors the client knows: { d, x, y } with x, y 0..1, or null.
 function whereIs(px, py) {
@@ -172,6 +237,8 @@ function key(code, keyName, up, shortcut) {
 }
 
 function reset() {
+  if (blockedBy()) { heldBack({ t: 'reset' }); return; } // releases now would be dropped: kept until they can go (see blockedBy)
+  unsentKeys.clear(); unsentButtons = 0;
   queued.length = 0; // input that waited for typing to end is not injected after this
   framePress = null; frameButtons = 0; lastCaption = null; // presses on the host's own frame were never injected: nothing to let go
   // Alt or the Windows key let go with nothing pressed in between opens the program's menu bar or the
@@ -246,6 +313,16 @@ function handle(text) {
   const now = clock();
   if (storm.until > now && m.t !== 'mm' && m.t !== 'reset') return;
   if (stormed(m, now)) { reset(); return 'storm'; }
+  if (INJECTS.has(m.t)) { // a window of a program running as administrator in front: see blockedBy
+    let above = blockedBy();
+    if (above && m.t === 'md' && BTN[m.b | 0] && !(buttonsDown & (1 << (m.b | 0)))) {
+      const t = target(m.d | 0, +m.x, +m.y), ok = !!t && leaveAt(t.px, t.py);
+      if (dry) dry.push({ elevated: 'leave', ok });
+      if (ok) above = null;
+    }
+    if (above) return heldBack(m);
+    if (hasLost()) flushLost();
+  }
   switch (m.t) {
     case 'mm': {
       const t = target(m.d | 0, +m.x, +m.y);
@@ -257,6 +334,7 @@ function handle(text) {
       const lost = Number.isInteger(m.h) ? buttonsDown & ~m.h : 0;
       for (let b = 0; b < BTN.length; b++) if (lost & (1 << b)) { button(b, false); released++; }
       buttonsDown &= ~lost;
+      if (Number.isInteger(m.h)) unsentButtons &= m.h; // a press that was not sent (see heldBack) whose release was lost
       // Presses on the host's own window frame (not injected): the title bar moves the window; a lost release ends one.
       const frameLost = Number.isInteger(m.h) ? frameButtons & ~m.h : 0;
       for (let b = 0; b < BTN.length; b++) if (frameLost & (1 << b)) frameUp(b, null);
@@ -268,6 +346,7 @@ function handle(text) {
       const b = m.b | 0;
       const t = BTN[b] ? target(m.d | 0, +m.x, +m.y) : null;
       if (!t) break;
+      if (m.t === 'mu' && unsentButtons & (1 << b)) { unsentButtons &= ~(1 << b); break; } // its press was not sent (heldBack)
       move(t);
       if (m.t === 'md' ? !(buttonsDown & (1 << b)) && frameDown(b, t) : frameUp(b, t)) break; // the host's own window frame: see framePress
       if (m.t === 'md') buttonsDown |= 1 << b; else buttonsDown &= ~(1 << b);
@@ -292,7 +371,10 @@ function handle(text) {
       }
       key(String(m.c), String(m.k || ''), false);
       break;
-    case 'ku': if (!(KOREAN_KEYS.has(m.k) && backend.koreanKey && !dry)) key(String(m.c), String(m.k || ''), true); break;
+    case 'ku':
+      if (unsentKeys.delete(String(m.c))) break; // its press was not sent (heldBack)
+      if (!(KOREAN_KEYS.has(m.k) && backend.koreanKey && !dry)) key(String(m.c), String(m.k || ''), true);
+      break;
     case 'text': { // characters from a phone's keyboard, typed as such (see typeText in platform/*.js)
       const s = String(m.s || '').slice(0, 1000);
       if (!s) break;
@@ -302,7 +384,16 @@ function handle(text) {
       break;
     }
     case 'reset': reset(); break;
+    case 'elevmin': record({ elevated: 'min' }, () => backend.minimizeElevated()); break; // the client's 최소화 (see blockedBy)
   }
+}
+// main's timer: what was kept because a window running as administrator was in front is let go once none is.
+// -> true while something is still kept.
+function tick() {
+  if (!hasLost()) return false;
+  if (blockedBy()) return true;
+  flushLost();
+  return false;
 }
 
 // A mouse button released where the pointer is, and keys pressed and released in order.
@@ -329,11 +420,21 @@ function tap(codes) {
 // what would have been injected, without injecting anything; then `then()` if given, in the same dry
 // run (to see what tap() and buttonUp() would do). The real state is put back afterwards.
 // opts.ownFrame: a stand-in for the platform's (px, py) -> { hwnd, hit } | null, to try the frame presses.
+// opts.elevated: { on, leave(px, py) }, to try what is held back while a window running as administrator is in front (see
+// blockedBy): `on` says whether one is (the message { t: 'front', above } sets it on the way; then() may set it and call
+// tick()), leave() whether a press at that point brings another window to the front (which then clears `on`).
 function simulate(rects, msgs, then, opts = {}) {
-  const saved = { monitors, buttonsDown, released, down: [...down], ownFrame, framePress, frameButtons, lastCaption, storm };
+  const saved = {
+    monitors, buttonsDown, released, down: [...down], ownFrame, framePress, frameButtons, lastCaption, storm,
+    blockedBy, leaveAt, lostKeys: [...lostKeys], lostButtons, unsentKeys: [...unsentKeys], unsentButtons,
+  };
   dry = [];
   monitors = rects; buttonsDown = 0; released = 0; down.clear();
   framePress = null; frameButtons = 0; lastCaption = null;
+  lostKeys.clear(); lostButtons = 0; unsentKeys.clear(); unsentButtons = 0;
+  const el = opts.elevated || {};
+  blockedBy = () => (el.on ? { hwnd: 1, exe: 'dry-run' } : null); // never this PC's windows in a dry run
+  leaveAt = (px, py) => { const ok = !!(el.leave && el.leave(px, py)); if (ok) el.on = false; return ok; };
   storm = { keys: new Map(), clicks: [], until: 0, last: -1e15, pause: 0 }; // the dry run's guard is its own,
   let t = 1e12;                                                              // and so is its clock
   clock = () => t;
@@ -342,17 +443,22 @@ function simulate(rects, msgs, then, opts = {}) {
     const said = []; // what handle() answered ('storm')
     for (const m of msgs) {
       if (m.t === 'wait') { t += Number(m.ms) || 0; continue; }
+      if (m.t === 'front') { el.on = !!m.above; continue; }
       const r = handle(JSON.stringify(m));
       if (r) said.push(r);
     }
     if (then) then();
-    return { log: dry, held: buttonsDown, released, said, pause: storm.pause };
+    return { log: dry, held: buttonsDown, released, said, pause: storm.pause, kept: { keys: [...lostKeys.keys()], buttons: lostButtons } };
   } finally {
     dry = null;
     monitors = saved.monitors; buttonsDown = saved.buttonsDown; released = saved.released;
     down.clear(); for (const [c, k] of saved.down) down.set(c, k);
     ownFrame = saved.ownFrame; framePress = saved.framePress; frameButtons = saved.frameButtons; lastCaption = saved.lastCaption;
     storm = saved.storm; clock = Date.now;
+    blockedBy = saved.blockedBy; leaveAt = saved.leaveAt;
+    lostKeys.clear(); for (const [c, k] of saved.lostKeys) lostKeys.set(c, k);
+    unsentKeys.clear(); for (const c of saved.unsentKeys) unsentKeys.add(c);
+    lostButtons = saved.lostButtons; unsentButtons = saved.unsentButtons;
   }
 }
 function takeReleased() { const n = released; released = 0; return n; }
@@ -361,6 +467,8 @@ const isDown = (code) => down.has(code);
 
 module.exports = {
   handle, reset, setMonitors, whereIs, target, simulate, takeReleased, isDown, MF, buttonUp, tap, stormPause, STORM,
+  tick, // lets go of what was kept while a window running as administrator was in front, once none is (main's timer)
+  elevatedFront: backend.elevatedFront, // that window: { hwnd, pid, exe, title, rect } or null (Windows)
   // From the platform module, or the neutral value. See platform/win32.js and platform/linux.js.
   viewOnlyReason: backend.viewOnlyReason, // '' when input can be injected here, else why not
   hidesCursors: backend.hidesCursors,

@@ -255,6 +255,34 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       `injected presses and releases on the frame: ${pressed(min) + pressed(away) + pressed(drag) + pressed(dbl) + pressed(right) + pressed(both)}; a click in the page after a lost release: ${pressed(lost)}; in the page: ${pressed(page)}`);
   }
 
+  // A window of a program running as administrator in front (Task Manager opened from the client, the CS report of
+  // 2026-11-30): Windows drops every injected input meanwhile, releases too, and keys held when it came up stayed held.
+  // A stand-in says when one is in front ({ t: 'front' }) and that a press at the left half of the screen lands on
+  // another window, which then comes to the front; the right half is the elevated window.
+  {
+    const R = [{ x: 0, y: 0, width: 1920, height: 1080 }], MF = input.MF;
+    const at = (t, x, extra) => ({ t, d: 0, x, y: 0.5, ...extra });
+    const k = (t, c) => ({ t, c, k: c });
+    const run = (msgs, then, el = { on: false, leave: (px) => px < 960 }) => ({ ...input.simulate(R, msgs, then && (() => then(el)), { elevated: el }), el });
+    const seq = (r) => r.log.map((e) => (e.key ? (e.up ? '-' : '+') + e.key : e.mouse ? (e.mouse & MF.MOVE ? 'move' : e.mouse & (MF.LD | MF.RD) ? 'press' : 'release') : e.elevated ? 'elev:' + e.elevated + (e.ok === false ? '-no' : '') : '?')).join(' ');
+    // Ctrl+Shift+Esc opens it; the releases come while it is in front; a key, a press on it and a move do nothing; once it
+    // is gone, the first message lets go of the three keys before anything else.
+    const held = run([k('kd', 'ControlLeft'), k('kd', 'ShiftLeft'), k('kd', 'Escape'), { t: 'front', above: true }, k('ku', 'Escape'), k('ku', 'ShiftLeft'), k('ku', 'ControlLeft'),
+      at('mm', 0.7), k('kd', 'KeyA'), k('ku', 'KeyA'), at('md', 0.7, { b: 0 }), at('mu', 0.7, { b: 0 }), at('mw', 0.7, { dy: 120 }), { t: 'text', s: 'x' }, { t: 'front', above: false }, at('mm', 0.6)]);
+    // A press on another window brings it to the front and goes in, with its release.
+    const away = run([{ t: 'front', above: true }, at('md', 0.2, { b: 0 }), at('mu', 0.2, { b: 0 }), k('kd', 'KeyB'), k('ku', 'KeyB')]);
+    // A button held when it came up is let go once it is gone, also when the session's reset came meanwhile; Alt with a key of no meaning first.
+    const alt = run([k('kd', 'AltLeft'), at('md', 0.2, { b: 2 }), { t: 'front', above: true }, { t: 'reset' }, at('mm', 0.7, { h: 0 })], (el) => { el.on = false; input.tick(); });
+    // Still in front at the end: nothing let go yet; the client's 최소화.
+    const kept = run([k('kd', 'ControlLeft'), { t: 'front', above: true }, k('ku', 'ControlLeft'), { t: 'elevmin' }]);
+    check('a window running as administrator in front: nothing is injected into it, a press elsewhere brings that window forward, keys held meanwhile are let go once it is gone',
+      seq(held) === '+ControlLeft +ShiftLeft +Escape elev:leave-no -Escape -ShiftLeft -ControlLeft move' && held.said.join() === 'elevated,elevated,elevated,elevated' && held.held === 0 &&
+      seq(away) === 'elev:leave move press move release +KeyB -KeyB' && away.said.length === 0 &&
+      seq(alt) === '+AltLeft move press +mask -AltLeft release' && alt.held === 0 && alt.kept.keys.length === 0 &&
+      seq(kept) === '+ControlLeft elev:min' && kept.kept.keys.join() === 'ControlLeft',
+      `held: ${seq(held)} (said ${held.said.join() || 'nothing'}); away: ${seq(away)}; alt: ${seq(alt)}; still in front: ${seq(kept)}, kept ${kept.kept.keys.join() || 'nothing'}`);
+  }
+
   // Input that runs away (input.js stormed): a connection that comes back on itself, which a browser cannot be
   // told of, sends the same key or click again and again, as fast as the connection carries it. A person typing
   // fast, a held key (it repeats without being let go) and a phone's keyboard (a word deleted as many Backspaces at

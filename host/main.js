@@ -485,6 +485,29 @@ function injectInput(text) {
     console.log(`[host] input stopped for ${ms / 1000} s: the same key or click came again and again, faster than a person types or clicks (a connection that comes back on itself?)`);
     if (win && !win.isDestroyed()) win.webContents.send('input-storm', { ms });
   } else if (r === 'korean') koreanKeyCame();
+  else if (r === 'elevated') elevatedLook(true);
+}
+// ---- a window of a program running as administrator in front (Windows; input.js blockedBy) ----------------------
+// Windows keeps every injected input out while one is in front (Task Manager opened from the client froze the PC for
+// the client: the CS report of 2026-11-30). The client is told which window and on which monitor, while a session is
+// on: when that changes, and when input was held back because of it (at most every 1.5 s). What input.js kept (the
+// releases of keys and buttons held when it came up) is let go once none is in front, with a session or without.
+let elevKey = '', elevSaidAt = 0;
+function elevatedLook(hit) {
+  if (!win || win.isDestroyed()) return;
+  const e = input.elevatedFront();
+  const key = e ? `${e.hwnd}:${e.title}` : '', now = Date.now();
+  if (key === elevKey && !(hit && e && now - elevSaidAt >= 1500)) return;
+  if (key !== elevKey) console.log(e ? `[host] a program running as administrator is in front (${e.exe}): Windows keeps remote input out of it` : '[host] no program running as administrator is in front any more');
+  elevKey = key;
+  elevSaidAt = now;
+  const c = e && e.rect ? input.whereIs(e.rect.x + e.rect.w / 2, e.rect.y + Math.min(e.rect.h / 2, 40)) : null;
+  win.webContents.send('elevated', e ? { on: true, title: e.title.slice(0, 120), exe: e.exe.slice(0, 60), d: c ? c.d : null, hit: !!hit } : { on: false });
+}
+if (process.platform === 'win32') {
+  setInterval(() => {
+    try { input.tick(); if (sessionLive) elevatedLook(false); } catch (e) { console.error('elevated', e); }
+  }, 1000).unref();
 }
 // A Korean key (한/영, 한자) went in: whether it can do anything here is looked at now (host/imecheck.js, after the key,
 // never before it), and when not, the client is told why and what fixes it, next to where the person types (the text
@@ -1407,6 +1430,7 @@ else {
     ipcMain.on('session', (_e, live) => {
       if (sessionLive && !live) sessionEndedAt = Date.now();
       sessionLive = !!live;
+      if (live) elevKey = ''; // a new client hears of a window running as administrator in front (elevatedLook)
       setTray(!!live);
       if (!live) setTimeout(followNewer, 3000); // a version the client app installed meanwhile: now (the client may reconnect first)
       if (live && shellLook) shellLook.abort(); // a new shell is fetched another time, not over the session's bandwidth

@@ -268,6 +268,37 @@ the client app instead).
   the page from before. Posted window messages on Windows did not reproduce the loss (Windows takes the
   pointer off a window the real cursor is not over), so on Windows the loss itself
   was not seen; the person confirmed there that dragging out works again with the fixed page.
+- **A window running as administrator in front froze remote control (until this fix, Windows).** A CS report
+  (2026-11-30): Task Manager opened on the host from the client, and the PC "froze". Task Manager starts as
+  administrator by itself for an administrator's account (auto-elevation, no prompt at the default UAC level), and
+  Windows (User Interface Privilege Isolation) drops what a program of a lower integrity level injects into a higher
+  one - and while such a window is in front, ALL of it, everywhere: measured in the test VM with UAC on (it had been
+  off there, which hides the whole thing; `EnableLUA` is 1 there since), the host at medium level: the pointer did not
+  move over Notepad or the desktop either, clicks and keys went nowhere, `SendInput` still said it sent them, and keys
+  held when Task Manager came up (Ctrl+Shift+Esc held a moment) stayed down in the system after it was gone, their
+  releases dropped (Ctrl and Shift then held for every later click and key, also at the PC). The old host in the VM,
+  end to end (the real page, Ctrl+Shift+Esc held 1.5 s, then a click on Notepad and two letters): Task Manager stayed
+  in front for good, the pointer never moved, nothing was typed, Ctrl, Shift and Esc stayed held. What still works
+  at medium level (probes in the VM, on Task Manager and an elevated Notepad): another window brought to the front
+  (`SetForegroundWindow`, else `SwitchToThisWindow`), `WM_SYSCOMMAND SC_MINIMIZE` (and `SC_RESTORE`) posted to the
+  elevated window, Explorer's MinimizeAll/ToggleDesktop; `ShowWindowAsync` and `SetWindowPos` on it fail. The levels
+  are read with `PROCESS_QUERY_LIMITED_INFORMATION` + `TOKEN_QUERY` (allowed on higher levels too). Now
+  (`input.js` `blockedBy`, `platform/win32.js` `frontAbove`): while the window in front belongs to a program above the
+  host's level, nothing is injected; a press elsewhere (another program, the taskbar, the desktop) brings the window
+  there to the front first and then goes in, as at the PC; presses on the elevated window, keys, the wheel and text
+  are not sent (nor the releases of what was not sent); releases of what was held before are kept (`lostKeys`,
+  `lostButtons`, with the session's `reset`) and sent the moment none is in front - the next message, or main's
+  timer once a second (`input.tick`, with a session or without), with the masking key first for a lone Alt or Windows
+  key. The client is told (`elev`) and shows a note with the window's title and `이 창 최소화` (`elevmin`). The same
+  old run on the new host: the click on Notepad brought it forward and let go of Ctrl, Shift and Esc at once, the
+  letter went in; Task Manager brought back, the note's button minimized it and the next letter went in. Checked by the
+  self-test with a stand-in (`simulate`'s `elevated`). Still not possible: using the elevated window itself from the
+  client. That would need an injector at that level, i.e. the assist service's LocalSystem helper typing outside the
+  lock screen, which any program of the same user could then use to drive Task Manager's "Run new task" as
+  administrator without the person (the trap named under "Lock screen / UAC"): not built; the person's call. A host
+  started as administrator is not affected (nothing of the session's user is above it). Not tried: other elevated
+  programs than Task Manager and Notepad (an installer, an elevated console), several monitors, Windows 11, a
+  phone's trackpad (it sends the same messages).
 - **Another remote-control program connected at the same time.** In that session the host's main
   thread stalled three times (57, 71, 19 s), each stall ending when a Chrome Remote Desktop session
   to the same PC (re)connected (Windows Application log, source `chromoting`). Clicks did nothing
@@ -2024,6 +2055,8 @@ Data channel `input` (JSON text):
 | client -> host | `clipget` | Fetch the files of `clipfiles` `seq`; refused (`dragdata` `none`, `why:'changed'`) when the clipboard changed since. The answer is a `dragdata` with `clip: true`, the bytes on a `file` channel as for dragging out. The client asks when focus leaves all of its windows (the person went to the client's own programs to paste), at most 512 MB, the app only; the files go onto the client's clipboard |
 | host -> client | `others` | `crd`: a Chrome Remote Desktop session is connected to the host as well (`remoting_desktop.exe` runs); `outline`: the host drags windows as an outline only. Checked every 10 s, sent when it changes; the client shows a warning. Both are checked on Windows only (elsewhere always false). The process list is a Toolhelp snapshot taken on a koffi worker thread (`input.processRunning`; about 67 ms for 479 processes on the test PC, so never on the main thread), not `tasklist` |
 | host -> client | `storm` | (0.9.0) Input stopped for `ms` because the same key or click came again and again, faster than a person (the input guard, `input.js` `stormed`); the client says so in a toast |
+| host -> client | `elev` | (Windows hosts, 2026-11-30) A window of a program running above the host's level (as administrator: Task Manager, an installer) is in front, and Windows keeps all injected input out meanwhile: `on`, `title` (at most 120 chars), `exe`, `d` (the monitor of its top middle, or null), `hit` (input was just held back because of it). Sent when it changes (checked every second during a session) and on held-back input at most every 1.5 s; `on: false` when it is gone. The windows showing `d` (else the main one) show a note with `이 창 최소화` (see "A window running as administrator in front") |
+| client -> host | `elevmin` | That note's button: the host posts `WM_SYSCOMMAND SC_MINIMIZE` to the window in front when it is still one above the host's level. Not sent by a view-only client |
 | host -> client | `ime` | (0.10.1) The 한/영 key just injected cannot work on the host: `os` (`linux`, `windows`), `why` (`missing`, `stopped`, `disabled`, `inactive`; from 0.10.3 also `notcurrent`, `nokey`), `im` (the input method), `fix` (a command, at most 200 chars, or empty), `at` (`{d, x, y}`: the host's text cursor, monitor and 0..1, or null). At most every 1.5 s; the window of that key shows it (see "The 한/영 and 한자 keys") |
 | client -> host | `pair` | Right after the channel opened, when the hello asked for a token: `install`, the app's own random id (the host replaces the token of an app that pairs again). Here, not in the hello: key holders can read hellos on the relay |
 | host -> client | `device` | Answer to `hello.pair` (after `pair`): `ok`, `id`, `secret` (the device token: 32 bytes, base64url) or `why` (`full`, `nostore`, `unreadable`). Only over this channel, never through the relay |

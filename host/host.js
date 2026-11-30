@@ -1994,6 +1994,13 @@ $('otpCancel').onclick = () => otpForm(false);
     const at = o.at && Number.isInteger(o.at.d) ? { d: o.at.d, x: +o.at.x || 0, y: +o.at.y || 0 } : null;
     txTo(session, { t: 'ime', os: String(o.os || ''), why: String(o.why || ''), im: String(o.im || ''), fix: String(o.fix || '').slice(0, 200), at });
   });
+  // A window of a program running as administrator in front (main.js elevatedLook): the client says that Windows keeps
+  // its input out of it, and offers to minimize it.
+  api.onElevated((o) => {
+    if (!session) return;
+    if (o.on && !o.hit) log(t('관리자 권한으로 실행된 창이 앞에 있어 원격 입력이 막혀 있습니다: {0}', String(o.title || o.exe || '')));
+    txTo(session, o.on ? { t: 'elev', on: true, title: String(o.title || '').slice(0, 120), exe: String(o.exe || '').slice(0, 60), d: Number.isInteger(o.d) ? o.d : null, hit: !!o.hit } : { t: 'elev', on: false });
+  });
   api.onHostLock((on) => {
     screenGone.lockFrom = 'event';
     if (screenGone.lock === on) return;

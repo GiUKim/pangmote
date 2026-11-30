@@ -78,6 +78,9 @@ contextBridge.exposeInMainWorld('hostApi', {
   onInputStorm: (fn) => ipcRenderer.on('input-storm', (_e, o) => fn(o || {})),
   // A Korean key (한/영, 한자) cannot work on this host (host/imecheck.js): { os, why, im, fix, at }.
   onIme: (fn) => ipcRenderer.on('ime', (_e, o) => fn(o || {})),
+  // A window of a program running as administrator in front, which keeps remote input out (main.js elevatedLook):
+  // { on, title, exe, d, hit }.
+  onElevated: (fn) => ipcRenderer.on('elevated', (_e, o) => fn(o || {})),
   // New devices confirmed here (main.js 'gate'), and the opt-in authenticator app.
   gate: {
     info: () => ipcRenderer.invoke('gate-info'), // { confirmNew, firstFree, otp, recoveryLeft }
