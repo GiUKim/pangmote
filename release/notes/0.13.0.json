@@ -1,0 +1,14 @@
+{
+  "ko": [
+    "인터넷이 없는 사내망(폐쇄망)에서도 접속할 수 있습니다: 호스트 창에서 '같은 망에서 접속'을 켜면 호스트가 그 망의 중계를 맡고, 클라이언트에는 호스트의 PC 이름이나 IP 주소를 넣습니다. 접속 키, 새 기기 확인, 기기 차단은 그대로 적용됩니다",
+    "같은 망 안의 연결은 Windows 호스트의 그래픽카드로 보내 더 부드럽습니다: 두 PC로 잰 결과 스크롤 지연 약 84에서 57ms, 호스트 CPU 사용 약 3분의 1. 대신 스크롤하는 동안 글자가 조금 더 흐립니다. 설정 lanMode를 \"off\"로 하면 예전처럼 보냅니다",
+    "클라이언트 앱은 같은 망으로 연결된 PC의 주소를 기억해 다음부터 같은 망으로 먼저 접속합니다",
+    "같은 망 연결과 부드러운 전송은 호스트를, 주소 입력과 기억은 클라이언트 앱도 이 버전으로 업데이트해야 적용됩니다. 브라우저는 호스트 창의 '클라이언트 파일 내보내기'로 새 파일을 받으세요"
+  ],
+  "en": [
+    "Connect inside a company network without the internet: turn on 'Connect on the same network' in the host window and the host relays the handshake itself; give the client the host's PC name or IP address. The access key, new-device confirmation and blocked devices apply as before",
+    "Connections inside one network are sent from the Windows host's graphics card and run smoother: measured between two PCs, scroll delay about 84 -> 57 ms and a third of the host's processor use, at the price of slightly softer text while scrolling. Setting lanMode to \"off\" sends as before",
+    "The client app remembers the addresses of a PC it reached on the same network and tries them first next time",
+    "Update the host for the same-network connection and the smoother sending, and the client app too for entering and remembering addresses. In a browser, get a new client file with the host window's 'Export client file'"
+  ]
+}
