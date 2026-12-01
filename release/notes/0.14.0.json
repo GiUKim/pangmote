@@ -1,0 +1,12 @@
+{
+  "ko": [
+    "PC를 켜면 Pangmote가 자동으로 실행됩니다: 호스트를 켜 둔 채 PC를 껐다면 다음에 켤 때 호스트가 켜져 접속을 기다리고(Windows는 트레이에만, Linux는 최소화된 창으로), 그렇지 않으면 처음 화면이 열립니다",
+    "트레이의 '종료'로 호스트를 끄면 다음에 PC를 켤 때는 처음 화면이 열립니다. 자동 실행은 기본으로 켜져 있으며, 처음 화면이나 호스트 트레이 메뉴의 'PC를 켜면 자동 실행'에서 끌 수 있습니다. Windows 작업 관리자의 '시작 앱'에서 사용 안 함으로 한 것도 그대로 지켜집니다",
+    "설치한 앱에만 해당합니다(소스 폴더에서 실행하는 경우 제외). Linux는 X11 세션에서만 자동 실행되고 Wayland 세션에서는 아무것도 실행하지 않습니다"
+  ],
+  "en": [
+    "Pangmote starts when you sign in to the PC: if the host was on when the PC was turned off, the host starts and waits for connections (on Windows in the tray only, on Linux as a minimized window); otherwise the start screen opens",
+    "After quitting the host with the tray's 'Quit', the start screen opens at the next sign-in. Starting at sign-in is on by default; turn it off with 'Start automatically with the PC' on the start screen or in the host's tray menu. Turning it off in Windows Task Manager's startup apps is respected too",
+    "Only for the installed app (not when running from a source folder). On Linux it starts in X11 sessions only and does nothing in a Wayland session"
+  ]
+}
