@@ -2880,6 +2880,9 @@ let hostLock = ''; // '', 'lock' or 'secure' (see 'lock' in the host's host.js)
 // monitors `ds` (every monitor from a service of 2026-11-18 on, the primary only before), `d` the one with the
 // password box; `input`: what is typed reaches it (the lock screen; a UAC prompt is view only).
 let hostLockLive = null;
+// The host is locked, but its lock screen's picture is in the video (on the ordinary desktop: Windows after a restart that
+// signed in by itself): a click or a key brings the password box (host.js sendLock `seen`). A bar says so, no cover.
+let hostLockSeen = false;
 const LOCK_TEXT = { // said through tr() where shown
   lock: ['호스트 PC가 잠겨 있습니다', '잠금 화면은 원격으로 보이지도 조작되지도 않습니다. 호스트 PC 앞에서 잠금을 풀면 화면이 이어집니다. (Windows 호스트는 호스트 창에서 "잠금 화면에서도 원격 조종"을 설치하면 원격에서 풀 수 있습니다.)'],
   secure: ['지금은 호스트 화면을 볼 수 없습니다', '권한 확인 창(UAC)이나 잠금 화면 같은 보안 화면은 원격으로 보이지도 조작되지도 않습니다. 호스트 PC 앞에서 직접 응답해야 합니다.'],
@@ -2893,7 +2896,8 @@ function showLock() {
     // The window that shows the secure desktop itself: a bar at the top instead of a cover, so the lock
     // screen stays visible and can be typed into.
     const onLive = !!live && selList(view.sel).some((i) => live.ds.includes(i));
-    const text = onLive ? null : live ? liveLockText(live) : LOCK_TEXT[hostLock] ? LOCK_TEXT[hostLock].map((s) => tr(s)) : null;
+    const seen = !live && hostLock === 'lock' && hostLockSeen;
+    const text = onLive || seen ? null : live ? liveLockText(live) : LOCK_TEXT[hostLock] ? LOCK_TEXT[hostLock].map((s) => tr(s)) : null;
     let el = view.lockEl;
     if (el || text) {
       if (!el) {
@@ -2911,7 +2915,7 @@ function showLock() {
       if (text) { el.firstChild.firstChild.textContent = text[0]; el.firstChild.lastChild.textContent = text[1]; }
     }
     let bar = view.lockBar;
-    if (bar || onLive) {
+    if (bar || onLive || seen) {
       if (!bar) {
         const d = view.win.document;
         bar = view.lockBar = d.createElement('div');
@@ -2924,10 +2928,13 @@ function showLock() {
         bar.append(label, sas);
         view.root.insertBefore(bar, view.toastEl);
       }
-      bar.style.display = onLive ? 'flex' : 'none';
+      bar.style.display = onLive || seen ? 'flex' : 'none';
       if (onLive) {
         bar.firstChild.textContent = live.input ? '🔒 ' + tr('호스트 잠금 화면 — 비밀번호를 입력해 풀 수 있습니다') : '🛡 ' + tr('권한 확인 창(UAC) — 원격에서는 보기만 됩니다');
         bar.lastChild.style.display = live.input ? '' : 'none';
+      } else if (seen) {
+        bar.firstChild.textContent = '🔒 ' + tr('호스트 잠금 화면 — 화면을 클릭하거나 아무 키나 누르면 비밀번호 입력 칸이 나옵니다');
+        bar.lastChild.style.display = 'none';
       }
     }
   }
@@ -3116,7 +3123,7 @@ function forgetSession() {
   tellList(false);
   hostDrag = false; hostDragWhat = null; held = 0; lastAt = null; outPending = 0;
   if (ghostAt) ghost(false);
-  hostLockLive = null; window.__rd.lockLive = null;
+  hostLockLive = null; window.__rd.lockLive = null; hostLockSeen = false; window.__rd.lockSeen = false;
   if (hostLock) { hostLock = ''; window.__rd.lock = ''; showLock(); } // the next session says how the screen is
   if (hostElev) gotElev({ on: false }); // likewise a window running as administrator in front
   clipSeqSeen = null; // the next session starts from the clipboard as it is then (the host's text counts)
@@ -3192,8 +3199,10 @@ function onHostMessage(data) {
     // 2026-11-18 sends the primary's only); d: the one with the password box.
     const ds = Array.isArray(m.ds) ? m.ds.filter((i) => Number.isInteger(i) && monitors[i]) : [];
     hostLockLive = m.on && m.live && Number.isInteger(m.d) && monitors[m.d] ? { d: m.d, ds: ds.includes(m.d) ? ds : [m.d, ...ds], input: !!m.input } : null;
+    hostLockSeen = hostLock === 'lock' && !hostLockLive && !!m.seen;
     window.__rd.lock = hostLock;
     window.__rd.lockLive = hostLockLive;
+    window.__rd.lockSeen = hostLockSeen;
     showLock();
     if (was && !hostLock) toast(mainView, tr('호스트 화면이 다시 보입니다'), 2500);
   }

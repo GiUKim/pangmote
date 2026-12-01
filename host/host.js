@@ -189,7 +189,7 @@ const screenGone = { lock: false, lockFrom: '', paused: new Set(), timers: new M
 // for a secure prompt (UNLOCK_GRACE_MS; sendLock looks again once it is over).
 const UNLOCK_GRACE_MS = 2500;
 // The assist service (see below) knows exactly: the lock screen ('lock') or another secure desktop ('secure').
-const lockReason = () => (screenGone.lock || (assist.secure && assist.locked) ? 'lock'
+const lockReason = () => (screenGone.lock || assist.locked ? 'lock'
   : assist.secure || (screenGone.paused.size && performance.now() - screenGone.unlockedAt > UNLOCK_GRACE_MS) ? 'secure' : '');
 function unlocked() { screenGone.unlockedAt = performance.now(); setTimeout(() => sendLock(), UNLOCK_GRACE_MS + 100); }
 function sendLock(force) {
@@ -201,10 +201,16 @@ function sendLock(force) {
   // UAC prompt).
   const ds = why && assist.secure ? assistLive() : [];
   const live = ds.length > 0;
-  const key = why + (live ? (assist.input ? '+live+input:' : '+live:') + ds.join(',') : '');
+  // seen: the session is locked, but the lock screen's picture is on the ordinary desktop, in the capturer's own video
+  // (Windows 10 and 11 after an ARSO restart, seen 2026-12-01 in both test VMs: LockApp's picture with the clock, the
+  // input desktop still "Default"); a click or a key there brings the password box onto the secure desktop, which the
+  // assist service then shows (live). The client says so instead of "the lock screen cannot be seen", which made nobody
+  // click. Only with the service (it says locked) and while the capturer reads the screen.
+  const seen = why === 'lock' && !live && assist.locked && !assist.secure && !screenGone.paused.size;
+  const key = why + (live ? (assist.input ? '+live+input:' : '+live:') + ds.join(',') : seen ? '+seen' : '');
   if (!force && screenGone.sentFor === s && screenGone.sent === key) return;
   screenGone.sentFor = s; screenGone.sent = key;
-  const msg = why ? { t: 'lock', on: true, why, live, input: live && assist.input, d: live ? ds[0] : undefined, ds: live ? ds : undefined } : { t: 'lock', on: false };
+  const msg = why ? { t: 'lock', on: true, why, live, input: live && assist.input, d: live ? ds[0] : undefined, ds: live ? ds : undefined, seen: seen || undefined } : { t: 'lock', on: false };
   try { dc.send(JSON.stringify(msg)); } catch {}
 }
 function screenPaused(i, on) {

@@ -1301,6 +1301,27 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         live && ui.bar && !ui.cover && heldOk && keptOk && back && barGone && stopped && resumed,
         JSON.stringify({ monitors: n, lockLive: s1 && s1.lockLive, ui, kept, back, barGone, stopped, shown: w1.shown, resumed: w2.map((x, i) => x - w1.w[i]) }));
     } else info('the lock screen on every monitor not checked: native capture is not in use on every monitor');
+    // The lock screen's picture on the ordinary desktop (Windows after a restart that signed in by itself: seen in both
+    // test VMs, 2026-12-01): the service says locked, not secure, and the capturer still reads the screen. The client
+    // shows a bar that says a click or a key brings the password box, not the cover that said it cannot be seen; once
+    // the password box is up (the secure desktop), the live bar as before; unlocked, nothing.
+    {
+      await hostWin.webContents.executeJavaScript(`assistState({ secure: false, locked: true, input: false }); 1`);
+      const [seenOn, sx] = await until((x) => x.lock === 'lock' && x.lockSeen === true && !x.lockLive, 6);
+      const ui1 = await js(`({ bar: !!(mainView.lockBar && mainView.lockBar.style.display === 'flex'), cover: !!(mainView.lockEl && mainView.lockEl.style.display === 'flex'), text: mainView.lockBar ? mainView.lockBar.firstChild.textContent : '' })`);
+      // The password box up: the secure desktop, its pictures in the videos (live only with native capture on every monitor).
+      const allNative = await hostWin.webContents.executeJavaScript('!!(session && session.native && session.sources.every((src, i) => session.native[i]))');
+      await hostWin.webContents.executeJavaScript(`(() => { assistState({ secure: true, locked: true, input: true });
+        ${allNative ? 'for (const src of session.sources) assistFrame({ x: src.x, y: src.y, w: src.width, h: src.height, data: new Uint8Array(src.width * src.height * 4).fill(70) });' : ''}
+        return 1; })()`);
+      const [liveOn] = allNative ? await until((x) => x.lock === 'lock' && x.lockLive && x.lockSeen === false, 6) : await until((x) => x.lock === 'lock' && x.lockSeen === false, 6);
+      await hostWin.webContents.executeJavaScript(`assistState({ secure: false, locked: false, input: false }); 1`);
+      const [off] = await until((x) => x.lock === '' && !x.lockSeen, 6);
+      const ui2 = await js(`({ bar: !!(mainView.lockBar && mainView.lockBar.style.display === 'flex'), cover: !!(mainView.lockEl && mainView.lockEl.style.display === 'flex') })`);
+      check('the lock screen\'s picture on the ordinary desktop (after a restart that signed in by itself): a bar says a click or a key brings the password box, no cover; then the password box live; then nothing',
+        seenOn && ui1.bar && !ui1.cover && /클릭하거나 아무 키나/.test(ui1.text) && liveOn && off && !ui2.bar && !ui2.cover,
+        JSON.stringify({ seenOn, ui1, liveOn, off, ui2, lock: sx && sx.lock }));
+    }
     // A session that ends while the assist service says "lock screen" leaves nothing of that behind: the next
     // session's connection to the service says afresh how the screen is (none here: the self-test runs none), so a
     // PC unlocked at the PC meanwhile is not "locked" for the next session's client (it was, over the desktop,

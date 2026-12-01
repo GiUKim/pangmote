@@ -1730,7 +1730,19 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
     (`showComeback` in host.js, once the assist service runs) says whether this PC comes back or what keeps it from it, with
     a button to the Settings page (`ms-settings:signinoptions`, opened on this PC's screen, not elevated). Checked by
     `release/test-comeback.js` (made-up registry answers) and the self-test (this PC's answer, the card's words for each
-    case). Not tried: a real Windows Update restart, Windows 11 (the Windows 11 test VM), a domain PC.
+    case). Windows 11 25H2 (its own test VM) the same: back signed in and locked, the 0.14.0 host up 14 s after boot.
+    **The lock screen after such a restart is on the ordinary desktop**: seen end to end the same day (the real page on the
+    Windows PC, the Windows 11 VM's local trial relay tunnelled): the session is locked, but LockApp's picture (the clock)
+    is on the input desktop "Default", so the assist helper (which serves only a secure desktop) said locked, not secure,
+    and sent nothing, while the host's own native capture showed that picture; one click brought the password box onto the
+    secure desktop (the helper live, input accepted), the typed password and Enter unlocked it. Windows 10 behaved the same.
+    A lock made with Win+L / LockWorkStation goes to the secure desktop at once, which is why this was not seen before.
+    The page had covered that picture with "the lock screen can neither be seen nor controlled remotely" (the cover lets
+    clicks through, but nobody would click): now `sendLock` adds `seen` while the service says locked and not secure and
+    the capturer reads the screen (`lockReason` counts the service's "locked" as a lock), and the page shows a bar
+    "click or press a key for the password box" instead of the cover (`hostLockSeen`). Checked by the self-test (acted
+    out: the bar, then the live bar, then nothing). Not tried: the new bar end to end (the VMs run the 0.14.0 package),
+    a real Windows Update restart, a domain PC.
 - **The shell replaced by a newer package** (`host/shellswap.js`, 0.7.0; the user's go-ahead 2026-11-16,
   after an app unpacked from the 0.4.2 package kept showing its old first-start dialog: without this every
   PC needs its package unpacked again by hand for a new Electron or shell, and a PC reached only through
