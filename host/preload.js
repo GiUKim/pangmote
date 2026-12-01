@@ -164,6 +164,11 @@ function capturer() {
   if (lib !== null) return lib;
   lib = false;
   libWhy = 'not this system';
+  if (process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland' && /GNOME/i.test(process.env.XDG_CURRENT_DESKTOP || '')) {
+    // GNOME on Wayland: the PipeWire streams of Mutter's screen cast that main.js started (platform/pwcapture.js), by node.
+    try { const x = require('./platform/pwcapture'); if (x.available()) { lib = x; libWhy = ''; } else { libWhy = String(x.error()); console.warn('native capture is not available:', libWhy); } } catch (e) { libWhy = e.message; console.error('native capture is not available:', e.message); }
+    return lib;
+  }
   if (process.platform === 'linux') {
     // X11: the same calls, made in JavaScript (platform/x11capture.js): XDamage and MIT-SHM, no pointer in the picture
     try { const x = require('./platform/x11capture'); if (x.available()) { lib = x; libWhy = ''; } else { libWhy = String(x.error()); console.warn('native capture is not available:', libWhy); } } catch (e) { libWhy = e.message; console.error('native capture is not available:', e.message); }
@@ -203,7 +208,7 @@ function capturer() {
 // (seen on reload). Closing waits for the wait under way, which is at most REPEAT_MS long (plus one
 // try to start the capture again while the screen cannot be read).
 const loops = new Set();
-window.addEventListener('beforeunload', () => { for (const r of [...loops]) r.stop(); });
+window.addEventListener('beforeunload', () => { for (const r of [...loops]) r.stop(); if (lib && lib.dispose) lib.dispose(); }); // (Wayland: kept streams too)
 // The GPU hand-over (capture: 'gpu', an experiment of 2026-11-18): the DLL copies each image on the graphics
 // card into a texture of its own and hands over its NT handle (mc_next_gpu); Electron's sharedTexture imports it
 // here, in the process that loaded the DLL, as a VideoFrame that stays on the graphics card: no read-back of
@@ -319,7 +324,10 @@ window.addEventListener('message', (e) => {
     if (m.t === 'open') {
       const c = capturer(), w = [0], h = [0];
       // The DLL finds the monitor from a point inside it; X11 is told its rectangle on the root window.
-      const handle = !c ? -1 : c.openRect ? (m.rect ? c.openRect(m.rect) : -1) : c.open(m.x, m.y);
+      // GNOME on Wayland: the stream of Mutter's screen cast (its node; the rectangle gives the picture's size).
+      let handle;
+      try { handle = !c ? -1 : c.openNode ? (m.node ? c.openNode(m.node, m.rect) : -1) : c.openRect ? (m.rect ? c.openRect(m.rect) : -1) : c.open(m.x, m.y); }
+      catch (e) { return port.postMessage({ t: 'opened', i: m.i, ok: false, error: 'opening threw: ' + e.message }); } // answered: else the page waits 4 s and gives native capture up
       if (handle < 0) return port.postMessage({ t: 'opened', i: m.i, ok: false, error: c ? c.error() : 'no native capturer' });
       // waiting: the lock screen or a permission prompt has the screen; the loop reports 'paused' until it can read it.
       const waiting = c.size(handle, w, h) === 2;

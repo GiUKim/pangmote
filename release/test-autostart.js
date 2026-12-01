@@ -109,14 +109,14 @@ if (process.platform === 'linux') {
   A.sync({ platform: 'linux', settings: { atLogin: 'host' }, configHome: home, execPath: path.join(path.dirname(launcher), 'pangmote'), launcher, iconDir: '' });
   const file = path.join(home, 'autostart', 'pangmote.desktop');
   const argv = execOf(fs.readFileSync(file, 'utf8'));
-  const run = (sessionType) => {
+  const run = (sessionType, desktop = '') => {
     fs.rmSync(out, { force: true });
-    spawnSync(argv[0], argv.slice(1), { env: { ...process.env, XDG_SESSION_TYPE: sessionType }, timeout: 20000 });
+    spawnSync(argv[0], argv.slice(1), { env: { ...process.env, XDG_SESSION_TYPE: sessionType, XDG_CURRENT_DESKTOP: desktop }, timeout: 20000 });
     try { return JSON.parse(fs.readFileSync(out, 'utf8')); } catch { return null; }
   };
-  const x11 = run('x11'), wl = run('wayland');
+  const x11 = run('x11'), wl = run('wayland', 'KDE'), wlGnome = run('wayland', 'ubuntu:GNOME');
   ok('Linux: run through sh in an X11 session, the launcher gets --host --autostart', x11 && JSON.stringify(x11.slice(-2)) === '["--host","--autostart"]', JSON.stringify(x11));
-  ok('Linux: in a Wayland session nothing starts', wl === null);
+  ok('Linux: in a Wayland session of another desktop nothing starts; GNOME on Wayland starts it', wl === null && wlGnome && JSON.stringify(wlGnome.slice(-2)) === '["--host","--autostart"]', JSON.stringify(wlGnome));
   // systemd's generator (GNOME on systemd starts autostart entries through it): its unit's ExecStart.
   const gen = ['/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator', '/lib/systemd/user-generators/systemd-xdg-autostart-generator'].find((f) => fs.existsSync(f));
   if (gen) {

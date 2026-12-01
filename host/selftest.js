@@ -362,7 +362,9 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
   }
 
   // Picture of an app-specific cursor (read-only; uses the standard arrow as a stand-in).
-  if (process.platform === 'linux') {
+  if (input.wayland) {
+    info('cursor picture extraction skipped: GNOME on Wayland gives no cursor picture yet (the client shows its own pointer)');
+  } else if (process.platform === 'linux') {
     // X11: the picture of the cursor shown right now, through XFixes (named or not).
     const st = input.cursorState(), b = input.cursorBitmap(st.handle != null ? st.handle : Number(st.key));
     const url = b ? nativeImage.createFromBitmap(b.bgra, { width: b.width, height: b.height }).toDataURL() : '';
@@ -682,7 +684,7 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       return need && got > 0 && got >= need.w - 2 && Math.abs(got - expectW(x, need)) <= 2;
     }, 15);
     const encOf = (x) => (x.host && x.host.mons ? Object.entries(x.host.mons).map(([i, m]) => `monitor ${Number(i) + 1} ${m.res} ${m.impl}`).join('; ') : '?');
-    const nativeName = process.platform === 'linux' ? 'native (X11: XDamage and MIT-SHM, platform/x11capture.js)' : 'native (native/capture.cpp)';
+    const nativeName = input.wayland ? 'native (GNOME Wayland: the screen cast of Mutter through PipeWire, platform/pwcapture.js)' : process.platform === 'linux' ? 'native (X11: XDamage and MIT-SHM, platform/x11capture.js)' : 'native (native/capture.cpp)';
     info('screen capture: ' + (await hostWin.webContents.executeJavaScript(`session && session.native ? ${JSON.stringify(nativeName)} : "the browser engine's"`)));
     // The page's process finds the shell's modules (koffi) too: code an update put into the data folder did not
     // before 0.8.1 (the page's process does not search NODE_PATH by itself), and ran on the engine's capturer.
@@ -1135,7 +1137,7 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
     {
       await sleep(600);
       const open = await hostWin.webContents.executeJavaScript('session && session.native && api.nativeOpen ? api.nativeOpen() : -1');
-      if (open >= 0) check('X11: the capturers of the session before are let go', open === s.monitors, `${open} open for ${s.monitors} monitor(s)`);
+      if (open >= 0) check(input.wayland ? 'Wayland: the PipeWire streams of the session before are taken over or let go' : 'X11: the capturers of the session before are let go', open === s.monitors, `${open} open for ${s.monitors} monitor(s)`);
     }
     // An encoder that stops taking frames (stalled() in host.js; what CI saw on Linux, where the engine took
     // every frame for one out of order and dropped it), acted out: the encoder is given an empty track of its

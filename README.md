@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <sub>⊞ Windows 10 · 11 (64비트) &nbsp;|&nbsp; 🐧 Linux X11 세션 (Ubuntu 22.04 · 24.04) &nbsp;|&nbsp; 🍎 macOS용은 아직 없습니다 &nbsp;|&nbsp; <a href="https://github.com/GiUKim/pangmote/releases">모든 버전</a></sub>
+  <sub>⊞ Windows 10 · 11 (64비트) &nbsp;|&nbsp; 🐧 Linux X11 세션 · GNOME Wayland (Ubuntu 22.04 · 24.04) &nbsp;|&nbsp; 🍎 macOS용은 아직 없습니다 &nbsp;|&nbsp; <a href="https://github.com/GiUKim/pangmote/releases">모든 버전</a></sub>
 </p>
 
 <p align="center">
@@ -46,7 +46,7 @@ sudo chown root:root ~/Pangmote/chrome-sandbox && sudo chmod 4755 ~/Pangmote/chr
 ~/Pangmote/pangmote.sh              # 시작 화면 (호스트로 바로 시작하려면 --host, 클라이언트는 --client)
 ```
 
-<sub>X11 데스크톱 세션이 필요합니다(Wayland면 로그인 화면 오른쪽 아래 톱니바퀴에서 "Ubuntu on Xorg"). SSH 터미널에서 실행하면 그 PC에 로그인되어 있는 데스크톱에 뜨고, 접속 키는 `~/Pangmote/pangmote.sh --show-key`로 터미널에서 봅니다. 화면 앞에 없는 PC(SSH로만 관리하는 PC)는 [Linux](#linux)를 보세요.</sub>
+<sub>X11 데스크톱 세션이나 GNOME의 Wayland 세션(Ubuntu 기본)이 필요합니다. 다른 데스크톱의 Wayland 세션이면 로그인 화면 오른쪽 아래 톱니바퀴에서 X11 세션("Ubuntu on Xorg")을 고르세요. SSH 터미널에서 실행하면 그 PC에 로그인되어 있는 데스크톱에 뜨고, 접속 키는 `~/Pangmote/pangmote.sh --show-key`로 터미널에서 봅니다. 화면 앞에 없는 PC(SSH로만 관리하는 PC)는 [Linux](#linux)를 보세요.</sub>
 
 ## 🚀 3단계로 시작
 
@@ -190,7 +190,7 @@ sudo chown root:root ~/Pangmote/chrome-sandbox && sudo chmod 4755 ~/Pangmote/chr
 - 🏢 **PC의 화면과 입력을 통째로 넘기는 도구입니다.** 회사 PC라면 보안 정책에서 허용되는지 먼저 확인하세요.
 - 🔑 **접속 키를 가진 사람은 이 PC를 조작할 수 있습니다.** 비밀번호 관리자에 보관하고, 노출이 의심되면 호스트 창의 `새 키 발급`을 누르세요. 클라이언트 앱은 첫 접속 뒤 키 대신 기기별 토큰으로 접속하므로, 잃어버린 PC는 호스트 창의 "접속한 기기"에서 그 기기만 차단하면 됩니다.
 - 🚫 **사기에 주의하세요.** 전화나 메시지로 이 프로그램을 설치하게 하거나 접속 키·1회용 코드를 불러 달라는 사람에게는 절대 알려 주지 마세요. 은행·기관·회사는 그런 요청을 하지 않습니다.
-- 🐧 **Linux는 X11 세션에서만 됩니다**(Wayland 미지원). macOS용은 아직 없습니다.
+- 🐧 **Linux는 X11 세션과 GNOME의 Wayland 세션에서 됩니다.** GNOME Wayland는 아직 화면·마우스·키보드만 됩니다(클립보드, 파일 끌어 놓기, 소리, 원래 커서 모양은 X11 세션에서). macOS용은 아직 없습니다.
 - 🧪 개인이 만든 프로그램이며 **보안 감사를 받지 않았습니다.**
 
 ## 💙 후원 · 업무용 사용
@@ -228,7 +228,7 @@ The Windows program of the release packages (`Pangmote.exe` in `Pangmote-Windows
 개인용 P2P 원격 데스크톱입니다. 회사 PC(호스트)의 화면을 집 PC(클라이언트)의 브라우저에서 보고 조작합니다.
 Chrome 원격 데스크톱과 같은 기술(WebRTC)을 쓰되, **멀티 모니터를 모니터별 창으로 펼쳐 쓰는 것**에 맞췄습니다.
 
-- 호스트: Windows 10/11, 관리자 권한 불필요, 외부 포트 개방 불필요. Linux(X11 세션)에서도 동작합니다 ([Linux](#linux) 참고)
+- 호스트: Windows 10/11, 관리자 권한 불필요, 외부 포트 개방 불필요. Linux(X11 세션, GNOME Wayland 세션)에서도 동작합니다 ([Linux](#linux) 참고)
 - 클라이언트: 설치 없음. HTML 파일 하나를 Chrome 또는 Edge로 엽니다
 - 인증: 호스트 PC마다 자동 생성되는 256비트 접속 키
 
@@ -251,7 +251,7 @@ Chrome 원격 데스크톱과 같은 기술(WebRTC)을 쓰되, **멀티 모니�
 | 운영체제 | 받는 파일 | 실행 |
 |---|---|---|
 | Windows 10/11 (64비트) | `Pangmote-Windows-x64.zip` | 원하는 곳에 풀고 `Pangmote.exe` 실행 |
-| Linux (X11 세션, Ubuntu 22.04·24.04에서 시험) | `Pangmote-Linux-x64.tar.gz` | 원하는 곳에 풀고 `./pangmote.sh` 실행 |
+| Linux (X11 세션 · GNOME Wayland, Ubuntu 22.04·24.04에서 시험) | `Pangmote-Linux-x64.tar.gz` | 원하는 곳에 풀고 `./pangmote.sh` 실행 |
 | macOS | 아직 없습니다 | Apple 개발자 서명이 있어야 실행할 수 있어 만들지 못했습니다 |
 
 1. 실행하면 시작 화면의 큰 버튼 두 개 중 **이 PC 공유**(호스트: 이 PC를 원격으로 조종받기)나 **다른 PC에 접속**(클라이언트)을 고릅니다. "바로가기 만들기"를 켜 두면 시작 메뉴의 `Pangmote` 폴더에 `Pangmote` 바로가기(Linux는 앱 메뉴에 `Pangmote`)가 생기고, 다음부터는 그것을 누르면 시작 화면이 뜹니다. 둘 다 쓰려면 한 번 더 실행해 다른 쪽을 고르면 됩니다. 0.5.x 이하로 설치한 앱의 바로가기 두 개(호스트, 클라이언트)는 업데이트되면 `Pangmote` 하나로 바뀝니다(0.9.x까지의 `MyRemote` 바로가기도). 다만 `MyRemote.exe`를 직접 실행했을 때 뜨는 첫 창은 설치 묶음(앱 바탕)에 들어 있어 업데이트로 바뀌지 않으므로, 그런 앱에서는 예전 선택 창("호스트 시작 / 클라이언트 시작")이 뜹니다. 시작 메뉴의 `Pangmote`를 쓰거나, 앱을 모두 끈 뒤(트레이 → 종료) 새 묶음을 같은 폴더에 덮어 풀면 시작 화면이 뜹니다.
@@ -684,9 +684,9 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -SkipSelfTest
 
 ### Linux
 
-호스트와 클라이언트 앱은 Linux의 **X11 세션**에서도 동작합니다(Ubuntu 22.04와 24.04 대상, 22.04에서 시험).
+호스트와 클라이언트 앱은 Linux의 **X11 세션**과 **GNOME의 Wayland 세션**(Ubuntu의 기본 세션)에서 동작합니다(Ubuntu 22.04와 24.04 대상).
 
-- **Wayland 세션은 지원하지 않습니다.** 로그아웃한 뒤 로그인 화면에서 이름을 고르고, 오른쪽 아래 톱니바퀴에서 "Ubuntu on Xorg"를 고른 다음 로그인하세요. Wayland에서 실행하면 이 안내가 창으로 뜹니다.
+- **GNOME의 Wayland 세션**에서는 GNOME 자체의 원격 데스크톱 기능으로 화면을 보내고 입력합니다. 묻는 창은 뜨지 않고, 원격 접속 중에는 화면 오른쪽 위에 화면 공유 표시가 뜹니다. 아직 화면·마우스·키보드만 됩니다(클립보드, 파일 끌어 놓기, 소리, 원래 커서 모양은 X11 세션에서). 다른 데스크톱(KDE 등)의 Wayland 세션은 지원하지 않습니다: 로그인 화면 오른쪽 아래 톱니바퀴에서 X11 세션을 고르세요.
 - **macOS는 아직 지원하지 않습니다.** 입력 처리가 없어 호스트가 보기 전용으로만 뜨며, 그마저 시험해 보지 않았습니다.
 
 **처음 한 번(설치 포함):**
@@ -702,7 +702,7 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -SkipSelfTest
 
 **화면 앞에 없는 PC(SSH로만 접속하는 서버 등):**
 
-1. 그 PC의 데스크톱에 이 사용자로 한 번 로그인해 둡니다. 로그인 화면에서 "Ubuntu on Xorg"를 고르세요. 화면 잠금과 화면 끄기는 꺼 둡니다(설정 → 개인 정보 → 화면 잠금, 설정 → 전원 → 화면 끄기 "안 함"). 잠긴 화면은 원격으로 조작할 수 없습니다.
+1. 그 PC의 데스크톱에 이 사용자로 한 번 로그인해 둡니다(X11 세션 "Ubuntu on Xorg"이면 클립보드와 파일 끌어 놓기까지 됩니다). 화면 잠금과 화면 끄기는 꺼 둡니다(설정 → 개인 정보 → 화면 잠금, 설정 → 전원 → 화면 끄기 "안 함"). 잠긴 화면은 원격으로 조작할 수 없습니다.
 2. SSH 터미널(MobaXterm 등)에서 `./start-host.sh`를 실행합니다. 터미널에는 화면이 없으므로 그 PC에 로그인되어 있는 데스크톱에서 호스트가 뜹니다. MobaXterm의 X11 포워딩 화면은 쓰지 않습니다. 데스크톱에 로그인되어 있지 않으면 먼저 로그인하라고 안내합니다.
 3. `./start-host.sh --show-key`를 실행하면 접속 키가 터미널에 출력됩니다. 비밀번호 관리자에 옮겨 두고 `clear`로 터미널에서 지우세요. 키는 화면에만 출력되고 어디에도 기록되지 않습니다.
 

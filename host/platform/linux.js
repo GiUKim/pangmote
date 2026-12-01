@@ -729,6 +729,7 @@ module.exports = {
   move, nudge, button, wheel, keyOf, sendKey, koreanKey, typeText, maskKey,
   cursorState, cursorBitmap, dragging, dragData, dropFiles, lastDropInfo, clipSeq, clipboardFiles, setClipboardFiles, underPointer,
   keyCodes: Object.keys(EVDEV), // for the self-test's --input-check
+  EVDEV, KOREAN, KEYSYM, // KeyboardEvent.code -> evdev, the Korean keys' keysyms, characters with keysyms of their own: platform/wayland.js too
   // For --input-check only (a virtual display): a keycode's keysyms, and setting them.
   keysymsOf: (kc) => { const x = open(), m = x && keymap(x); return m ? m.at(kc) : []; },
   lastKorean: () => koreanLast,

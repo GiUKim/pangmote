@@ -89,8 +89,9 @@ check_libs() {
   fail "Electron cannot start: these libraries are missing: $missing" ${hint:+"$hint"}
 }
 
-# Only X11 sessions are supported: on Wayland, capturing the screen and injecting input go through the
-# desktop's portals, which this program does not use. (Electron would still start, through Xwayland.)
+# X11 sessions, and GNOME on Wayland (from 2026-12-01: the screen and the input through Mutter's own remote desktop
+# API, host/platform/mutter.js). Other Wayland desktops would need the desktop's portals, which this program does not
+# use: they are turned away. (Electron would still start, through Xwayland, and see nothing.)
 # Started over ssh (no display in the terminal, or only the ssh client's forwarded one, which is not this
 # PC's screen), it runs on the desktop session this user is logged in to on this PC, as if started there.
 check_session() {
@@ -98,22 +99,28 @@ check_session() {
   if [ -n "${SSH_CONNECTION:-}" ] && [ -n "${disp%%:*}" ] && [ "${disp%%:*}" != unix ]; then disp=""; fi # localhost:10.0
   if [ -z "$disp" ]; then
     desktop_env || r=$?
-    [ "$r" = 2 ] && fail "You are logged in at this PC's desktop with Wayland, which Pangmote does not support. Log out there," \
-      "and on the login screen pick \"Ubuntu on Xorg\" (the gear icon at the bottom right, after choosing your name)."
+    [ "$r" = 2 ] && fail "You are logged in at this PC's desktop with a Wayland desktop other than GNOME, which Pangmote does not support." \
+      "Log out there, and on the login screen pick an X11 session (on Ubuntu \"Ubuntu on Xorg\": the gear icon at the bottom right)."
     [ "$r" = 0 ] || fail "No desktop to run on: this terminal has no display, and you ($(id -un)) are not logged in at this PC's" \
       "desktop. Log in there first (on Ubuntu pick \"Ubuntu on Xorg\" on the login screen), then run this again."
-    echo "No display in this terminal: starting on the desktop you are logged in to on this PC (display $DISPLAY)."
+    echo "No display in this terminal: starting on the desktop you are logged in to on this PC (display ${DISPLAY:-$WAYLAND_DISPLAY})."
   fi
-  if [ "${XDG_SESSION_TYPE:-}" = "wayland" ]; then
-    fail "This is a Wayland session, which Pangmote does not support. Log out, and on the login" \
-      "screen pick \"Ubuntu on Xorg\" (the gear icon at the bottom right, after choosing your name), then start it again."
+  if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] && ! is_gnome; then
+    fail "This is a Wayland session of a desktop other than GNOME, which Pangmote does not support. Log out, and on the" \
+      "login screen pick an X11 session (on Ubuntu \"Ubuntu on Xorg\": the gear icon at the bottom right), then start it again."
   fi
+}
+# GNOME (XDG_CURRENT_DESKTOP: "GNOME", "ubuntu:GNOME", "GNOME-Classic:GNOME", ...).
+is_gnome() {
+  case ":${XDG_CURRENT_DESKTOP:-}:" in *:GNOME:*|*:GNOME-*|*:gnome:*) return 0 ;; esac
+  return 1
 }
 
 # This user's graphical session on this PC (logind): exports its DISPLAY, XAUTHORITY, session bus and
-# desktop variables, read from a process of that session. 1: there is none; 2: there is one, on Wayland.
+# desktop variables, read from a process of that session (an X11 one, or GNOME on Wayland: then WAYLAND_DISPLAY too).
+# 1: there is none; 2: there is one, on Wayland, of a desktop other than GNOME.
 desktop_env() {
-  local uid s u t c st d k v p envs="" found="" var val
+  local uid s u t c st d k v p envs="" found="" wl="" var val
   uid="$(id -u)"
   command -v loginctl >/dev/null 2>&1 || return 1
   while read -r s u _; do
@@ -123,22 +130,26 @@ desktop_env() {
       case "$k" in Type) t="$v" ;; Class) c="$v" ;; State) st="$v" ;; Display) d="$v" ;; esac
     done < <(loginctl show-session "$s" -p Type -p Class -p State -p Display 2>/dev/null)
     { [ "$c" = user ] && [ "$st" != closing ]; } || continue
-    case "$t" in x11) found="$s"; break ;; wayland) found=wayland ;; esac
+    case "$t" in x11) found="$s"; wl=""; break ;; wayland) [ -n "$found" ] || { found="$s"; wl=1; } ;; esac
   done < <(loginctl list-sessions --no-legend 2>/dev/null)
-  [ "$found" = wayland ] && return 2
   [ -n "$found" ] || return 1
   # A process of that session (its cgroup is the session's scope) knows the display's authority file,
   # which display managers put in different places.
   for p in $(pgrep -u "$uid" 2>/dev/null); do
     grep -q "/session-$found\.scope" "/proc/$p/cgroup" 2>/dev/null || continue
     envs="$(tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null)" || continue
-    printf '%s\n' "$envs" | grep -q '^DISPLAY=' && break
+    printf '%s\n' "$envs" | grep -q "^${wl:+WAYLAND_}DISPLAY=" && break
     envs=""
   done
-  for var in DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION GDMSESSION XCURSOR_THEME XCURSOR_SIZE; do
+  for var in DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION GDMSESSION XCURSOR_THEME XCURSOR_SIZE ${wl:+WAYLAND_DISPLAY}; do
     val="$(printf '%s\n' "$envs" | sed -n "s/^$var=//p" | head -n 1)"
     if [ -n "$val" ]; then export "$var=$val"; fi
   done
+  if [ -n "$wl" ]; then # GNOME on Wayland (its screen and input through Mutter: host/platform/mutter.js), else nothing
+    { [ -n "$envs" ] && is_gnome; } || return 2
+    export XDG_SESSION_TYPE=wayland
+    return 0
+  fi
   if [ -z "$envs" ]; then # no process to read: what logind and the usual places say
     [ -n "$d" ] || return 1
     export DISPLAY="$d"

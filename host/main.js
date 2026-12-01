@@ -621,6 +621,7 @@ function pageGone() {
   clipWriting = 0; // input of the page that went away is not injected after the reset below
   inputWaiting = [];
   if (sessionLive) { sessionLive = false; sessionEndedAt = Date.now(); } // its session is gone with it
+  mutterLater(); // GNOME on Wayland: its screen cast too, a minute later
   try { assist.stop(); } catch (e) { console.error('assist stop', e); } // before the reset: it lets go of input's sink
   try { input.reset(); } catch (e) { console.error('input reset', e); }
   try { setCursorsHidden(false); } catch (e) { console.error('cursor restore', e); }
@@ -959,7 +960,49 @@ function physicalRect(d) {
 // changes with the displays, so it is kept until they change (or a session could not use it).
 let screenSrcs = null; // { key, list: [{ id, display_id }] }
 function forgetSources() { screenSrcs = null; }
+// ---- GNOME on Wayland (platform/mutter.js, platform/wayland.js, platform/pwcapture.js) ------------------------------
+// The screen and the input go through Mutter's own remote desktop session: one is started when a host session asks
+// for the monitors, every monitor recorded as a PipeWire stream whose node the host page reads, and the input sent
+// through the same session. It is kept a minute after the host session ended (a reconnect takes it over: GNOME's
+// "screen is shared" indicator does not blink at every reconnect), then stopped. Never the engine's capturer there:
+// on Wayland it would ask the person at this PC to pick a screen (the portal), every time.
+let mutterS = null, mutterP = null, mutterTimer = 0;
+async function mutterSession() {
+  clearTimeout(mutterTimer);
+  if (mutterS && !mutterS.closed) return mutterS;
+  if (!mutterP) {
+    mutterP = require('./platform/mutter').start({ cursor: 'hidden' }).then((s) => {
+      mutterS = s;
+      input.setWaylandSession(s);
+      s.onClosed = () => { console.log('[host] GNOME ended the remote desktop session'); if (mutterS === s) { mutterS = null; input.setWaylandSession(null); } };
+      console.log(`[host] GNOME remote desktop session: ${s.streams.map((x) => `${x.connector} ${x.w}x${x.h} at ${x.x},${x.y} (node ${x.node})`).join(', ')}`);
+      return s;
+    }).finally(() => { mutterP = null; });
+  }
+  return mutterP;
+}
+function mutterLater() {
+  clearTimeout(mutterTimer);
+  if (!mutterS) return;
+  mutterTimer = setTimeout(() => {
+    if (sessionLive || !mutterS) return;
+    const s = mutterS;
+    mutterS = null;
+    input.setWaylandSession(null);
+    s.stop().then(() => console.log('[host] GNOME remote desktop session stopped'));
+  }, 60000);
+}
+async function waylandSources() {
+  let s;
+  try { s = await mutterSession(); } catch (e) { console.error('[host] GNOME remote desktop session: ' + e.message); return []; }
+  const list = s.streams.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+  const out = list.map((st, i) => ({ id: 'mutter:' + st.connector, idx: i, x: st.x, y: st.y, width: st.w, height: st.h, primary: st.primary, hdr: false, node: st.node, wayland: true }));
+  input.setMonitors(out.map((o) => ({ x: o.x, y: o.y, width: o.width, height: o.height })));
+  return out;
+}
+
 async function getSources() {
+  if (input.wayland) return waylandSources();
   const displays = screen.getAllDisplays().sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
   const key = JSON.stringify(displays.map((d) => [d.id, d.bounds, d.scaleFactor, d.rotation]));
   if (!screenSrcs || screenSrcs.key !== key) {
@@ -1583,6 +1626,7 @@ else {
       if (sessionLive && !live) sessionEndedAt = Date.now();
       sessionLive = !!live;
       if (live) elevKey = ''; // a new client hears of a window running as administrator in front (elevatedLook)
+      if (!live) mutterLater(); // GNOME on Wayland: the screen cast ends a minute after the session (a reconnect takes it over)
       setTray(!!live);
       if (!live) setTimeout(followNewer, 3000); // a version the client app installed meanwhile: now (the client may reconnect first)
       if (live && shellLook) shellLook.abort(); // a new shell is fetched another time, not over the session's bandwidth

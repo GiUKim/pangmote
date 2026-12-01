@@ -58,6 +58,8 @@ jobs:
         run: node release/ci-run.js node release/test-lanrelay.js
       - name: The signaling channel (chunks within ntfy's limit, the client page as one attachment, older chunks, NAT kinds)
         run: node release/ci-run.js node release/test-signal.js
+      - name: GNOME on Wayland through a fake session bus (the D-Bus client, Mutter's remote desktop session, the input sent)
+        run: node release/ci-run.js node release/test-dbus.js
       - name: Keyboard Lock without stuck modifier keys (the wrapper, the page's copy, no bare lock)
         run: node release/ci-run.js node release/test-keylock.js
       - name: Whether the Korean keys can work on a host (Linux input methods, Windows' Korean keyboard)

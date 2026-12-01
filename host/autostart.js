@@ -12,7 +12,8 @@
 //    Startup tab can switch it off (Windows keeps that under the file's name, StartupApproved): the shortcut is only
 //    updated in place while it is wanted, never made anew, so that choice stays.
 //  - Linux: $XDG_CONFIG_HOME/autostart/pangmote.desktop (XDG autostart: GNOME, KDE, Xfce, ...), through pangmote.sh.
-//    It starts nothing in a Wayland session (the launcher would say at every sign-in that it cannot run there).
+//    It starts nothing in a Wayland session of a desktop other than GNOME (the launcher would say at every sign-in that
+//    it cannot run there); GNOME on Wayland is taken from 2026-12-01 (platform/mutter.js).
 //    `Hidden=true` or `X-GNOME-Autostart-enabled=false` written by the desktop's own startup settings is kept.
 // Only the installed app (a source folder is a developer's) and never in an isolated run: the callers check.
 // Electron-free, so that release/test-autostart.js can run it in plain Node.
@@ -62,8 +63,9 @@ function parseExec(v) {
   if (cur !== null) out.push(cur);
   return out.map((a) => a.replace(/\u0000/g, '%'));
 }
-// In a Wayland session the launcher stops with a message (Pangmote needs X11): at sign-in it then says nothing.
-const GUARD = 'test "$XDG_SESSION_TYPE" = wayland || exec "$0" "$@"';
+// In a Wayland session of a desktop other than GNOME the launcher stops with a message (X11 or GNOME's own remote desktop
+// API are needed): at sign-in it then says nothing.
+const GUARD = 'case "$XDG_SESSION_TYPE:$XDG_CURRENT_DESKTOP" in wayland:*GNOME*) ;; wayland:*) exit 0 ;; esac; exec "$0" "$@"';
 function desktopEntry({ launcher, args, iconDir, keep }) {
   const exec = ['sh', '-c', GUARD, launcher, ...args].map(execArg).join(' ');
   return ['[Desktop Entry]', 'Type=Application', 'Name=Pangmote', `Comment=${ABOUT}`, `Exec=${exec}`,

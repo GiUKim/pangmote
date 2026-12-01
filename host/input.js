@@ -45,7 +45,10 @@ const NEUTRAL = {
   // input out (see platform/win32.js). Elsewhere there is no such thing.
   frontAbove: () => null, elevatedFront: () => null, leaveElevated: () => false, raiseElevated: () => null, minimizeElevated: () => false,
 };
-const platformModule = { win32: './platform/win32', linux: './platform/linux' }[process.platform];
+// GNOME on Wayland: Mutter's remote desktop session (platform/wayland.js, started by main.js); another Wayland desktop
+// stays with linux.js, which says it is view-only there.
+const WAYLAND_GNOME = process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland' && /GNOME/i.test(process.env.XDG_CURRENT_DESKTOP || '');
+const platformModule = WAYLAND_GNOME ? './platform/wayland' : { win32: './platform/win32', linux: './platform/linux' }[process.platform];
 const backend = { ...NEUTRAL, ...(platformModule ? require(platformModule) : {}) };
 
 // The dry run's vocabulary for mouse events (the values of Win32's MOUSEEVENTF flags).
@@ -478,6 +481,9 @@ module.exports = {
   elevatedFront: backend.elevatedFront, // that window: { hwnd, pid, exe, title, rect } or null (Windows)
   // From the platform module, or the neutral value. See platform/win32.js and platform/linux.js.
   viewOnlyReason: backend.viewOnlyReason, // '' when input can be injected here, else why not
+  // GNOME on Wayland (platform/wayland.js): main.js hands over the Mutter remote desktop session the input goes through.
+  wayland: !!backend.wayland,
+  setWaylandSession: (s) => { if (backend.setSession) backend.setSession(s); },
   hidesCursors: backend.hidesCursors,
   dragFullWindows: backend.dragFullWindows,
   cursorState: backend.cursorState,

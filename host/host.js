@@ -391,7 +391,7 @@ async function openNativeLoops(s, sources) {
     const r = await new Promise((done) => {
       nativeOpening.set(i, done);
       port.postMessage({ t: 'open', i, x: sources[i].x + 8, y: sources[i].y + 8, gap: Math.max(0, Number(cfg.captureGap) || 0), gpu: !!s.gpu, keep: keepAliveMs(),
-        rect: { x: sources[i].x, y: sources[i].y, w: sources[i].width, h: sources[i].height } });
+        rect: { x: sources[i].x, y: sources[i].y, w: sources[i].width, h: sources[i].height }, node: sources[i].node || undefined });
       // A capturer that has not answered in 4 s is not asked again: its answer, should it still come,
       // would be taken for the answer to a later request.
       setTimeout(() => { if (nativeOpening.get(i) === done) { nativeOpening.delete(i); nativeGiveUp('no answer'); } done({ ok: false, error: 'no answer' }); }, 4000);
@@ -1094,6 +1094,10 @@ async function startSession(hello, route) {
   if (session !== s) return; // the loops it opened are closed (see openNative)
   // Why not natively, for this host's log and the diagnostics log (hs.capWhy).
   if (!s.native && !s.capWhy) s.capWhy = cfg.capture === 'engine' ? 'config' : nativeOff() ? `given up: ${nativeOffWhy}` : !api.nativeCapture() ? `no capturer: ${api.nativeWhy ? api.nativeWhy() : '?'}` : 'not opened';
+  // GNOME on Wayland (sources from Mutter's screen cast): never the engine's capturer, which would ask the person at this PC
+  // to pick a screen every time (the portal).
+  const wl = !!sources[0].wayland;
+  if (wl && !s.native) { log(t('GNOME(Wayland) 화면을 받지 못했습니다: {0}', s.capWhy || '?')); teardown('오류', true); return; }
   s.cursorHidden = s.native ? true : await api.hideCursor(true);
   if (session !== s) return;
   log(s.native ? t('화면 캡처: 네이티브') : t('화면 캡처: 기본(브라우저 엔진) — {0}', s.capWhy));
@@ -1106,7 +1110,7 @@ async function startSession(hello, route) {
   let audio = false;
   for (let i = 0; i < sources.length; i++) {
     let stream;
-    if (i === 0 && cfg.audio) {
+    if (i === 0 && cfg.audio && !wl) { // (Wayland: the engine's capture of the sound would ask too; no sound there yet)
       let kept = takeSpareAudio(); // the sound of the session before (see keepSpareAudio)
       if (kept && !s.native) { kept.stop(); kept = null; } // the engine's capture of the picture brings its own
       if (kept) { stream = new MediaStream([kept]); audio = true; audioReuses++; }

@@ -2,7 +2,7 @@
 
 **Pangmote** (called My Remote up to 0.9.x; renamed 2026-11-24, see "The name" below): personal P2P remote
 desktop for Windows, and for Linux with an X11 session (see "Linux (X11)" under
-Gotchas). `host/` is an Electron app that captures every monitor and
+Gotchas) or GNOME on Wayland (see "GNOME on Wayland"). `host/` is an Electron app that captures every monitor and
 injects input; the client is a single HTML file opened in Chrome/Edge on another PC. Media and input
 flow peer-to-peer over WebRTC; a public ntfy server is used only to exchange encrypted handshake
 messages. It runs from this source folder (the launchers below) or as an installed app that updates
@@ -891,9 +891,9 @@ the client app instead).
   use. Callers use `input.*` without platform checks; where a platform has no equivalent the function
   returns a neutral value (`displayColor()` -> `[]`, `captureClass()` -> `''`, `hideCursors()` -> 0, ...).
   Things that bit or matter:
-  - Only X11 sessions. On Wayland (`XDG_SESSION_TYPE=wayland`) and on macOS (no backend at all) the host
-    runs view-only and says why (`input.viewOnlyReason()`: a `[host] WARNING` line and a line in the
-    host window). Untested on macOS.
+  - X11 sessions here; GNOME on Wayland has a backend of its own (next section). On another Wayland desktop
+    (`XDG_SESSION_TYPE=wayland`, not GNOME) and on macOS (no backend at all) the host runs view-only and says why
+    (`input.viewOnlyReason()`: a `[host] WARNING` line and a line in the host window). Untested on macOS.
   - Xlib's default error handler ends the process. Only calls that name another program's window can
     fail; they run in `guarded()` (our handler, `XSync`, the old handler back). Everything sent through
     XTest is checked first (key codes against `XDisplayKeycodes`, buttons against `XGetPointerMapping`):
@@ -1035,6 +1035,51 @@ the client app instead).
     the Chrome Remote Desktop and outline checks (`others` is `{crd: false, outline: false}`),
     `--dragout-check`, `--cursor-check`.
 
+- **GNOME on Wayland** (2026-12-01; the user's go-ahead for "Linux Wayland" after a probe the same day). X11 programs
+  reach nothing of a Wayland session, and the desktop's portals ask the person at the PC to pick a screen (every session,
+  unless it remembers), so the host uses GNOME's own remote desktop API on the session bus instead, as
+  gnome-remote-desktop does: `org.gnome.Mutter.RemoteDesktop` and `org.gnome.Mutter.ScreenCast`. A program of the signed-in
+  user may use it without any dialog (GNOME shows its "screen is shared" indicator meanwhile). Chosen when
+  `XDG_SESSION_TYPE=wayland` and `XDG_CURRENT_DESKTOP` says GNOME (`input.js` `WAYLAND_GNOME`, preload's `capturer()`).
+  - `host/dbus.js`: a small D-Bus client in plain Node (the wire format, EXTERNAL authentication, calls, replies, errors,
+    signals; no file descriptors), so neither a library nor a native module is needed.
+  - `host/platform/mutter.js`: `layout()` (DisplayConfig's monitors: connector, place, current mode), `start()` (a
+    remote desktop session, a screen cast session tied to it, every monitor recorded with `RecordMonitor`, the cursor
+    hidden, then `Start` and each stream's PipeWire node from its `PipeWireStreamAdded` signal), and the input:
+    `NotifyPointerMotionAbsolute` on the stream of the monitor a point is on (the nearest edge for a point off every
+    monitor), buttons as evdev codes, the wheel in notches, keys as evdev codes, characters and the Korean keys as keysyms
+    (Mutter takes keysyms as such: no keycodes lent). Every input call is one-way (nothing waits for the compositor).
+  - `host/platform/wayland.js`: input.js's backend there, on the session main.js hands it (`input.setWaylandSession`).
+  - `main.js`: `getSources` starts the session (`mutterSession`) and returns Mutter's monitors with their `node`; it is
+    kept a minute after the host session (a reconnect takes it over), then stopped (`mutterLater`). Never the engine's
+    capturer there (it would ask through the portal): `host.js` ends a session whose native capture did not open, and
+    takes no sound (none on Wayland yet).
+  - `host/platform/pwcapture.js`: the host page reads each node through libpipewire with koffi and no callbacks: a
+    `pw_thread_loop` of PipeWire's, a stream asking for BGRx/BGRA in memory (a SPA POD written by hand; no modifiers
+    offered, so Mutter hands over memfd buffers, mapped), and the loop's timer taking the newest buffer with the thread
+    loop locked and copying it (memcpy, as x11capture.js). Same calls as capture.dll (`openNode`, `size`, `next`,
+    `close`), plus `dispose` (preload's `beforeunload`: no PipeWire thread outlives the page).
+  - **Bit:** Mutter sends a picture only when something changed, so a stream opened again on a still screen (a reconnect,
+    a session made anew) showed nothing, and the loop's start gave native capture up. A stream let go is therefore kept
+    connected 50 s with its last picture (`park`), and the same node opened again takes it over, last picture first.
+    A parked stream must keep taking its buffers (`drain`): one that took none held Mutter's stream up for the new
+    consumer (49 pictures in 1.5 s, then 16, then 3, measured). A capturer closed while its read is under way is parked
+    at once, a generation number keeping that read from touching it: the next session opens the same node at once. And
+    the loop's buffer is a Uint8Array in the page, not a Node Buffer (a `copy()` threw, the open went unanswered, and
+    native capture was given up after 4 s). `PANGMOTE_PW_DEBUG=1` logs opens and closes to the page's console.
+  - `host/linux-launch.sh` and the sign-in entry (`autostart.js` `GUARD`) take GNOME on Wayland; other Wayland desktops
+    are turned away as before. Started over ssh, a GNOME Wayland session of this user is used as an X11 one is.
+  - Checked: `release/test-dbus.js` (21: the wire format, a fake bus, mutter.js's session and what each input sends,
+    wayland.js), the whole self-test on a headless GNOME 46 (Ubuntu 24.04, the Linux PC: `gnome-shell --headless --wayland
+    --no-x11 --virtual-monitor 1920x1080` with PipeWire and WirePlumber on a session bus of its own, Electron with
+    `--ozone-platform=wayland`): 80 checks, ALL PASS, native capture through PipeWire. The harness's bus leaves out the
+    keyring service (`--config-file` with the service files minus `org.freedesktop.secrets`): a locked keyring with
+    nobody to type its password made `safeStorage.isAsyncEncryptionAvailable()` never answer (a real desktop unlocks it
+    at sign-in). Probes there: the click and a key reached the overview's search; 51 pictures a second while the pointer
+    moved; a stream opened, closed and opened again four times. Not built yet: the pointer's shape (the client shows its
+    own), the clipboard (Mutter's Selection* calls pass file descriptors), drags and dropped files, the sound, the lock
+    screen (GNOME ends remote desktop sessions when it locks), scales other than 1, KDE. Not tried: a real GNOME Wayland
+    desktop with a graphics card (DMA-BUF), several monitors, a real client controlling it end to end.
 - **`ELECTRON_RUN_AS_NODE`**: terminals inside VS Code / Cursor set it, and Electron then runs as plain
   Node and crashes with `Cannot read properties of undefined (reading 'requestSingleInstanceLock')` or
   similar. Clear it before launching Electron (`Remove-Item Env:ELECTRON_RUN_AS_NODE` or `unset`). The
@@ -1913,7 +1958,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-signal.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows` (`test-assist.js`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters), `test-app.js --packaged`), `Linux X11` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb, `test-app.js --packaged`) and the `performance
@@ -2042,6 +2087,7 @@ Run from `host/` with Electron's env var cleared.
 | `node release/test-lanrelay.js` | The host's own relay for its network (`host/lanrelay.js`) on 127.0.0.1: only the host's topics pass, both ways, in signal.js's format; made-up addresses outside the network cut off; limits; keepalive; a busy port. A second |
 | `electron . --selftest --capture-gpu` | The whole self-test with every session's images handed over on the graphics card (the GPU hand-over that same-network mode uses on Windows): every monitor, renegotiations, the lock screen's pictures |
 | `electron . --localtest --no-client --lan [--lan-only] [--lan-port=N]` | A local trial whose own relay for the network is open on every address (TCP 7264 unless given): a client on another PC of the network connects with the trial's loader plus `lan=<this PC>` in its preset. `--lan-only` leaves the trial's relay out, as a closed network would. It opens a port to the network: on the person's PC only when they agreed |
+| `node release/test-dbus.js` | GNOME on Wayland without GNOME: `host/dbus.js` (signatures, the wire format both ways, a call, an error, a signal) against a fake session bus of its own, `platform/mutter.js`'s session as the host starts it (layout, every monitor recorded, the nodes) and what each input sends, and `platform/wayland.js`. A second |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
 | `node release/test-signal.js` | The signaling channel (`host/signal.js`) in plain Node against a relay of its own that keeps long bodies as attachments as ntfy.sh does: chunks within 4096 bytes, the client page as one attachment and the receiver fetching only the relay's own file address, a relay that keeps no files, chunks of 3000 characters from older senders, a 429; and `natOf` on made-up candidates. A second |
 | `node release/test-watchdog.js` | The host's watchdog (`host/watchdog.js`) in plain Node with a fake host that starts it as `main.js` does: a quit on purpose, an end without a word, `abort()`, an older host's marker, the limit of 3 restarts in 30 minutes. Half a minute |
@@ -2121,6 +2167,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/imecheck.js`, `release/test-imecheck.js` | Whether the Korean keys can work on this host (Linux input methods and their Korean engines, Windows' Korean keyboard) and what fixes it; its test with made-up systems (see "The 한/영 and 한자 keys") |
 | `host/platform/win32.js` | Win32 through koffi FFI: `SendInput`, cursor shape and picture, hiding/restoring the system cursors, HDR displays, drag detection, the clipboard's file list, the client app's drop helpers |
 | `host/platform/linux.js` | X11 through koffi FFI: XTest input, XFixes cursor and selection events, the dragged data read from `XdndSelection`, the window under the pointer, the clipboard's file list |
+| `host/dbus.js`, `host/platform/mutter.js`, `host/platform/wayland.js`, `host/platform/pwcapture.js` | GNOME on Wayland: a D-Bus client in plain Node; Mutter's remote desktop and screen cast session (main process); input.js's backend on it; the PipeWire streams read in the host page (see "GNOME on Wayland") |
 | `host/platform/x11capture.js` | Native screen capture on X11 for `preload.js` (XDamage + MIT-SHM through koffi, no pointer in the picture): the calls of `capture.dll` in JavaScript |
 | `host/inputcheck.js` | `--input-check` (Linux): real input into windows and a second program it opens itself |
 | `host/cursor-guard.js` | Separate small process that restores the cursors if the host process dies (Windows) |
