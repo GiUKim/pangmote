@@ -7,6 +7,7 @@ const input = require('./input');
 const assist = require('./assist'); // Windows: the lock screen through the assist service (see assist.js)
 const appsync = require('./appsync'); // the installed app's two faces kept one app (see appsync.js)
 const autostart = require('./autostart'); // the installed app at sign-in: the host when it is on, else the start screen (see autostart.js)
+const comeback = require('./comeback'); // whether a restart Windows plans brings this host back (ARSO)
 const shellswap = require('./shellswap'); // the installed app's shell replaced by a newer package (see shellswap.js)
 const Devices = require('./devices'); // client apps with a token of their own instead of the access key (see devices.js)
 const AccessLog = require('./accesslog'); // what came to this host, kept on this PC (see accesslog.js)
@@ -1599,6 +1600,11 @@ else {
     ipcMain.handle('assist-install', () => assist.install({ remote: sessionLive }));
     ipcMain.handle('assist-uninstall', () => assist.uninstall({ remote: sessionLive }));
     ipcMain.on('assist-sas', () => assist.sas());
+    // Whether a restart Windows plans brings this host back (host/comeback.js), for the lock screen card: Windows signing
+    // in and locking by itself (ARSO), and this host at sign-in (null where that is not this program's: a source folder,
+    // an isolated run). The Settings page where ARSO is turned on opens on this PC's screen (not elevated).
+    ipcMain.handle('comeback', async () => ({ arso: await comeback.arso().catch(() => ''), autostart: APP && !ISOLATED ? !!autostart.status(langFile().get()).on : null }));
+    ipcMain.handle('open-signin-settings', () => (process.platform === 'win32' ? shell.openExternal('ms-settings:signinoptions').then(() => true, () => false) : false));
     // Updates of the installed app (see updateInfo above). A required update restarts the host by
     // itself: not in the middle of a remote session (the shell waits for it to end, half an hour at most).
     ipcMain.handle('update-status', updateInfo);

@@ -1367,6 +1367,23 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       finally { A.elevate = null; }
       check('the lock screen support is never installed or removed during a remote session (Windows would ask at the host)',
         Array.isArray(r) && r.every((w) => w === 'remote') && !calls.length, JSON.stringify({ why: r, elevated: calls }));
+      // After a restart Windows plans (comeback.js): this PC's own answer, and the card's words for made-up ones. The
+      // isolated run is no installed app at sign-in (autostart null); the Settings button only where the person can act.
+      const cb = await hostWin.webContents.executeJavaScript(`(async () => {
+        const real = await api.comeback();
+        const shown = (c) => { showComeback(c); return { on: $('backBox').style.display !== 'none', text: $('backText').textContent, open: $('backOpen').style.display !== 'none' }; };
+        const out = { real, ok: shown({ arso: 'on', autostart: true }), user: shown({ arso: 'user', autostart: true }), noauto: shown({ arso: 'on', autostart: false }),
+          policy: shown({ arso: 'policy', autostart: true }), unknown: shown({ arso: '', autostart: true }), source: shown({ arso: 'on', autostart: null }) };
+        showComeback(null);
+        return out;
+      })()`);
+      check('after a restart: the lock screen card says whether Windows signs in by itself and the host starts with it',
+        cb && ['on', 'user', 'policy', 'managed', ''].includes(cb.real.arso) && cb.real.autostart === null
+          && cb.ok.on && /스스로 로그인한 뒤 잠기고/.test(cb.ok.text) && !cb.ok.open
+          && cb.user.on && cb.user.open && /로그인 옵션/.test(cb.user.text)
+          && cb.noauto.on && /자동 실행이 꺼져/.test(cb.noauto.text) && !cb.noauto.open
+          && cb.policy.on && /정책/.test(cb.policy.text) && !cb.unknown.on && !cb.source.on,
+        JSON.stringify(cb && { real: cb.real, user: cb.user.open, unknown: cb.unknown.on, source: cb.source.on }));
     }
     // A phone (attachTouch, the phone keyboard): fingers on the picture made of synthetic touch pointer
     // events, traced (nothing is sent), and what the host makes of the characters a phone types.

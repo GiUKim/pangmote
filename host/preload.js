@@ -125,6 +125,9 @@ contextBridge.exposeInMainWorld('hostApi', {
     onMessage: (fn) => ipcRenderer.on('assist', (_e, m) => fn(m)),
     onChanged: (fn) => ipcRenderer.on('assist-changed', (_e, m) => fn(m)), // the offer at the first start: { busy } | { result }
   },
+  // Whether a restart Windows plans brings this host back (host/comeback.js): { arso, autostart }.
+  comeback: () => ipcRenderer.invoke('comeback'),
+  openSigninSettings: () => ipcRenderer.invoke('open-signin-settings'),
   nativeCapture: () => !!capturer(),
   nativeWhy: () => { capturer(); return libWhy; }, // why there is no native capturer ('' when there is one)
   nativeOpen: () => { const c = capturer(); return c && c.openCount ? c.openCount() : -1; }, // X11: capturers not let go yet (the self-test)

@@ -1714,6 +1714,23 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
     it (StartupApproved\StartupFolder, `03`), the app rewrote the shortcut and the value stayed, and after a reboot nothing
     started. Not tried: the tray's 종료 and the two boxes clicked for real, a real Linux sign-in (GNOME, KDE), a host started
     at sign-in before the network is up (the relay was blocked on purpose), Windows 11.
+  - **Back after a restart Windows plans** (`host/comeback.js`; the user's go-ahead 2026-12-01 for "재부팅 뒤에도 원격으로
+    되찾기"). Windows Update restarts a PC, and nobody is signed in afterwards, so a per-user host does not run - unless
+    Windows signs in by itself: Automatic Restart Sign-On (ARSO) signs the last user in after a restart it plans (an update,
+    `shutdown /g`, `InitiateShutdownW` with `SHUTDOWN_ARSO` 0x2000) and locks the session at once. Seen in the Windows 10
+    test VM the same day with auto sign-in off: such a restart came back signed in and locked (LogonUI in the session), a
+    Startup item ran behind the lock, and the installed host (`--host --autostart`) was up 20 s after boot, waiting for
+    connections; with the assist service the client then unlocks it (see "Lock screen / UAC"). `shutdown /g` itself
+    refused with error 1191 while an ssh session was logged on and does not take `/f` (the API with FORCE_OTHERS did). A
+    power cut or a crash is no planned restart: the PC then waits at the sign-in screen (auto sign-in, which stores the
+    password, is the only way around that, not built). ARSO is on unless the person turned it off (`UserARSO\<SID>` `OptOut`
+    1: Settings > Accounts > Sign-in options) or a policy did (`DisableAutomaticRestartSignOn` 1); a PC of a domain needs
+    TPM 2.0, Secure Boot and BitLocker for it. `comeback.arso()` reads those (reg.exe and whoami, read only: `on`, `user`,
+    `policy`, `managed`, '' unknown), main's `comeback` adds whether this host starts at sign-in, and the lock screen card
+    (`showComeback` in host.js, once the assist service runs) says whether this PC comes back or what keeps it from it, with
+    a button to the Settings page (`ms-settings:signinoptions`, opened on this PC's screen, not elevated). Checked by
+    `release/test-comeback.js` (made-up registry answers) and the self-test (this PC's answer, the card's words for each
+    case). Not tried: a real Windows Update restart, Windows 11 (the Windows 11 test VM), a domain PC.
 - **The shell replaced by a newer package** (`host/shellswap.js`, 0.7.0; the user's go-ahead 2026-11-16,
   after an app unpacked from the 0.4.2 package kept showing its old first-start dialog: without this every
   PC needs its package unpacked again by hand for a new Electron or shell, and a PC reached only through
@@ -1884,7 +1901,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-signal.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-signal.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows` (`test-assist.js`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters), `test-app.js --packaged`), `Linux X11` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb, `test-app.js --packaged`) and the `performance
@@ -2019,6 +2036,7 @@ Run from `host/` with Electron's env var cleared.
 | `node release/test-shellswap.js` | The shell replaced by a newer package (`host/shellswap.js`) in plain Node with keys, a feed on 127.0.0.1 and app folders of its own: the signed list, which package replaces which shell, staging (and archives that are not the listed one), and the real swap script (PowerShell / sh) on fake folders whose program is a copy of Node: swapped and confirmed, not confirmed (put back), still running (not swapped), nothing to start, the sweep. About a minute |
 | `node release/build.js --sign-packages=<folder>` | `packages.json` and its signature from the packages' records (`<name>.package.json`) and archives in `<folder>`, each archive hashed again; checked with the keys in `app/update-config.json`. Part of every release from 0.7.0 on |
 | `node release/test-appsync.js` | The two faces kept one app (`host/appsync.js`) in plain Node: a newer version followed once it came up in the other face (not on trial, not a bad one, once), the one entry in place of the two shortcuts (Windows and Linux layouts in folders of its own; a source folder's Linux entries stay). A second |
+| `node release/test-comeback.js` | Whether a restart Windows plans brings the host back (`host/comeback.js`): Automatic Restart Sign-On from made-up answers of reg.exe and whoami (nothing set, the person's switch, a policy, a domain account, nothing readable), only read; on Windows also this PC's own answer. A second |
 | `node release/test-autostart.js` | Pangmote at sign-in (`host/autostart.js`) in plain Node: what starts by the PC's settings, the Windows Startup shortcut kept in place, the Linux autostart entry (quoting, nothing under Wayland, the desktop's own "off" kept), in folders of its own; on Linux also read by systemd's generator, GLib's `gio launch` and sh where installed. A second |
 | `electron client --loader=<file> --list [--home-shot=<file.png> --home-size=940x480 --home-js=<code>]` | The client app's list on a profile of its own next to `<file>` (any loader file), never the person's. PCs come from `home-import.json` next to it (`[{ name, key, open, loader, seen, lastAt }]`, made-up keys; removed when read). With `--home-shot` no window is shown: a picture of the list is written and the app ends (how `docs/img/home.png` was made). Without it, `--home-js` runs in the list once it is up, as a person's click would (the self-test's one-time code: `mrHome.oneTime('<code>')`) |
 | `node release/test-update.js` | The update logic (`app/core.js`, `app/updater.js`) in plain Node with made-up releases and feeds: signatures, file names, downgrades, the trial and going back, ordinary and required updates. A few seconds |
@@ -2053,6 +2071,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/watchdog.js`, `release/test-watchdog.js` | Starts the host again when it ended without quitting (a crash); its test, plain Node |
 | `host/shellswap.js`, `release/test-shellswap.js` | The installed app's shell replaced by a newer package: the signed list, the decision, staging next to the folder, the swap script, the check that the new shell is up. Its test, plain Node (see "The shell replaced by a newer package") |
 | `host/appsync.js`, `release/test-appsync.js` | The two faces kept one app: a running face follows a version the other installed; the one "Pangmote" entry in place of older packages' shortcuts ("MyRemote", and the two of 0.3.0-0.5.x); `retarget`: the person's shortcuts to `MyRemote.exe` after a swap to the new name. Its test, plain Node |
+| `host/comeback.js`, `release/test-comeback.js` | Whether a restart Windows plans brings the host back (ARSO, read from the registry) for the lock screen card; its test, plain Node |
 | `host/autostart.js`, `release/test-autostart.js` | The installed app at sign-in: the host when it was on, else the start screen (Windows: the Startup folder's `Pangmote.lnk`; Linux: `~/.config/autostart/pangmote.desktop`); its test, plain Node |
 | `release/test-hosts.js` | The store's test, plain Node |
 | `host/devices.js`, `host/accesslog.js`, `release/test-devices.js` | The host's device tokens (`devices.json`: client apps that connect without the key, blocked or removed one by one) and its access log (`access.log`, 90 days); their test, plain Node. See "Devices" |

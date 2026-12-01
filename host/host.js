@@ -1962,6 +1962,29 @@ async function showAssist(st) {
   };
   $('assistGo').onclick = () => act('install');
   $('assistOff').onclick = () => act('uninstall');
+  // Once the lock screen can be reached: whether a restart Windows plans brings this host back (comeback.js).
+  if (installed && st.current && st.state === 'running' && !st.busy && api.comeback) showComeback(await api.comeback().catch(() => null));
+  else showComeback(null);
+}
+// What happens after a restart Windows plans (an update): `c` is { arso, autostart } (main.js 'comeback'), null hides it.
+// The lock screen part is the card's own; this says whether Windows signs in by itself and the host starts with it.
+const BACK_TEXT = {
+  ok: '이 PC가 Windows 업데이트 등으로 다시 시작되어도 스스로 로그인한 뒤 잠기고, 호스트가 켜져 접속을 기다립니다. 정전이나 강제 종료 뒤에는 이 PC 앞에서 로그인해야 합니다.',
+  user: 'Windows가 다시 시작한 뒤 스스로 로그인하지 않게 되어 있어, 업데이트로 다시 시작되면 이 PC 앞에서 로그인할 때까지 접속할 수 없습니다. Windows 설정의 로그인 옵션에서, 업데이트 후 내 로그인 정보로 설정을 자동으로 마치는 항목을 켜세요.',
+  policy: '이 PC의 정책이 다시 시작 후의 자동 로그인을 막고 있어, 업데이트로 다시 시작되면 이 PC 앞에서 로그인할 때까지 접속할 수 없습니다.',
+  managed: '회사에서 관리하는 PC는 TPM, 보안 부팅, BitLocker가 갖춰져 있어야 다시 시작한 뒤 스스로 로그인합니다. 다시 시작된 뒤에도 접속해야 한다면 IT 담당자에게 확인하세요.',
+  noauto: 'PC를 켜면 자동 실행이 꺼져 있어, 이 PC가 다시 시작되면 호스트가 켜지지 않습니다. 트레이 메뉴에서 켤 수 있습니다.',
+};
+let lastBack = null;
+relabel.add(() => { if (lastBack) showComeback(lastBack); });
+function showComeback(c) {
+  lastBack = c;
+  const key = !c || !c.arso ? '' : c.autostart === false ? 'noauto' : c.arso === 'on' ? (c.autostart ? 'ok' : '') : c.arso;
+  $('backBox').style.display = key ? '' : 'none';
+  $('backText').textContent = key ? t(BACK_TEXT[key]) : '';
+  $('backText').style.color = key && key !== 'ok' ? '#e0b341' : '';
+  $('backOpen').style.display = key === 'user' ? '' : 'none';
+  $('backOpen').onclick = () => api.openSigninSettings();
 }
 
 // ---- client apps with a token of their own (host/devices.js), and the access log ---------------------
