@@ -11,6 +11,7 @@ const { spawn } = require('child_process');
 const shell = require('./shell');
 const Hosts = require('./hosts');
 const appsync = require('../host/appsync');
+const autostart = require('../host/autostart'); // the installed app at sign-in: the host when it is on, else the start screen
 const shellswap = require('../host/shellswap');
 
 // No spell checker, and no dictionary fetched from Google's servers for it (see host/main.js; every PC's
@@ -271,7 +272,14 @@ function listMode() {
     // Never in a test (--loader): the Start menu is the person's (a harness that pressed a button with the
     // box ticked once replaced this PC's real shortcuts with one to the development folder; put back).
     shortcut: { can: !!APP && !testDir && (process.platform === 'win32' || process.platform === 'linux'), has: appsync.hasEntry(entryOpts()), where: process.platform === 'linux' ? 'menu' : 'start' },
+    // Pangmote when the person signs in to this PC (host/autostart.js): the box, in the installed app only.
+    autostart: { can: atLoginCan(), ...autostart.status(langFile().get()) },
   }));
+  ipcMain.handle('start:autostart', (e, on) => {
+    if (!fromLauncher(e) || !atLoginCan()) return null;
+    atLogin({ autoStart: !!on });
+    return autostart.status(langFile().get());
+  });
   ipcMain.handle('start:choose', (e, what, o) => {
     if (!fromLauncher(e) || (what !== 'host' && what !== 'client')) return false;
     if (APP) APP.ok(); // the start screen came up and answered: this version is up (the face chosen may end it at once)
@@ -443,6 +451,23 @@ function listMode() {
       if (moved.length) console.log('[client] shortcuts to MyRemote.exe now start ' + path.basename(process.execPath) + ': ' + moved.join(', '));
     } catch (e) { console.error('[client] shortcuts', e.message); }
   }
+  // ---- Pangmote at sign-in (host/autostart.js) ----
+  // The entry that starts the installed app when the person signs in: the host when it is on (the host says so),
+  // else this start screen. The client app keeps it in step with the setting at its start (the program's place may
+  // have changed) and when the start screen's box changes it; whether the host is on is the host's to say.
+  // Never in a test (--loader) nor from a source folder.
+  function atLoginCan() { return !!APP && !testDir && (process.platform === 'win32' || process.platform === 'linux'); }
+  function atLogin(patch) {
+    if (!atLoginCan()) return null;
+    try {
+      const cur = langFile().get(), s = patch && Object.keys(patch).some((k) => cur[k] !== patch[k]) ? langFile().set(patch) : cur; // written only when it changes
+      const r = autostart.sync({ settings: s, appData: app.getPath('appData'), configHome: process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), execPath: process.execPath,
+        launcher: appsync.launcherOf(process.execPath), iconDir: path.dirname(require.main.filename), readLink: (f) => openWith.readShortcutLink(f), writeLink: (f, op, o) => openWith.writeShortcutLink(f, op, o) });
+      if (r.changed) console.log(`[client] at sign-in: ${r.state} (${r.file})`);
+      return r;
+    } catch (err) { console.error('[client] at sign-in: ' + err.message); return null; }
+  }
+
   // Started again: the list comes forward, or the start screen when that is what was started (the entry).
   app.on('second-instance', (_e, argv) => { oneEntry(); return Array.isArray(argv) && argv.includes('--launcher') ? showLauncher() : showHome(); });
 
@@ -515,6 +540,7 @@ function listMode() {
     if (APP && !testDir) {
       appsync.watch({ running: APP.version, onNewer: newerInstalled });
       oneEntry();
+      atLogin();
       clientShell();
     }
     if (!homeAlt) return;

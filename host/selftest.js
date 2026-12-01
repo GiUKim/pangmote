@@ -113,6 +113,13 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
   const results = [];
   const check = (name, ok, detail) => { results.push(!!ok); console.log(`[selftest] ${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  - ' + detail : ''}`); };
   const info = (text) => console.log(`[selftest] INFO  ${text}`);
+  // Pangmote at sign-in (autostart.js): an isolated run, and the client apps it starts, never write this PC's entry (the
+  // Startup folder's Pangmote.lnk, ~/.config/autostart/pangmote.desktop). Looked at here and again at the end.
+  const signIn = (() => {
+    const p = require('./autostart').places({ appData: app.getPath('appData'), configHome: process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config') });
+    const look = () => { if (!p) return 'none'; try { const st = fs.statSync(p.file); return `${st.size} bytes, ${new Date(st.mtimeMs).toISOString()}`; } catch { return 'none there'; } };
+    return { start: look(), look };
+  })();
   // The host page listens on its relay for the network, and that relay holds every route's topics (both ways): a client
   // that asks before then is answered 404 and rightly goes to the public relay (a relay opened again starts with the
   // topics it had, and the page sends the new ones a moment later).
@@ -2625,6 +2632,10 @@ app.whenReady().then(async () => {
       const langs = session.defaultSession.getSpellCheckerLanguages();
       check('no spell-check dictionary is fetched (the engine\'s spell checker has no language in any session)', dicts.length === 0 && langs.length === 0,
         `languages ${JSON.stringify(langs)}; dictionaries in the profile: ${dicts.join(', ') || 'none'}`);
+    }
+    {
+      const now = signIn.look();
+      check('an isolated run leaves this PC\'s start at sign-in alone (host/autostart.js; the client apps it starts too)', now === signIn.start, `before: ${signIn.start}; after: ${now}`);
     }
   } catch (e) {
     console.log('[selftest] aborted:', e.message);

@@ -7,7 +7,8 @@ contextBridge.exposeInMainWorld('mrStart', {
   i18nGet: () => ipcRenderer.sendSync('i18n:sync'),
   i18nSet: (code) => ipcRenderer.invoke('i18n:set', String(code || '')),
   onI18n: (f) => { ipcRenderer.on('i18n:changed', (_e, code) => { try { f(String(code || '')); } catch {} }); },
-  info: () => ipcRenderer.invoke('start:info'),               // { version, updates, host: { running, version, behind }, shortcut: { can, has, where } }
+  info: () => ipcRenderer.invoke('start:info'),               // { version, updates, host: { running, version, behind }, shortcut: { can, has, where }, autostart: { can, on, face } }
   choose: (what, o) => ipcRenderer.invoke('start:choose', what, o), // 'host' | 'client', { shortcut } -> true when done
   checkUpdate: () => ipcRenderer.invoke('start:checkUpdate'), // -> { state, version, error, available: { version, required, kind } | null }
+  setAutostart: (on) => ipcRenderer.invoke('start:autostart', !!on), // Pangmote at sign-in on or off -> { on, face }
 });

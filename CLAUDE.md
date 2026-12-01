@@ -1682,6 +1682,38 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
   screen and entry; the screen itself was looked at in pictures and both buttons pressed in a harness
   (test mode, no host started). Not tried yet: the real host started from the screen, the update
   followed by a running host in real use.
+- **Pangmote at sign-in** (`host/autostart.js`; the user's wish, 2026-12-01: "PC 켰을 때 팡모트가 자동 실행 ... 호스트로
+  사용했으면 호스트 자동 활성화 대기, 클라이언트가 마지막일 때는 앱 초기화면"). One entry per user account starts the installed app
+  when the person signs in: the host (`--host --autostart`: no window on Windows, only the tray; minimized elsewhere, where a
+  desktop may have no tray; a notice that it started with the PC) when it was on, else the start screen (`--client --launcher`).
+  - "On" is settings.json's `atLogin: 'host'` (`host/settings.js`, the PC's file both faces share), written by every start of
+    the real host. A quit by the person (the tray's 종료, "quit" in the key dialog: `hostOff` in `host/main.js`) writes
+    `'start'`. The PC shutting down, the session ending, signals, crashes and restarts leave it. The client app never changes
+    it: a host left running while the person used the client app comes back with the PC.
+  - `autoStart: false` (the start screen's box "PC를 켜면 자동 실행", the host tray's checkbox; on by default, one setting per PC,
+    both faces follow a change) removes the entry. Both faces put the entry in step at their start (`sync`: the program's place
+    may have changed) and whenever the setting changes. Never in an isolated run, a test client app (`--loader=`) or from a
+    source folder (no program of its own to start); the self-test checks that the real entry is left alone.
+  - Windows: `Start Menu\Programs\Startup\Pangmote.lnk`, a shortcut rather than the Run key. It is only updated in place,
+    never made anew while wanted, so Task Manager's "disabled" (Windows keeps that under the file's name, StartupApproved)
+    stays. Electron's real shortcut calls were tried into a temporary folder: made, left alone, updated in place (the same
+    file), removed.
+  - Linux: `$XDG_CONFIG_HOME/autostart/pangmote.desktop` through `pangmote.sh`, wrapped in `sh -c` so that a Wayland
+    session starts nothing (the launcher would show its "Wayland is not supported" dialog at every sign-in). Exec is quoted by
+    the Desktop Entry Specification (spaces, quotes, `$`, backquote, backslash, `%`). A `Hidden=true` or
+    `X-GNOME-Autostart-enabled=false` the desktop's own startup settings wrote is kept.
+  - `restart()` drops `--autostart`; the shell's own update restart keeps it (one more notice then).
+  - Checked: `release/test-autostart.js` (22 checks on Windows; 26 on Ubuntu 24.04, where systemd's xdg-autostart generator,
+    GLib's `gio launch` and sh read and run the entry, from a folder with spaces, quotes, `$` and `%` in its name); the start
+    screen's box in pictures (Korean, German); the self-test (106 checks, with `--client-app-check`). Real sign-ins in the
+    test VM (2026-12-01, Windows 10, a package of this code signed with a throwaway key, ntfy.sh blocked in its hosts file so
+    that the real host reached nothing outside; reboots with automatic sign-in): the client app made the shortcut for the
+    start screen, and after a reboot the start screen was open; the host started once turned it into `--host --autostart`
+    (`atLogin: 'host'`), and after a reboot the host ran 68 s after it with no window (tray only), its log saying it started
+    with the PC, its notice in Windows' history for the app id; with the shortcut set to "disabled" the way Task Manager stores
+    it (StartupApproved\StartupFolder, `03`), the app rewrote the shortcut and the value stayed, and after a reboot nothing
+    started. Not tried: the tray's 종료 and the two boxes clicked for real, a real Linux sign-in (GNOME, KDE), a host started
+    at sign-in before the network is up (the relay was blocked on purpose), Windows 11.
 - **The shell replaced by a newer package** (`host/shellswap.js`, 0.7.0; the user's go-ahead 2026-11-16,
   after an app unpacked from the 0.4.2 package kept showing its old first-start dialog: without this every
   PC needs its package unpacked again by hand for a new Electron or shell, and a PC reached only through
@@ -1852,7 +1884,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows` (`test-assist.js`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters), `test-app.js --packaged`), `Linux X11` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb, `test-app.js --packaged`) and the `performance
@@ -1986,6 +2018,7 @@ Run from `host/` with Electron's env var cleared.
 | `node release/test-shellswap.js` | The shell replaced by a newer package (`host/shellswap.js`) in plain Node with keys, a feed on 127.0.0.1 and app folders of its own: the signed list, which package replaces which shell, staging (and archives that are not the listed one), and the real swap script (PowerShell / sh) on fake folders whose program is a copy of Node: swapped and confirmed, not confirmed (put back), still running (not swapped), nothing to start, the sweep. About a minute |
 | `node release/build.js --sign-packages=<folder>` | `packages.json` and its signature from the packages' records (`<name>.package.json`) and archives in `<folder>`, each archive hashed again; checked with the keys in `app/update-config.json`. Part of every release from 0.7.0 on |
 | `node release/test-appsync.js` | The two faces kept one app (`host/appsync.js`) in plain Node: a newer version followed once it came up in the other face (not on trial, not a bad one, once), the one entry in place of the two shortcuts (Windows and Linux layouts in folders of its own; a source folder's Linux entries stay). A second |
+| `node release/test-autostart.js` | Pangmote at sign-in (`host/autostart.js`) in plain Node: what starts by the PC's settings, the Windows Startup shortcut kept in place, the Linux autostart entry (quoting, nothing under Wayland, the desktop's own "off" kept), in folders of its own; on Linux also read by systemd's generator, GLib's `gio launch` and sh where installed. A second |
 | `electron client --loader=<file> --list [--home-shot=<file.png> --home-size=940x480 --home-js=<code>]` | The client app's list on a profile of its own next to `<file>` (any loader file), never the person's. PCs come from `home-import.json` next to it (`[{ name, key, open, loader, seen, lastAt }]`, made-up keys; removed when read). With `--home-shot` no window is shown: a picture of the list is written and the app ends (how `docs/img/home.png` was made). Without it, `--home-js` runs in the list once it is up, as a person's click would (the self-test's one-time code: `mrHome.oneTime('<code>')`) |
 | `node release/test-update.js` | The update logic (`app/core.js`, `app/updater.js`) in plain Node with made-up releases and feeds: signatures, file names, downgrades, the trial and going back, ordinary and required updates. A few seconds |
 | `node release/test-app.js [--packaged]` | The app's shell in real Electron against a feed on this machine (made-up versions; nothing leaves the PC, the real host is not started). `--packaged` also builds this folder's code as the real package (test key, temporary folder) and runs its self-test through the shell: about 4 minutes. On Linux under `xvfb-run`; `MR_TEST_ELECTRON_ARGS=--no-sandbox` where the sandbox cannot run |
@@ -2019,6 +2052,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/watchdog.js`, `release/test-watchdog.js` | Starts the host again when it ended without quitting (a crash); its test, plain Node |
 | `host/shellswap.js`, `release/test-shellswap.js` | The installed app's shell replaced by a newer package: the signed list, the decision, staging next to the folder, the swap script, the check that the new shell is up. Its test, plain Node (see "The shell replaced by a newer package") |
 | `host/appsync.js`, `release/test-appsync.js` | The two faces kept one app: a running face follows a version the other installed; the one "Pangmote" entry in place of older packages' shortcuts ("MyRemote", and the two of 0.3.0-0.5.x); `retarget`: the person's shortcuts to `MyRemote.exe` after a swap to the new name. Its test, plain Node |
+| `host/autostart.js`, `release/test-autostart.js` | The installed app at sign-in: the host when it was on, else the start screen (Windows: the Startup folder's `Pangmote.lnk`; Linux: `~/.config/autostart/pangmote.desktop`); its test, plain Node |
 | `release/test-hosts.js` | The store's test, plain Node |
 | `host/devices.js`, `host/accesslog.js`, `release/test-devices.js` | The host's device tokens (`devices.json`: client apps that connect without the key, blocked or removed one by one) and its access log (`access.log`, 90 days); their test, plain Node. See "Devices" |
 | `release/install-local.js` | A built release into this PC's installed app, the updater's way without a feed |

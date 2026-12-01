@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const input = require('./input');
 const assist = require('./assist'); // Windows: the lock screen through the assist service (see assist.js)
 const appsync = require('./appsync'); // the installed app's two faces kept one app (see appsync.js)
+const autostart = require('./autostart'); // the installed app at sign-in: the host when it is on, else the start screen (see autostart.js)
 const shellswap = require('./shellswap'); // the installed app's shell replaced by a newer package (see shellswap.js)
 const Devices = require('./devices'); // client apps with a token of their own instead of the access key (see devices.js)
 const AccessLog = require('./accesslog'); // what came to this host, kept on this PC (see accesslog.js)
@@ -670,7 +671,11 @@ function langChanged(l) {
 }
 function initLang() {
   useLang(I18N.normalize(langFile().get().lang) || systemLang());
-  langFile().watch((now) => { const l = I18N.normalize(now.lang); if (l && l !== LANG) langChanged(l); });
+  langFile().watch((now, was) => {
+    const l = I18N.normalize(now.lang);
+    if (l && l !== LANG) langChanged(l);
+    else if (tray && (now.autoStart !== was.autoStart || now.atLogin !== was.atLogin)) tray.setContextMenu(trayMenu()); // the start screen's box
+  });
 }
 function setLang(l) {
   const n = I18N.normalize(l);
@@ -1024,7 +1029,8 @@ function codeStamp() {
   return latest;
 }
 const startedStamp = codeStamp();
-function restart(why = 'restart') { quitAs('restart', why); quitting = true; app.relaunch(); app.quit(); }
+// Not as the sign-in's start again (--autostart: hidden, and a notice that the host started with the PC).
+function restart(why = 'restart') { quitAs('restart', why); quitting = true; app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--autostart') }); app.quit(); }
 
 // ---- the installed app -----------------------------------------------------------------
 // Started by the app's shell (app/boot.js) this code is one version of an installed app: the shell
@@ -1178,11 +1184,20 @@ function oneEntry() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 560, height: 680, title: 'Pangmote Host', autoHideMenuBar: true, show: !SELFTEST && !BENCH, icon: icon(false),
+    width: 560, height: 680, title: 'Pangmote Host', autoHideMenuBar: true, show: !SELFTEST && !BENCH && !AUTOSTARTED, icon: icon(false),
     // sandbox off: the preload script loads the native capturer (it still runs apart from the page's own scripts).
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, sandbox: false },
   });
   win.loadFile(path.join(__dirname, 'host.html')); // by this file's place: in the installed app the app's own folder is the shell's
+  // Started with the PC (host/autostart.js): it waits for connections without a window in the way - in the tray on
+  // Windows; minimized elsewhere, where a desktop may have no tray - and a notice says it is on.
+  if (AUTOSTARTED) {
+    if (process.platform !== 'win32') win.once('ready-to-show', () => { if (!win.isDestroyed() && !win.isVisible()) { win.showInactive(); win.minimize(); } });
+    win.webContents.once('did-finish-load', () => setTimeout(() => {
+      console.log('[host] started with the PC (at sign-in): waiting for connections');
+      if (Notification.isSupported()) new Notification({ title: 'Pangmote Host', body: t('PC를 켜면서 호스트가 켜졌습니다. 다른 PC에서 접속할 수 있습니다. 자동 실행은 트레이 메뉴나 처음 화면에서 끌 수 있습니다.') }).show();
+    }, 1500));
+  }
   // The installed app: this version counts as up once its page has loaded and stayed for a while (a
   // page that keeps crashing never gets there, and the shell goes back to the version before).
   // The watchdog from the same moment on (a host that crashes while it starts is not started over and over).
@@ -1350,10 +1365,35 @@ function trayMenu() {
     { label: t('원격 연결 끊기'), click: () => win && win.webContents.send('kick') },
     // From a source folder: the code on disk (git pull). The installed app: a look at the update feed.
     APP && APP.update ? { label: t('업데이트 확인'), click: () => { showWindow(); APP.update.check().then(askUpdate); } } : { label: t('다시 시작 (업데이트 적용)'), click: () => restart('the tray (a source folder)') },
+    // Pangmote at sign-in (host/autostart.js), the installed app only: this PC's setting, the start screen's too.
+    ...(APP && !ISOLATED && (process.platform === 'win32' || process.platform === 'linux') ? [{ label: t('PC를 켜면 자동 실행'), type: 'checkbox', checked: autostart.status(langFile().get()).on, click: (m) => atLogin({ autoStart: !!m.checked }) }] : []),
     { type: 'separator' },
-    { label: t('종료'), click: () => { quitAs('quit', 'the tray'); quitting = true; app.quit(); } },
+    { label: t('종료'), click: () => { quitAs('quit', 'the tray'); hostOff(); quitting = true; app.quit(); } },
   ]);
 }
+// ---- Pangmote at sign-in (host/autostart.js) ----------------------------------------------------
+// The entry that starts the installed app when the person signs in: this host when it is on, else the start
+// screen. A host that starts says so (atLogin 'host'); a quit by the person (the tray, the key dialog) turns it
+// back to the start screen; the PC shutting down or the session ending leave it. The setting is this PC's, shared
+// with the client app (host/settings.js); `patch` changes it first. Never in the isolated runs nor from a source
+// folder (no program of its own to start).
+const AUTOSTARTED = !!APP && !ISOLATED && process.argv.includes('--autostart'); // this start is the sign-in's
+const atLoginWhere = () => {
+  const iconDir = APP ? path.dirname(require.main.filename) : '';
+  return { appData: app.getPath('appData'), configHome: process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), execPath: process.execPath,
+    launcher: appsync.launcherOf(process.execPath), iconDir, readLink: (f) => shell.readShortcutLink(f), writeLink: (f, op, o) => shell.writeShortcutLink(f, op, o) };
+};
+function atLogin(patch) {
+  if (!APP || ISOLATED) return null;
+  try {
+    const cur = langFile().get(), s = patch && Object.keys(patch).some((k) => cur[k] !== patch[k]) ? langFile().set(patch) : cur; // written only when it changes
+    const r = autostart.sync({ ...atLoginWhere(), settings: s });
+    if (r.changed) console.log(`[host] at sign-in: ${r.state} (${r.file})`);
+    if (patch && tray) tray.setContextMenu(trayMenu());
+    return r;
+  } catch (e) { console.error('[host] at sign-in: ' + e.message); return null; }
+}
+function hostOff() { atLogin({ atLogin: 'start' }); }
 function createTray() {
   tray = new Tray(icon(false));
   tray.setToolTip('Pangmote Host — ' + t('대기 중'));
@@ -1394,7 +1434,7 @@ else {
     // Waiting for the person's answer about a key that cannot be read is this PC's trouble, not this
     // version's: the installed app's shell must not take the wait for a version that does not come up.
     if (!cfg.key && APP && !ISOLATED) APP.ok();
-    if (!cfg.key && !(await askForKey())) { quitAs('quit', 'no key: the person chose to quit'); quitting = true; app.quit(); return; }
+    if (!cfg.key && !(await askForKey())) { quitAs('quit', 'no key: the person chose to quit'); hostOff(); quitting = true; app.quit(); return; }
     cfg.hostOs = hostOs();
     cfg.instance = INSTANCE;
     cfg.updateNote = oldElectron ? t('업데이트가 덜 끝났습니다: 코드는 Electron {0}용인데 {1}에서 돌고 있습니다. 호스트를 끄고 {2}을 실행한 뒤 다시 시작하세요.', wanted, oldElectron, process.platform === 'win32' ? 'setup.ps1' : './setup.sh') : '';
@@ -1811,6 +1851,7 @@ else {
         appsync.watch({ running: APP.version, onNewer: (v) => { newerVersion = v; console.log(`[host] version ${v} was installed by the client app: restarting into it when no session is on`); followNewer(); } });
         oneEntry();
         shellSetup();
+        atLogin({ atLogin: 'host' }); // the host is on: the next sign-in starts it again (until the person quits it)
       }
     }
     if (SHELL_SWAP_TRIAL) shellSetup(); // the test VM's end-to-end check of the swap (see SHELL_SWAP_TRIAL)

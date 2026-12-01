@@ -39,6 +39,7 @@
   .state { min-height: 1.5em; color: var(--green); font-size: 12.5px; }
   footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 26px 18px; color: var(--muted); font-size: 12.5px; }
   footer label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  footer .opts { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   body.busy .big { pointer-events: none; opacity: .6; }
   @media (max-width: 560px) { main { flex-direction: column; } .big svg { width: 72px; height: 56px; } }
   @media (max-height: 520px) { main { padding-top: 12px; padding-bottom: 12px; } .big { padding: 14px 14px; gap: 4px; } .big svg { width: 64px; height: 50px; margin-bottom: 2px; } .big b { font-size: 19px; } }
@@ -72,7 +73,10 @@
 </main>
 <footer>
   <span data-i18n>둘 다 쓰려면 Pangmote를 한 번 더 실행해 다른 쪽을 고르면 됩니다.</span>
-  <label id="scRow" hidden><input type="checkbox" id="sc" checked><span id="scText" data-i18n>시작 메뉴에 Pangmote 바로가기 만들기</span></label>
+  <div class="opts">
+    <label id="asRow" hidden title="호스트를 켜 둔 채 PC를 끄면 다음에 PC를 켤 때 호스트가 켜져 접속을 기다리고, 아니면 이 화면이 열립니다." data-i18n-title><input type="checkbox" id="as"><span data-i18n>PC를 켜면 자동 실행</span></label>
+    <label id="scRow" hidden><input type="checkbox" id="sc" checked><span id="scText" data-i18n>시작 메뉴에 Pangmote 바로가기 만들기</span></label>
+  </div>
 </footer>
 <script src="../host/i18n.js"></script>
 <script>
@@ -143,7 +147,18 @@ useLang();
     scWhere = i.shortcut.where || '';
     $('scText').textContent = scWhere === 'menu' ? t('앱 메뉴에 Pangmote 바로가기 만들기') : t('시작 메뉴에 Pangmote 바로가기 만들기');
   }
-  setInterval(async () => { const n = await api.info().catch(() => null); if (n) showHost(n.host); }, 5000);
+  // Pangmote when the person signs in to this PC (the installed app): on by default; the host's tray menu has the same.
+  if (i.autostart && i.autostart.can) {
+    $('asRow').hidden = false;
+    $('as').checked = !!i.autostart.on;
+    $('as').onchange = async () => { const r = await api.setAutostart($('as').checked).catch(() => null); if (r) $('as').checked = !!r.on; };
+  }
+  setInterval(async () => {
+    const n = await api.info().catch(() => null);
+    if (!n) return;
+    showHost(n.host);
+    if (n.autostart && n.autostart.can && document.activeElement !== $('as')) $('as').checked = !!n.autostart.on;
+  }, 5000);
 })();
 </script>
 </body>
