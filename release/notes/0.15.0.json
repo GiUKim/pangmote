@@ -1,0 +1,14 @@
+{
+  "ko": [
+    "Windows 업데이트로 PC가 다시 시작된 뒤에도 원격으로 되찾을 수 있습니다: Windows가 스스로 로그인한 뒤 잠그면 호스트가 켜지고, 클라이언트에 잠금 화면이 보이며, 화면을 클릭하면 비밀번호 칸이 나옵니다('잠금 화면에서도 원격 조종' 설치 필요). 전에는 이때 '잠금 화면은 원격으로 보이지도 조작되지도 않습니다'라는 안내가 화면을 덮었습니다",
+    "호스트 창의 '잠금 화면에서도 원격 조종' 카드가 이 PC가 다시 시작된 뒤에도 접속을 받을 수 있는지 알려 주고, 막혀 있으면 이유와 Windows 설정을 여는 버튼을 보여 줍니다",
+    "업데이트 직후 처음 접속할 때 시그널링 서버(ntfy.sh)에 보내는 메시지가 크게 줄었습니다: 화면 페이지를 수십 개 대신 파일 하나로 보냅니다(클라이언트 앱과 이 버전에서 내보낸 클라이언트 파일). 같은 공유기를 쓰는 PC들이 나눠 쓰는 하루 한도를 덜 씁니다",
+    "연결에 실패하면 이유를 더 정확히 알려 줍니다: 이 PC나 호스트 PC의 네트워크가 직접 연결을 받아들이지 않는 방식인지(휴대폰 데이터망, 일부 회사망), UDP가 막혀 있는지. '진단'에도 양쪽 네트워크 유형이 나옵니다"
+  ],
+  "en": [
+    "A PC that Windows Update restarted can be reached again: Windows signs in by itself and locks, the host starts, the client shows the lock screen, and a click brings up the password box (with 'Remote control on the lock screen' installed). Before, a note covering the picture said the lock screen could not be seen or controlled remotely",
+    "The host window's 'Remote control on the lock screen' card says whether this PC can be reached again after a restart, and if not, why, with a button that opens Windows Settings",
+    "Far fewer messages go to the signaling server (ntfy.sh) on the first connection after an update: the client page goes as one file instead of dozens of messages (to the client app and to client files exported from this version), so PCs behind one router use less of the daily limit they share",
+    "A failed connection says more precisely why: whether this PC's or the host PC's network does not accept direct connections (mobile data, some company networks) or blocks UDP. 'Diagnostics' shows both networks' kinds too"
+  ]
+}
