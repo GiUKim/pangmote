@@ -388,26 +388,9 @@ function wheel(v, horizontal) {
   for (let i = 0; i < Math.min(Math.abs(n), 20); i++) { x.f.XTestFakeButtonEvent(x.dpy, xb, 1, 0); x.f.XTestFakeButtonEvent(x.dpy, xb, 0, 0); }
   x.f.XFlush(x.dpy);
 }
-// KeyboardEvent.code -> Linux evdev key code. The X key code is that plus 8 on every current X server
-// (Xorg with evdev or libinput, Xvfb, Xwayland), and the keyboard layout set there applies to it.
-const EVDEV = {
-  Escape: 1, Digit1: 2, Digit2: 3, Digit3: 4, Digit4: 5, Digit5: 6, Digit6: 7, Digit7: 8, Digit8: 9, Digit9: 10, Digit0: 11,
-  Minus: 12, Equal: 13, Backspace: 14, Tab: 15, KeyQ: 16, KeyW: 17, KeyE: 18, KeyR: 19, KeyT: 20, KeyY: 21, KeyU: 22,
-  KeyI: 23, KeyO: 24, KeyP: 25, BracketLeft: 26, BracketRight: 27, Enter: 28, ControlLeft: 29, KeyA: 30, KeyS: 31,
-  KeyD: 32, KeyF: 33, KeyG: 34, KeyH: 35, KeyJ: 36, KeyK: 37, KeyL: 38, Semicolon: 39, Quote: 40, Backquote: 41,
-  ShiftLeft: 42, Backslash: 43, KeyZ: 44, KeyX: 45, KeyC: 46, KeyV: 47, KeyB: 48, KeyN: 49, KeyM: 50, Comma: 51,
-  Period: 52, Slash: 53, ShiftRight: 54, NumpadMultiply: 55, AltLeft: 56, Space: 57, CapsLock: 58,
-  F1: 59, F2: 60, F3: 61, F4: 62, F5: 63, F6: 64, F7: 65, F8: 66, F9: 67, F10: 68, NumLock: 69, ScrollLock: 70,
-  Numpad7: 71, Numpad8: 72, Numpad9: 73, NumpadSubtract: 74, Numpad4: 75, Numpad5: 76, Numpad6: 77, NumpadAdd: 78,
-  Numpad1: 79, Numpad2: 80, Numpad3: 81, Numpad0: 82, NumpadDecimal: 83, IntlBackslash: 86, F11: 87, F12: 88,
-  IntlRo: 89, Convert: 92, KanaMode: 93, NonConvert: 94, NumpadEnter: 96, ControlRight: 97, NumpadDivide: 98,
-  PrintScreen: 99, AltRight: 100, Home: 102, ArrowUp: 103, PageUp: 104, ArrowLeft: 105, ArrowRight: 106, End: 107,
-  ArrowDown: 108, PageDown: 109, Insert: 110, Delete: 111, AudioVolumeMute: 113, AudioVolumeDown: 114,
-  AudioVolumeUp: 115, NumpadEqual: 117, Pause: 119, NumpadComma: 121, Lang1: 122, Lang2: 123, IntlYen: 124,
-  MetaLeft: 125, MetaRight: 126, ContextMenu: 127, MediaTrackNext: 163, MediaPlayPause: 164, MediaTrackPrevious: 165,
-  MediaStop: 166, F13: 183, F14: 184, F15: 185, F16: 186, F17: 187, F18: 188, F19: 189, F20: 190, F21: 191,
-  F22: 192, F23: 193, F24: 194,
-};
+// KeyboardEvent.code -> evdev, the Korean keys' keysyms, characters with keysyms of their own: platform/linuxkeys.js
+// (shared with platform/wayland.js, which must load without koffi's X11 libraries).
+const { EVDEV, KOREAN, KEYSYM } = require('./linuxkeys');
 function keyOf(code, keyName) {
   const x = open();
   if (!x) return null;
@@ -430,7 +413,6 @@ function keyOf(code, keyName) {
 // -> null when pressed, or a promise when it is pressed later (input.js then holds later input back).
 // (--input-check reads what was pressed: Chromium's own windows keep the keyboard map they read at start for keys such
 // as these, so the check cannot see a map it changed in the page's `key`.)
-const KOREAN = { HangulMode: [0xff31, 122 + 8], HanjaMode: [0xff34, 123 + 8] };
 let koreanLast = null; // { kc, syms: its keysyms when pressed, how: 'home' | 'only' | 'lent' | 'any', after: ms after lending }
 function koreanKey(keyName) {
   const x = open(), k = KOREAN[keyName], m = x && k && keymap(x);
@@ -482,7 +464,6 @@ function sendKey(kc, up) {
 // be reading a press of it: one that holds a character keeps it until HOLD after its last press, is
 // then emptied, and is lent again only SETTLE after that; and presses wait TYPE_GAP after a change.
 // Text is typed over time therefore (typeText returns a promise; input.js holds later input back).
-const KEYSYM = { '\n': 0xff0d, '\r': 0xff0d, '\t': 0xff09 };
 const TYPE_GAP = 30, HOLD = 1000, SETTLE = 500; // ms
 const lent = new Map();    // keycode -> { sym, last }: what it holds, and when it was last pressed (or lent)
 const emptied = new Map(); // keycode -> when it was emptied again

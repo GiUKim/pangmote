@@ -3,12 +3,12 @@
 // XTest (platform/linux.js) reaches only X11 programs there, so this replaces it in a GNOME Wayland session.
 //
 // The points: the layout's coordinates (Mutter's, physical pixels at scale 1), as input.js maps the client's
-// messages; mutter.js puts each on the stream of its monitor. Keys: Linux evdev codes (linux.js's table), as XTest
+// messages; mutter.js puts each on the stream of its monitor. Keys: Linux evdev codes (linuxkeys.js, as linux.js has them), as XTest
 // gets them less 8. Characters (a phone's keyboard) and the Korean keys: keysyms, which Mutter takes as such (no
 // keycodes have to be lent, as on X11). Everything else (the pointer's shape, drags, the clipboard, dropped files)
 // is not there yet: input.js's neutral values.
 'use strict';
-const { EVDEV, KOREAN, KEYSYM } = require('./linux');
+const { EVDEV, KOREAN, KEYSYM } = require('./linuxkeys');
 
 let session = null;
 // main.js: the remote desktop session in use (null when none).

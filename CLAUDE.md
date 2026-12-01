@@ -2168,6 +2168,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/platform/win32.js` | Win32 through koffi FFI: `SendInput`, cursor shape and picture, hiding/restoring the system cursors, HDR displays, drag detection, the clipboard's file list, the client app's drop helpers |
 | `host/platform/linux.js` | X11 through koffi FFI: XTest input, XFixes cursor and selection events, the dragged data read from `XdndSelection`, the window under the pointer, the clipboard's file list |
 | `host/dbus.js`, `host/platform/mutter.js`, `host/platform/wayland.js`, `host/platform/pwcapture.js` | GNOME on Wayland: a D-Bus client in plain Node; Mutter's remote desktop and screen cast session (main process); input.js's backend on it; the PipeWire streams read in the host page (see "GNOME on Wayland") |
+| `host/platform/linuxkeys.js` | The Linux key tables (KeyboardEvent.code -> evdev, the Korean keys' keysyms, characters with keysyms of their own), shared by linux.js and wayland.js; loads no library (the CI job without packages loads wayland.js) |
 | `host/platform/x11capture.js` | Native screen capture on X11 for `preload.js` (XDamage + MIT-SHM through koffi, no pointer in the picture): the calls of `capture.dll` in JavaScript |
 | `host/inputcheck.js` | `--input-check` (Linux): real input into windows and a second program it opens itself |
 | `host/cursor-guard.js` | Separate small process that restores the cursors if the host process dies (Windows) |
