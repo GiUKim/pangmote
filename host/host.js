@@ -64,7 +64,8 @@ function idle() {
 
 // ---- the relay refusing what this host sends (HTTP 429) ---------------------------------------------
 // ntfy.sh takes a limited number of messages a day from one internet address (anonymous: 250, seen 2026-11-25;
-// every 3000 characters of a message are one, so the client page, sent whole after each update, is up to 36),
+// every 4000 characters of a message are one (3000 before 2026-12-01), so the client page, sent whole after each update,
+// was up to 36; to a loader from 2026-12-01 on it goes as one attachment, signal.js ATTACH_OVER),
 // and PCs behind the same router share that address. Once they are used up the relay answers HTTP 429 to every
 // message until the limit resets: no client can connect (its loader says the host does not answer), and nothing
 // can tell it why, since telling it is a message too. Reported 2026-11-25 by the person, connecting from home
@@ -79,9 +80,27 @@ const relayLimit = { on: false, kind: '', reset: 0, limit: 0, asked: -1e12, aski
 function relaySend(o, to) {
   if (!chan) return Promise.reject(new Error(t('시그널링 서버를 쓰지 않습니다'))); // this network only (lanOnly)
   return chan.send(o, to).then(
-    () => { if (relayLimit.on) relayFree(false); },
+    (n) => { relayCounted(o.t, n); if (relayLimit.on) relayFree(false); },
     (e) => { if (/HTTP 429\b/.test((e && e.message) || '')) relayRefused(); throw e; },
   );
+}
+// What this host sent the public relay, by kind (each chunk one message of the daily limit; the client page after an
+// update one, as an attachment to loaders that take it, else some 21), written to the log once an hour with what the
+// relay says is left of the day (`/v1/account`, which publishes nothing). The self-test reads it too.
+const relaySent = { kinds: {}, total: 0, since: Date.now() };
+function relayCounted(kind, n) {
+  if (!(n > 0)) return;
+  relaySent.kinds[kind] = (relaySent.kinds[kind] || 0) + n;
+  relaySent.total += n;
+  if (!relaySent.timer) relaySent.timer = setTimeout(relayReport, 3600e3);
+}
+async function relayReport() {
+  relaySent.timer = 0;
+  const { kinds, total } = relaySent;
+  Object.assign(relaySent, { kinds: {}, total: 0, since: Date.now() });
+  const a = await relayAccount();
+  const what = Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ');
+  console.log(`[host] relay: ${total} message(s) sent in the last hour (${what})${a ? `; ${a.remaining} of ${a.limit || '?'} left today` : ''}`);
 }
 function relayRefused() {
   if (relayLimit.on) return;
@@ -145,8 +164,8 @@ function showRelayLimit() {
   const when = L.reset ? new Date(L.reset).toLocaleString(t.lang, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const [title, text] = L.kind === 'daily' ? [
     t('시그널링 서버의 하루 한도를 다 써서 지금은 다른 PC에서 이 PC에 접속할 수 없습니다'),
-    when ? t('한도는 {0}에 풀립니다. {1}는 인터넷 주소 하나에서 하루 {2}개의 메시지만 받고, 같은 공유기를 쓰는 PC들이 이 한도를 함께 씁니다. 업데이트 직후의 첫 접속은 화면 페이지를 보내느라 30개 넘게 씁니다.', when, host, L.limit || '?')
-      : t('한도가 풀릴 때까지 기다려야 합니다. {0}는 인터넷 주소 하나에서 하루 {1}개의 메시지만 받고, 같은 공유기를 쓰는 PC들이 이 한도를 함께 씁니다. 업데이트 직후의 첫 접속은 화면 페이지를 보내느라 30개 넘게 씁니다.', host, L.limit || '?'),
+    when ? t('한도는 {0}에 풀립니다. {1}는 인터넷 주소 하나에서 하루 {2}개의 메시지만 받고, 같은 공유기를 쓰는 PC들이 이 한도를 함께 씁니다.', when, host, L.limit || '?')
+      : t('한도가 풀릴 때까지 기다려야 합니다. {0}는 인터넷 주소 하나에서 하루 {1}개의 메시지만 받고, 같은 공유기를 쓰는 PC들이 이 한도를 함께 씁니다.', host, L.limit || '?'),
   ] : L.kind === 'burst' ? [
     t('시그널링 서버가 이 PC의 메시지를 잠시 받지 않습니다'),
     t('짧은 시간에 메시지를 너무 많이 보냈습니다. 보통 몇 분 안에 다시 받습니다.'),
@@ -1000,12 +1019,14 @@ async function remoteAddress(pc) {
   }
   return out;
 }
+const NATS = new Set(['none', 'symmetric', 'cone']);
 async function noteConnected(s) {
   const a = await remoteAddress(s.pc);
   if (s.connectLogged) return; // the session ended meanwhile, and its end wrote the entry (teardown)
   s.connectLogged = true;
   s.ip = a.ip;
   const r = s.route;
+  console.log(`[host] connected: the client's end is a ${a.kind || 'unknown'} candidate; NAT here ${s.nat || 'unknown'}, the client's ${s.peerNat || 'unknown'}`);
   api.access({ ev: 'connect', via: r.kind, dev: r.id, name: s.who, relay: r.relay, ip: a.ip, kind: a.kind });
   if (r.kind === 'device') api.devices.seen(r.id, a.ip); else showDevices();
 }
@@ -1128,7 +1149,10 @@ async function startSession(hello, route) {
         if (s.allowed === 'first') api.gate.firstUsed(); // a new install's free first connection is up: no other gets one
         noteConnected(s);
       }
-    } else if (st === 'failed' || st === 'closed') teardown(st === 'failed' ? '연결 실패' : '연결 닫힘');
+    } else if (st === 'failed' || st === 'closed') {
+      if (st === 'failed') console.log(`[host] the connection failed (no way through between the two networks): NAT here ${s.nat || 'unknown'}, the client's ${s.peerNat || 'unknown'}`);
+      teardown(st === 'failed' ? '연결 실패' : '연결 닫힘');
+    }
     else if (st === 'disconnected') { clearTimeout(s.dropTimer); s.dropTimer = setTimeout(() => teardown('연결 끊김'), 15000); }
   };
 
@@ -1137,6 +1161,9 @@ async function startSession(hello, route) {
   await applyEncoding(s);
   await RD.waitIce(pc, 2500);
   if (session !== s) return;
+  // What this host's NAT does to a direct connection (signal.js natOf), for the client to say why one failed.
+  s.nat = await RD.natOf(pc);
+  if (session !== s) return;
   const mids = (s.mids = s.videoSenders.map((sender) => pc.getTransceivers().find((t) => t.sender === sender).mid));
   const appHash = await api.getClientHash();
   if (session !== s) return;
@@ -1144,6 +1171,7 @@ async function startSession(hello, route) {
     app: appHash,
     // `instance`: this start of the host, which a client app keeps in its live.json while it controls this PC (cycle.js).
     t: 'offer', sid: s.sid, ts: Date.now(), sdp: pc.localDescription.sdp, ice: s.ice, audio, codec: s.codec, cursorHidden: s.cursorHidden, os: cfg.hostOs, instance: cfg.instance,
+    nat: s.nat || undefined,
     monitors: sources.map((src, i) => ({ idx: i, mid: mids[i], x: src.x, y: src.y, width: src.width, height: src.height, primary: src.primary, hdr: src.hdr || undefined })),
   });
   if (session !== s) return; // ended while the offer was being posted: no timers for it
@@ -1300,17 +1328,17 @@ async function subscribe() {
     try { k = await RD.derive(d.secret, RD.DEVICE); } catch { continue; }
     next.set(k.topicHost, {
       kind: 'device', key: 'dev:' + d.id, id: d.id, name: d.name || '이름 없는 기기', blocked: !!d.blocked, keys: k,
-      send: (o) => relaySend(o, { pubTopic: k.topicClient, txKey: k.h2c }),
+      send: (o, x) => relaySend(o, { ...x, pubTopic: k.topicClient, txKey: k.h2c }),
     });
   }
   // A one-time code while it lasts (see oneTime).
   if (oneTime) {
     const k = oneTime.keys;
-    next.set(k.topicHost, { kind: 'code', key: 'code', keys: k, send: (o) => relaySend(o, { pubTopic: k.topicClient, txKey: k.h2c }) });
+    next.set(k.topicHost, { kind: 'code', key: 'code', keys: k, send: (o, x) => relaySend(o, { ...x, pubTopic: k.topicClient, txKey: k.h2c }) });
   }
   // The codes of the card "휴대폰 추가" (see qrCodes).
   for (const c of qrCodes) {
-    next.set(c.keys.topicHost, { kind: 'qr', key: 'qr:' + c.code, keys: c.keys, send: (o) => relaySend(o, { pubTopic: c.keys.topicClient, txKey: c.keys.h2c }) });
+    next.set(c.keys.topicHost, { kind: 'qr', key: 'qr:' + c.code, keys: c.keys, send: (o, x) => relaySend(o, { ...x, pubTopic: c.keys.topicClient, txKey: c.keys.h2c }) });
   }
   if (my !== subSeq) return; // a newer list is on its way
   // Where to listen: the public relay, unless this host is for its network only, and its own relay for its network
@@ -1678,7 +1706,8 @@ async function onMessage(m, route) {
       const app = await api.getClientApp();
       const fresh = m.have !== app.hash;
       // `sig`: the release's signature of the page (main.js pageSig), which the client app checks before it runs it.
-      await route.send({ t: 'app', sid: m.sid, ts: Date.now(), hash: app.hash, html: fresh ? app.html : undefined, sig: app.sig || undefined });
+      // `att`: the loader takes the page as one relay attachment (signal.js ATTACH_OVER); older ones get chunks.
+      await route.send({ t: 'app', sid: m.sid, ts: Date.now(), hash: app.hash, html: fresh ? app.html : undefined, sig: app.sig || undefined }, m.att === 1 ? { attach: true } : undefined);
       log((fresh ? t('클라이언트 화면을 최신 버전으로 전송했습니다') : t('클라이언트 화면이 이미 최신입니다')) + (route.kind === 'device' ? ` (${whoText(route.name)})` : ''));
     } catch (e) {
       // The loader says so and can be tried again. A session that is live has nothing to do with it.
@@ -1800,6 +1829,7 @@ async function onMessage(m, route) {
     // second one applied while the first is still being applied would fail and end the session.
     if (session !== s || s.answered) return;
     s.answered = true;
+    s.peerNat = NATS.has(m.nat) ? m.nat : ''; // what the client's NAT does (signal.js natOf), for the log
     try {
       await s.pc.setRemoteDescription({ type: 'answer', sdp: hintBitrate(m.sdp, Math.round(cfg.startBitrateMbps * 1000), Math.round(cfg.minBitrateMbps * 1000), Math.round(cfg.maxTotalMbps * 1000)) });
       log(t('answer 수신 — 연결 수립 중'));
@@ -2152,7 +2182,7 @@ $('otpCancel').onclick = () => otpForm(false);
 (async () => {
   cfg = await api.getConfig();
   keys = await RD.derive(cfg.key);
-  master = { kind: 'key', key: 'key', keys, send: (o) => relaySend(o) };
+  master = { kind: 'key', key: 'key', keys, send: (o, x) => relaySend(o, x) };
   lanNow = await api.lan.state().catch(() => null);
   showLan();
   await subscribe();

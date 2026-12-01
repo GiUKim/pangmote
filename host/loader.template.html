@@ -38,6 +38,8 @@
 // Bootstrap protocol (keep stable, old loaders are out there):
 //   loader -> host: { t: 'ver', sid, ts, have: <hash of cached page or ''> }
 //   host -> loader: { t: 'app', sid, ts, hash, html? }   html omitted when have === hash
+// From 2026-12-01 the ver says `att: 1`: this loader takes a long reply as one relay attachment (signal.js
+// ATTACH_OVER), which a new host then sends the page as. Older loaders do not say it and get chunks as before.
 // In the client app a PC of its list may have a token of its own instead of the key (from 2026-11-16,
 // window.mrShell.bootDevice): the same exchange on the token's own topics (RD.DEVICE). A host refuses a
 // blocked token: { t: 'denied', sid, why }. From 0.9.0 the field also takes a one-time code the host window
@@ -236,7 +238,7 @@ async function go(fresh) {
     chan = picked.chan;
     relayUsed = picked.server;
     if (device) device.server = relayUsed;
-    await chan.send({ t: 'ver', sid, ts: Date.now(), have });
+    await chan.send({ t: 'ver', sid, ts: Date.now(), have, att: 1 });
     setTimeout(() => {
       if (done) return;
       done = true;

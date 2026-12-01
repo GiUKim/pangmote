@@ -3044,6 +3044,19 @@ function tryAgain(why) {
 // What the client app keeps about each try to connect (its connect.log, from 0.9.5; the page must not rely on
 // it): the steps and their times, which kind of credential, never a key, token, sid or relay topic.
 const connNote = (step, extra) => { if (shell && typeof shell.connLog === 'function') Promise.resolve(shell.connLog(step + (extra ? ' ' + extra : ''))).catch(() => {}); };
+// Why a connection could not be made, from what each side's NAT does (signal.js natOf; the host's comes in its offer):
+// a network that answers no STUN server, or one that gives each destination a port of its own (symmetric), needs a
+// relay (TURN) or another network; otherwise the networks or a firewall between them did not let the packets through.
+const NATS = ['none', 'symmetric', 'cone'];
+let myNat = '';
+function failText(here, there) {
+  if (here === 'none') return tr('연결 실패 — 이 PC의 네트워크가 인터넷과의 UDP 통신을 막고 있습니다(회사 방화벽 등). 다른 네트워크에서 접속하거나 호스트 설정에 TURN 서버를 추가해야 합니다.');
+  if (there === 'none') return tr('연결 실패 — 호스트 PC의 네트워크가 인터넷과의 UDP 통신을 막고 있습니다(회사 방화벽 등). 호스트 설정에 TURN 서버를 추가해야 합니다.');
+  if (here === 'symmetric' && there === 'symmetric') return tr('연결 실패 — 두 PC의 네트워크가 모두 직접 연결(P2P)을 받아들이지 않는 방식입니다. 한쪽을 다른 네트워크(와이파이 등)로 옮기거나 호스트 설정에 TURN 서버를 추가해야 합니다.');
+  if (here === 'symmetric') return tr('연결 실패 — 이 PC의 네트워크(휴대폰 데이터망, 일부 회사망)가 직접 연결(P2P)을 받아들이지 않는 방식입니다. 와이파이 등 다른 네트워크에서 접속하거나 호스트 설정에 TURN 서버를 추가해야 합니다.');
+  if (there === 'symmetric') return tr('연결 실패 — 호스트 PC의 네트워크가 직접 연결(P2P)을 받아들이지 않는 방식입니다. 호스트 설정에 TURN 서버를 추가해야 합니다.');
+  return tr('연결 실패 — 양쪽 네트워크가 직접 연결(P2P)을 막고 있을 수 있습니다. 호스트 설정에 TURN 서버를 추가해야 합니다.');
+}
 const sinceHello = () => (helloAt ? `+${Math.round(performance.now() - helloAt)} ms` : '');
 
 // ---- waiting for the host to allow this client (a new device) ------------------------------------------
@@ -3284,7 +3297,7 @@ async function onOffer(m) {
   if (arr.open) { arr.A = currentAssign(arr.cs); arr.prev = arr.A.slice(); arrBuild(); arrPaint(arr.A); }
   for (const mon of monitors) if (mon.hdr && !hdrTold.has(mon.idx)) { hdrTold.add(mon.idx); toast(mainView, tr('호스트의 모니터 {0}은 HDR이 켜져 있어 색이 실제보다 밝게 보입니다 (호스트 PC의 디스플레이 설정에서 끄면 해결)', mon.idx + 1), 9000); }
   $('snd').style.display = m.audio ? '' : 'none';
-  offerInfo = { codec: m.codec, cursorHidden: !!m.cursorHidden, os: m.os && typeof m.os === 'object' ? { os: String(m.os.os || ''), name: String(m.os.name || '').slice(0, 60), pc: String(m.os.pc || '').slice(0, 60) } : null,
+  offerInfo = { codec: m.codec, cursorHidden: !!m.cursorHidden, nat: NATS.includes(m.nat) ? m.nat : '', os: m.os && typeof m.os === 'object' ? { os: String(m.os.os || ''), name: String(m.os.name || '').slice(0, 60), pc: String(m.os.pc || '').slice(0, 60) } : null,
     instance: typeof m.instance === 'string' ? m.instance.slice(0, 64) : '' };
   if (arr.open) paintOs();
 
@@ -3333,7 +3346,8 @@ async function onOffer(m) {
       if (mainView.panes[0]) mainView.panes[0].video.focus();
       if (first) restoreLayout();
     } else if (st === 'failed') {
-      lost(tr('연결 실패 — 양쪽 네트워크가 직접 연결(P2P)을 막고 있을 수 있습니다. 호스트 설정에 TURN 서버를 추가해야 합니다.'));
+      connNote('failed', `NAT here ${myNat || 'unknown'}, the host's ${offerInfo.nat || 'unknown'}`);
+      lost(failText(myNat, offerInfo.nat));
     } else if (st === 'disconnected') {
       setTimeout(() => { if (pc === my && my.connectionState !== 'connected') lost(tr('연결이 끊어졌습니다.')); }, 4000);
     }
@@ -3342,8 +3356,11 @@ async function onOffer(m) {
   await my.setLocalDescription(await my.createAnswer());
   await RD.waitIce(my, 2500);
   if (pc !== my || !chan) return;
+  myNat = await RD.natOf(my);
+  if (pc !== my || !chan) return;
   const sdp = my.localDescription.sdp;
-  await chan.send({ t: 'answer', sid, ts: Date.now(), sdp, sig: await signed('answer\n' + sid + '\n' + sdp) });
+  // `nat`: what this PC's NAT does (signal.js natOf), for the host's log.
+  await chan.send({ t: 'answer', sid, ts: Date.now(), sdp, sig: await signed('answer\n' + sid + '\n' + sdp), nat: myNat || undefined });
   connNote('answer', sinceHello());
   if (!ever) msg(tr('연결 수립 중…'));
   // The answer may be lost on the way (see tryAgain): then the host never connects.
@@ -3614,6 +3631,7 @@ function buildReport() {
   L.push(tr('창: {0}', liveViews().map((v) => `[${label(v.sel)} ${v.fit} ${v.root.clientWidth}x${v.root.clientHeight}${v.win.document.fullscreenElement ? ' ' + tr('전체화면') : ''}]`).join(' ')));
   L.push(tr('호스트 모니터: {0}', monitors.map((m) => `${m.width}x${m.height}${m.hdr ? ' ' + tr('(HDR 켜짐)') : ''}`).join(', ')));
   L.push(tr('연결: {0} · 왕복 지연 평균 {1} ms, 최대 {2} ms', b.relay ? tr('TURN 중계') : tr('P2P 직접'), Math.round(avg(samples.map((x) => x.rtt))), Math.round(Math.max(0, ...num(samples.map((x) => x.rtt))))));
+  L.push(tr('NAT 유형: 이 PC {0} · 호스트 {1}', myNat || '?', offerInfo.nat || '?'));
   const h = b.host;
   const from = { client: '이 클라이언트에서 고름', config: '호스트 설정', auto: '자동', lan: '같은 망 연결' }[h && h.from];
   L.push(tr('코덱: {0} · 인코더 {1} · 디코더 {2}', (h ? h.codec : offerInfo.codec || '?') + (from ? ` (${tr(from)})` : ''), h ? h.enc : '?', b.decoder || '?'));

@@ -1884,7 +1884,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-signal.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows` (`test-assist.js`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters), `test-app.js --packaged`), `Linux X11` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb, `test-app.js --packaged`) and the `performance
@@ -2014,6 +2014,7 @@ Run from `host/` with Electron's env var cleared.
 | `electron . --selftest --capture-gpu` | The whole self-test with every session's images handed over on the graphics card (the GPU hand-over that same-network mode uses on Windows): every monitor, renegotiations, the lock screen's pictures |
 | `electron . --localtest --no-client --lan [--lan-only] [--lan-port=N]` | A local trial whose own relay for the network is open on every address (TCP 7264 unless given): a client on another PC of the network connects with the trial's loader plus `lan=<this PC>` in its preset. `--lan-only` leaves the trial's relay out, as a closed network would. It opens a port to the network: on the person's PC only when they agreed |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
+| `node release/test-signal.js` | The signaling channel (`host/signal.js`) in plain Node against a relay of its own that keeps long bodies as attachments as ntfy.sh does: chunks within 4096 bytes, the client page as one attachment and the receiver fetching only the relay's own file address, a relay that keeps no files, chunks of 3000 characters from older senders, a 429; and `natOf` on made-up candidates. A second |
 | `node release/test-watchdog.js` | The host's watchdog (`host/watchdog.js`) in plain Node with a fake host that starts it as `main.js` does: a quit on purpose, an end without a word, `abort()`, an older host's marker, the limit of 3 restarts in 30 minutes. Half a minute |
 | `node release/test-shellswap.js` | The shell replaced by a newer package (`host/shellswap.js`) in plain Node with keys, a feed on 127.0.0.1 and app folders of its own: the signed list, which package replaces which shell, staging (and archives that are not the listed one), and the real swap script (PowerShell / sh) on fake folders whose program is a copy of Node: swapped and confirmed, not confirmed (put back), still running (not swapped), nothing to start, the sweep. About a minute |
 | `node release/build.js --sign-packages=<folder>` | `packages.json` and its signature from the packages' records (`<name>.package.json`) and archives in `<folder>`, each archive hashed again; checked with the keys in `app/update-config.json`. Part of every release from 0.7.0 on |
@@ -2132,11 +2133,14 @@ on check a stored page's SHA-256 against the hash the host confirmed (at least 2
 otherwise fetch it again (Chrome and Edge share one localStorage among all `file://` pages); older
 copies do not.
 
-A receiver drops a message of more than 40 chunks (120,000 characters, about 90 KB deflated). Every
+A receiver drops a message of more than 40 chunks (it checks only their number, not their size). Every
 loader handed out has this limit and cannot be changed, so the `app` reply with the whole page must
 fit: the self-test fails above 36 chunks (19 on 2026-11-13; 36 on 2026-11-25, then the page's whole-line comments were
 left out when it is built: `stripComments` in build-client.js, which reads the scripts as JavaScript does and leaves
-the page as it is if it loses its way; release/build.js signs the same page; 27 chunks then). New code also drops a
+the page as it is if it loses its way; release/build.js signs the same page; 27 chunks then; 23 of 4000 characters on
+2026-12-01). A chunk was 3000 characters until 2026-12-01 and is 4000 since (`CHUNK` in signal.js: ntfy takes a
+body of at most 4096 bytes, and a 4019-byte one went through ntfy.sh as a message); receivers of every version put
+chunks of any size together. New code also drops a
 message that inflates past 1 MiB. The relay subscription (`signal.js`) resubscribes by itself when EventSource
 gives up (2 s, doubling to 60 s), when a subscription has not opened within 2 minutes, and when a
 stream that brought ntfy keepalives stays silent for 3 minutes; what is published in that gap is
@@ -2145,7 +2149,7 @@ lost and the sender retries. Checked with Node tests against a fake EventSource 
 **The relay's daily limit** (reported 2026-11-25: the person, at home, could not reach the office PC; the
 host's log had `HTTP 429` on every reply). ntfy.sh takes 250 messages a day from one internet address without
 an account (its `GET /v1/account`: `limits.messages`, `stats.messages_remaining`, `stats.reset_at` in Unix
-seconds), each chunk one, and PCs behind one router share it; the whole page alone is 36 after an update. Once
+seconds), each chunk one, and PCs behind one router share it; the whole page alone was 36 after an update. Once
 it is used up, every reply of the host is refused until the reset, the client's loader says the host does not
 answer, and nothing can tell the client why. The host window says so (`relaySend`/`relayLimit` in `host.js`:
 every route's messages go through it; the status card's note, with the reset time from `/v1/account`, asked
@@ -2154,8 +2158,27 @@ many at once, hidden after 3 minutes; gone at the next message that goes through
 question. The self-test's relay refuses on a topic and answers `/v1/account` to check it. Not built (looked at
 the same day): sending the page over the session's own channel instead of the relay, which would take most
 of an update's messages off the relay but put a second step into what decides a page is trusted.
+**The page as one attachment** (2026-12-01, the user's go-ahead for "?곌껐?????섎뒗 寃쎌슦 以꾩씠湲?): ntfy keeps a body
+over 4096 bytes, or one sent with a file name, as an attachment (ntfy.sh without an account: 2 MB a file, 20 MB at a
+time per address, kept 3 h; `/v1/account` says so) and counts it as ONE message; its file address answers with
+`Access-Control-Allow-Origin: *`. A loader from that day on says `att: 1` in its `ver`, and the host sends it the
+page that way (`route.send(o, { attach })` -> signal.js: `POST /<topic>?m=mra.<id>&f=<id>.txt`, the sealed text as
+the body; more than `ATTACH_OVER` (2) chunks only); the receiver fetches `attachment.url` only when it is the relay's
+own `<server>/file/<name>` and at most 1.5 MB, and opens it with the same key. A relay that keeps no files or names
+another address gets the chunks after all (the sender checks the answer's `attachment`); the relay for the network
+(lanrelay.js) never gets an attachment (`viaLan` passes no options). Older loaders say nothing and get chunks. The
+self-test: 1 message to the new loader, 24 to one without `att` (its relay keeps attachments as ntfy does);
+`release/test-signal.js` (18) the rest with a relay of its own. What the host sent the relay is counted by kind and
+written to host.log once an hour with what `/v1/account` says is left of the day (`relaySent`, `relayReport`).
+**Why a connection failed** (the same day): each side reads what its NAT does from the candidates it gathered
+(`RD.natOf`: '' no STUN server asked, `none` none answered, `symmetric` two STUN servers saw one socket at different
+ports, `cone` otherwise; Chromium drops a server-reflexive candidate whose address another server gave already, so
+one socket shows one unless the mapping differs); the host sends its kind in the offer (`nat`), the client its own in
+the answer; the page says which network needs a relay (TURN) or another network (`failText`), the 吏꾨떒 report shows
+both kinds, connect.log has them on `failed`, host.log on connected and failed. Not seen on a real symmetric NAT yet
+(a phone's mobile data is the person's test).
 
-Signaling (through the relay, each message deflated, encrypted, chunked to 3000 chars):
+Signaling (through the relay, each message deflated, encrypted, chunked to 4000 chars, 3000 before 2026-12-01):
 
 1. client -> host topic: `{t:'hello', sid, ts, mode, codec, pk, hsig, pair?, from?}` (`codec` optional: `H264`, `H264HQ`, `VP9`, `AV1`; `pk`: the page's own ECDSA P-256 public key, SPKI base64, `hsig` its signature of `hello\n<sid>\n<ts>\n<pk>`; `pair`: a client app connected with the key asks for a device token, `{ pc, os, osName, app }`; `from` (0.9.0, the client app only): the id of the host running on the client's own PC, for `cycle.js`; refused with `denied` `self` or `loop`, see "Connections that come back on themselves")
    - with new devices confirmed: host -> client `{t:'confirm', sid, ts, code, otp, locked, wait}` (the number both screens show; `otp`: a code may be given; `locked`: the code check is locked for now), client -> host `{t:'otp', sid, ts, code, sig}` and `{t:'cancel', sid, ts, sig}`, host -> client `{t:'otp', sid, ok: false, why: 'code' | 'locked', left}`; allowed: the offer follows; else `{t:'denied', sid, why}` (`refused`, `timeout`, `busy`, `old`, `blocked`)

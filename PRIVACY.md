@@ -5,7 +5,7 @@ no server of its own. The program connects to other systems only for what it doe
 
 | What | To where | When | What they see |
 |---|---|---|---|
-| The handshake between your PCs, and the client page the host hands to a client (encrypted with keys derived from the access key) | the relay: the public ntfy server [ntfy.sh](https://ntfy.sh), or the server set in the host's `config.json` | while the host runs (it listens), and when a client connects | the PCs' IP addresses, the times, and messages it cannot read; never the access key, the screen or what you type |
+| The handshake between your PCs, and the client page the host hands to a client (encrypted with keys derived from the access key) | the relay: the public ntfy server [ntfy.sh](https://ntfy.sh), or the server set in the host's `config.json` | while the host runs (it listens), and when a client connects | the PCs' IP addresses, the times, and messages it cannot read (the client page goes as an encrypted file the relay keeps for up to 3 hours); never the access key, the screen or what you type |
 | Finding a direct path between your PCs | the STUN servers `stun.l.google.com` (Google) and `stun.cloudflare.com` (Cloudflare), or those set in `config.json` | when a connection is set up | the PCs' IP addresses |
 | The same handshake on a network without the internet, when "Connect on the same network" is on in the host window (off by default) | the host itself: it listens on TCP port 7264 (`lanPort`) for PCs of its own network and passes only the messages of its own access key, devices and one-time codes, still encrypted; such a connection uses no STUN server | while the host runs with it on | the client PCs of the network that connect, and nothing else |
 | The screen, sound, input, clipboard, files, and the client's connection measurements | directly between your PCs (WebRTC, encrypted end to end) | during a connection | nobody but your PCs (a TURN server you add yourself would relay the encrypted stream) |
@@ -51,7 +51,7 @@ Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, �
 
 | 무엇 | 어디로 | 언제 | 그쪽에서 보이는 것 |
 |---|---|---|---|
-| 두 PC 사이의 연결 절차, 호스트가 클라이언트에 주는 화면 페이지 (접속 키에서 만든 키로 암호화) | 중계 서버: 공개 ntfy 서버 [ntfy.sh](https://ntfy.sh) 또는 호스트 `config.json`에 정한 서버 | 호스트가 켜져 있는 동안(기다림), 클라이언트가 접속할 때 | PC의 IP 주소, 시각, 읽을 수 없는 메시지. 접속 키, 화면, 입력 내용은 보이지 않습니다 |
+| 두 PC 사이의 연결 절차, 호스트가 클라이언트에 주는 화면 페이지 (접속 키에서 만든 키로 암호화) | 중계 서버: 공개 ntfy 서버 [ntfy.sh](https://ntfy.sh) 또는 호스트 `config.json`에 정한 서버 | 호스트가 켜져 있는 동안(기다림), 클라이언트가 접속할 때 | PC의 IP 주소, 시각, 읽을 수 없는 메시지(화면 페이지는 중계 서버가 최대 3시간 보관하는 암호화된 파일로 갑니다). 접속 키, 화면, 입력 내용은 보이지 않습니다 |
 | 두 PC가 직접 연결할 길 찾기 | STUN 서버 `stun.l.google.com`(Google), `stun.cloudflare.com`(Cloudflare) 또는 `config.json`에 정한 서버 | 연결을 맺을 때 | PC의 IP 주소 |
 | 인터넷 없는 망에서의 같은 연결 절차 (호스트 창에서 "같은 망에서 접속"을 켰을 때. 기본은 꺼짐) | 호스트 자신: 같은 망의 PC를 위해 TCP 포트 7264(`lanPort`)를 열고, 자기 접속 키·기기·1회용 코드의 메시지만 암호화된 그대로 전달합니다. 이렇게 맺은 연결은 STUN 서버를 쓰지 않습니다 | 이 기능을 켠 호스트가 실행 중일 때 | 접속하는 같은 망의 클라이언트 PC만 |
 | 화면, 소리, 입력, 클립보드, 파일, 클라이언트의 연결 측정값 | 두 PC 사이에 직접 (WebRTC, 종단간 암호화) | 연결 중 | 두 PC 외에는 아무도 볼 수 없습니다 (직접 추가한 TURN 서버는 암호화된 흐름을 전달만 합니다) |

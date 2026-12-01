@@ -33,13 +33,22 @@ const relayDrop = { topic: '', skip: 0, n: 0, dropped: 0 };
 // message from an internet address that used up its day, and answer /v1/account (ntfy's, asked without an
 // account) with `account`, or 404 while that is null (a relay without accounts).
 const relayRefuse = { topics: new Set(), account: null, asked: 0 };
+// As ntfy does, a body over 4096 bytes (or one sent with a file name, `f`) is kept as an attachment: subscribers get
+// `attachment.url` (GET /file/<id>.txt) and the message `m`, or ntfy's own words. relayCount: messages taken, by topic.
+const relayCount = new Map();
+const relayFiles = new Map();
 exports.startRelay = () => new Promise((resolve) => {
   const subs = new Map();
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
   const srv = http.createServer((req, res) => {
     const parts = req.url.split('?')[0].split('/').filter(Boolean);
+    const q = new URL(req.url, 'http://x').searchParams;
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); }
-    else if (req.method === 'GET' && parts.join('/') === 'v1/account') {
+    else if (req.method === 'GET' && parts[0] === 'file' && parts.length === 2) {
+      const body = relayFiles.get(parts[1]);
+      if (body === undefined) { res.writeHead(404, cors); res.end(); }
+      else { res.writeHead(200, { ...cors, 'Content-Type': 'text/plain; charset=utf-8' }); res.end(body); }
+    } else if (req.method === 'GET' && parts.join('/') === 'v1/account') {
       relayRefuse.asked++;
       if (!relayRefuse.account) { res.writeHead(404, cors); res.end(); }
       else { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); res.end(JSON.stringify(relayRefuse.account)); }
@@ -62,8 +71,18 @@ exports.startRelay = () => new Promise((resolve) => {
           if (relayDrop.skip > 0) relayDrop.skip--;
           else { relayDrop.n--; relayDrop.dropped++; res.writeHead(200, cors); res.end('{}'); return; }
         }
-        for (const s of subs.get(parts[0]) || []) s.write(`data: ${JSON.stringify({ event: 'message', topic: parts[0], message: body })}\n\n`);
-        res.writeHead(200, cors); res.end('{}');
+        relayCount.set(parts[0], (relayCount.get(parts[0]) || 0) + 1);
+        const id = Math.random().toString(36).slice(2, 14);
+        let ev = { id, event: 'message', topic: parts[0], message: body };
+        const fname = q.get('f') || q.get('filename');
+        if (Buffer.byteLength(body) > 4096 || fname) {
+          relayFiles.set(id + '.txt', body);
+          const name = fname || 'attachment.txt';
+          ev = { ...ev, message: q.get('m') || q.get('message') || `You received a file: ${name}`,
+            attachment: { name, type: 'text/plain; charset=utf-8', size: Buffer.byteLength(body), url: `http://${req.headers.host}/file/${id}.txt` } };
+        }
+        for (const s of subs.get(parts[0]) || []) s.write(`data: ${JSON.stringify(ev)}\n\n`);
+        res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); res.end(JSON.stringify(ev));
       });
     } else { res.writeHead(404, cors); res.end(); }
   });
@@ -200,13 +219,14 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
   }
 
   // Every loader handed out takes the client page in one 'app' reply of at most 40 signaling chunks
-  // (signal.js: 3000 characters each, of the deflated and encrypted message). A page that grew past
-  // that would leave every client unable to start, so stay well below it.
+  // (signal.js: 4000 characters each from 2026-12-01, 3000 before, of the deflated and encrypted message; loaders
+  // from then on take it as one attachment instead). A page that grew past that would leave every client that is
+  // older unable to start, so stay well below it.
   {
     const html = buildClientHtml();
     const msg = JSON.stringify({ t: 'app', sid: 'x'.repeat(22), ts: Date.now(), hash: 'h'.repeat(20), html });
     const sealed = require('zlib').deflateRawSync(Buffer.from(msg, 'utf8')).length + 28; // + IV and tag
-    const chunks = Math.ceil(Math.ceil((sealed * 4) / 3) / 3000);
+    const chunks = Math.ceil(Math.ceil((sealed * 4) / 3) / 4000);
     check('the client page fits in what every handed-out loader accepts (40 chunks), with room to spare', chunks <= 36,
       `${(html.length / 1024).toFixed(0)} KB, ${chunks} of 40 chunks`);
   }
@@ -1902,12 +1922,34 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       const ljs = (code) => lw.webContents.executeJavaScript(code);
       const lstate = () => ljs(`({ boot: window.__mrBoot ? { updated: window.__mrBoot.updated } : null, state: window.__rd ? window.__rd.state : '', frames: window.__rd ? window.__rd.frames : 0, cached: !!localStorage.getItem('mr_app_html'), hasKeyInStore: !!localStorage.getItem('mr_key') })`);
       const luntil = async (pred, secs) => { let x; for (let i = 0; i < secs; i++) { await sleep(1000); try { x = await lstate(); if (pred(x)) return [true, x]; } catch {} } return [false, x]; };
+      // What the host sent the relay as its 'app' replies (host.js relaySent: messages, each counted by the relay).
+      const hjs = (code) => hostWin.webContents.executeJavaScript(code);
+      const appSent = () => hjs('relaySent.kinds.app || 0');
+      const app0 = await appSent();
       await lw.loadFile(lf, { hash: `k=${cfg.key}&auto&ro` });
       let [ok1, a] = await luntil((x) => x.boot && x.state === 'connected' && x.frames > 20, 45);
+      const app1 = await appSent();
       check('loader fetches the client page from the host and connects', ok1 && a.boot.updated === true && a.cached, JSON.stringify(a));
+      check('the client page goes to a loader that takes attachments as one relay message', ok1 && app1 - app0 === 1, `${app1 - app0} message(s)`);
       await lw.loadFile(lf, { query: { again: '1' }, hash: `k=${cfg.key}&auto&ro` }); // a different URL forces a real reload
       let [ok2, b] = await luntil((x) => x.boot && x.state === 'connected' && x.frames > 20, 45);
       check('loader reuses the cached page when the host version is unchanged', ok2 && b.boot.updated === false, JSON.stringify(b));
+      // A loader from before 2026-12-01 does not say it takes attachments: it gets the page in chunks (now of 4000
+      // characters, which its receiving end puts together as it did those of 3000).
+      {
+        const old = buildLoaderHtml().replace('have, att: 1 }', 'have }');
+        const lf0 = path.join(dir, 'loader-old.html');
+        fs.writeFileSync(lf0, old);
+        await ljs(`localStorage.removeItem('mr_app_html'); localStorage.removeItem('mr_app_hash'); 1`);
+        const o0 = await appSent();
+        await lw.loadFile(lf0, { hash: `k=${cfg.key}&auto&ro` });
+        const [okO, o] = await luntil((x) => x.boot && x.state === 'connected' && x.frames > 20, 45);
+        const o1 = await appSent();
+        check('a loader that does not take attachments gets the client page in chunks and connects', old !== buildLoaderHtml() && okO && o.boot.updated === true && o1 - o0 > 1 && o1 - o0 <= 36,
+          `${o1 - o0} message(s); ${JSON.stringify(o)}`);
+        await lw.loadFile(lf, { query: { again: '2' }, hash: `k=${cfg.key}&auto&ro` });
+        await luntil((x) => x.boot && x.state === 'connected' && x.frames > 20, 45);
+      }
 
       // The host was updated while this page is open: the page must notice and fetch the new one by itself.
       await ljs(`localStorage.setItem('mr_app_hash', 'stale')`);

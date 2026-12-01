@@ -6,6 +6,7 @@
 "호스트 모니터: {0}": {"en":"Host monitors: {0}"},
 "(HDR 켜짐)": {"en":"(HDR on)"},
 "연결: {0} · 왕복 지연 평균 {1} ms, 최대 {2} ms": {"en":"Connection: {0} · round trip avg {1} ms, max {2} ms"},
+"NAT 유형: 이 PC {0} · 호스트 {1}": {"en":"NAT type: this PC {0} · host {1}"},
 "이 클라이언트에서 고름": {"en":"chosen on this client"},
 "호스트 설정": {"en":"host setting"},
 "자동": {"en":"automatic"},

@@ -6,7 +6,17 @@
 // is what makes the media/input channel end-to-end authenticated.
 const RD = (() => {
   const te = new TextEncoder();
-  const CHUNK = 3000; // ntfy message limit is 4096 bytes
+  // ntfy takes a message body of at most 4096 bytes ('mr1.<id>.<i>.<n>.' adds at most 20 to a chunk; a 4019-byte
+  // body went through ntfy.sh as a message, 2026-12-01). It was 3000 until then; receivers of every version put
+  // chunks of any size together (they only want at most 40 of them), so loaders handed out take these too.
+  const CHUNK = 4000;
+  // A long message may go as ONE ntfy attachment instead (a file the relay keeps for 3 hours: ntfy.sh takes 2 MB a
+  // file and 20 MB at a time from an address without an account), when the receiver can take it - a loader says so in
+  // its ver (`att`), and the host passes `attach` to send(). One message of the relay's daily count (250 an address on
+  // ntfy.sh) instead of one per chunk: the client page after an update is some 21. The receiver fetches it only from
+  // the relay's own file address, and opens it with the same key as any message.
+  const ATTACH_OVER = 2; // chunks
+  const MAX_ATTACH = 1500000; // characters
 
   function b64u(buf) {
     const b = new Uint8Array(buf);
@@ -155,8 +165,19 @@ const RD = (() => {
         try {
           const m = JSON.parse(ev.data);
           const f = String(m.message || '').split('.');
-          if (f.length !== 5 || f[0] !== 'mr1') return;
           const topic = typeof m.topic === 'string' ? m.topic : '';
+          if (f.length === 2 && f[0] === 'mra') {
+            // A message sent as an attachment (see ATTACH_OVER): fetched from the relay's own file address only.
+            const a = m.attachment, key = typeof opts.rxKey === 'function' ? opts.rxKey(topic) : opts.rxKey;
+            if (!key || !a || !attachUrl(a.url) || !(a.size > 0 && a.size <= MAX_ATTACH)) return;
+            const r = await fetch(a.url, { cache: 'no-store', credentials: 'omit' });
+            if (!r.ok) return;
+            const text = await r.text();
+            if (text.length > MAX_ATTACH) return;
+            opts.onMessage(await open(key, text), topic);
+            return;
+          }
+          if (f.length !== 5 || f[0] !== 'mr1') return;
           const key = typeof opts.rxKey === 'function' ? opts.rxKey(topic) : opts.rxKey;
           if (!key) return;
           const id = topic + '/' + f[1], i = +f[2], n = +f[3];
@@ -182,18 +203,33 @@ const RD = (() => {
         }
       };
     }
+    // An attachment's address must be this relay's own file address (ntfy: <server>/file/<id>.<ext>).
+    const attachUrl = (u) => typeof u === 'string' && u.startsWith(opts.server + '/file/') && /^[\w-]+(\.\w+)?$/.test(u.slice(opts.server.length + 6));
     connect();
 
+    // Says how many messages it took (the relay counts each against its daily limit).
     async function send(obj, to) {
       const text = await seal((to && to.txKey) || opts.txKey, obj);
       const topic = (to && to.pubTopic) || opts.pubTopic;
       const id = rand(6);
       const n = Math.ceil(text.length / CHUNK);
+      if (to && to.attach && n > ATTACH_OVER && text.length <= MAX_ATTACH) {
+        // As one attachment (`m`: its message, `f`: a file name, which makes ntfy keep the body as a file). A relay
+        // that keeps no files (or names another address for them) gets the chunks after all.
+        let r = null, j = null;
+        try {
+          r = await fetch(`${opts.server}/${topic}?m=mra.${id}&f=${id}.txt`, { method: 'POST', body: text });
+          j = r.ok ? await r.json() : null;
+        } catch {}
+        if (r && r.status === 429) throw new Error('시그널링 서버 전송 실패: HTTP 429');
+        if (j && j.attachment && attachUrl(j.attachment.url) && j.attachment.size === text.length) return 1;
+      }
       for (let i = 0; i < n; i++) {
         const body = `mr1.${id}.${i}.${n}.${text.slice(i * CHUNK, (i + 1) * CHUNK)}`;
         const r = await fetch(`${opts.server}/${topic}`, { method: 'POST', body });
         if (!r.ok) throw new Error('시그널링 서버 전송 실패: HTTP ' + r.status);
       }
+      return n;
     }
     function close() {
       closed = true;
@@ -212,6 +248,34 @@ const RD = (() => {
         if (pc.iceGatheringState === 'complete') { clearTimeout(t); resolve(); }
       });
     });
+  }
+
+  // What the NAT in front of this PC does to a direct connection, from the candidates `pc` gathered (call it once the
+  // gathering is over): '' (unknown: no STUN server was asked), 'none' (no STUN server answered: UDP to the internet
+  // blocked, or no internet), 'symmetric' (two STUN servers saw this PC's one socket at different ports: the NAT gives
+  // every destination a port of its own, so the other side's packets do not get through to the port it was told -
+  // mobile networks and some company networks; two such sides, or one and a port-restricted one, need a relay), or
+  // 'cone' (one mapping for every destination, as far as could be seen). Chromium drops a server-reflexive candidate
+  // whose address another STUN server gave already, so one socket shows one such candidate unless the mapping differs.
+  async function natOf(pc) {
+    let conf, stats;
+    try { conf = pc.getConfiguration(); stats = await pc.getStats(); } catch { return ''; }
+    const stun = (conf && conf.iceServers || []).some((s) => [].concat(s.urls || s.url || []).some((u) => /^stuns?:/i.test(String(u))));
+    if (!stun) return '';
+    const seen = new Set(), per = new Map();
+    let hosts = 0, urls = true;
+    stats.forEach((s) => {
+      if (s.type !== 'local-candidate' || (s.protocol && s.protocol !== 'udp')) return;
+      if (s.candidateType === 'host') { hosts++; return; }
+      if (s.candidateType !== 'srflx') return;
+      seen.add(`${s.address || s.ip}:${s.port}`);
+      if (!s.url) urls = false;
+      per.set(s.url || '', (per.get(s.url || '') || 0) + 1);
+    });
+    if (!seen.size) return 'none';
+    // Per server: more mappings than any one server saw means some socket had a different one for each server.
+    // Without the servers' names, more mappings than sockets says the same (less surely: a socket may be IPv6).
+    return seen.size > (urls ? Math.max(...per.values()) : Math.max(hosts, 1)) ? 'symmetric' : 'cone';
   }
 
   // A one-time code: the person at the host has the host window make one and gives it to someone who is to
@@ -240,5 +304,5 @@ const RD = (() => {
     return derive(b64u(bits), CODE);
   }
 
-  return { derive, channel, waitIce, rand, DEVICE, CODE, newCode, codeOf, showCode, deriveCode };
+  return { derive, channel, waitIce, natOf, rand, DEVICE, CODE, newCode, codeOf, showCode, deriveCode };
 })();
