@@ -3396,7 +3396,10 @@ async function begin() {
     }));
     await Promise.race([c.ready, sleep(10000).then(() => { throw new Error(tr('시그널링 서버에 연결할 수 없습니다')); })]);
     if (sid !== mySid || chan !== c) return;
-    const hello = { t: 'hello', sid, ts: Date.now(), mode, codec: codec || (await mobileCodec()), pk: (await myKey()).pub };
+    // codec: the person's own choice, which the host follows over everything; prefer: a phone's (H.264 unless it decodes
+    // AV1 in hardware), which the host takes after its same-network mode (H.264 from the graphics card on its Wi-Fi).
+    const hello = { t: 'hello', sid, ts: Date.now(), mode, pk: (await myKey()).pub };
+    if (codec) hello.codec = codec; else { const p = await mobileCodec(); if (p) hello.prefer = p; }
     // Signed with the page's own key: no one else can send a hello in its name (see host.js helloText).
     hello.hsig = await signed(`hello\n${hello.sid}\n${hello.ts}\n${hello.pk}`);
     // The client app says which host runs on its own PC (this start of it): the host turns away a connection
@@ -3642,7 +3645,7 @@ function buildReport() {
   L.push(tr('연결: {0} · 왕복 지연 평균 {1} ms, 최대 {2} ms', b.relay ? tr('TURN 중계') : tr('P2P 직접'), Math.round(avg(samples.map((x) => x.rtt))), Math.round(Math.max(0, ...num(samples.map((x) => x.rtt))))));
   L.push(tr('NAT 유형: 이 PC {0} · 호스트 {1}', myNat || '?', offerInfo.nat || '?'));
   const h = b.host;
-  const from = { client: '이 클라이언트에서 고름', config: '호스트 설정', auto: '자동', lan: '같은 망 연결' }[h && h.from];
+  const from = { client: '이 클라이언트에서 고름', config: '호스트 설정', auto: '자동', lan: '같은 망 연결', phone: '휴대폰 기본값' }[h && h.from];
   L.push(tr('코덱: {0} · 인코더 {1} · 디코더 {2}', (h ? h.codec : offerInfo.codec || '?') + (from ? ` (${tr(from)})` : ''), h ? h.enc : '?', b.decoder || '?'));
   L.push(tr('대역폭: 수신 평균 {0} Mbps (최대 {1})', avg(samples.map((x) => x.mbps)).toFixed(1), Math.max(...num(samples.map((x) => x.mbps))).toFixed(1)) + (h ? ' · ' + tr('호스트 목표 {0} / 가용 {1} Mbps', h.targetMbps, h.availMbps) : ''));
   for (const i of b.viewed) {

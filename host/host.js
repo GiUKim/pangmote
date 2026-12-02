@@ -484,9 +484,12 @@ const CODECS = ['H264', 'VP9', 'AV1', 'VP8'];
 // (tens of Mbps to spare) the picture is as good as the original from the first frame after a
 // change (50 dB and more in the bench, where AV1 levels off near 42 dB); on any slower link it is
 // the worst choice, because of the bursts described above.
-// `codecFrom` says whose choice it was ('client', 'config', 'auto'), for the diagnostics.
+// `codecFrom` says whose choice it was ('client', 'config', 'auto', 'lan', 'phone'), for the diagnostics.
 // lan: the session is expected to run on the local network (see "same-network mode" below): without a choice of the
 // client's or the config's, H.264 from the graphics card ('lan').
+// hello.prefer (2026-12-02): what a phone asks for when the person chose nothing, H.264 unless it decodes AV1 in
+// hardware (the page's mobileCodec). Up to then it went as `codec`, the person's own choice, which wins over everything:
+// a phone on the host's Wi-Fi never got the same-network mode. Now it is taken after that mode, which is H.264 too.
 function pickCodec(hello, lan) {
   const ok = (c) => c === 'H264HQ' || CODECS.includes(c);
   const want = ok(hello.codec) ? hello.codec : ok(cfg.codec) ? cfg.codec : '';
@@ -494,6 +497,7 @@ function pickCodec(hello, lan) {
   if (want === 'H264HQ') return { codec: 'H264', hq: true, codecFrom };
   if (want) return { codec: want, hq: false, codecFrom };
   if (lan) return { codec: 'H264', hq: false, rateX: LAN_RATE, codecFrom: 'lan' };
+  if (hello.prefer === 'H264') return { codec: 'H264', hq: false, codecFrom: 'phone' };
   let av1 = false;
   try { av1 = RTCRtpSender.getCapabilities('video').codecs.some((c) => c.mimeType.toLowerCase() === 'video/av1'); } catch {}
   return { codec: av1 && navigator.hardwareConcurrency >= 8 ? 'AV1' : 'H264', hq: false, codecFrom };
@@ -541,7 +545,8 @@ const privateAddr = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254
 // Whether the connection runs on the local network: this host's end of the pair in use is one of its own private
 // addresses (not one a router or a TURN server stands for), the client's end is no TURN server, and the round trip is
 // that of a network (8 ms at most; Wi-Fi included). The client's address often hides behind an mDNS name, so this
-// host's side and the time decide. null: not known yet.
+// host's side and the time decide. -> 'lan', 'far' (the addresses of one, the round trip longer), 'wan', or null (not
+// known yet).
 function lanPath(rep) {
   let out = null;
   rep.forEach((r) => {
@@ -549,7 +554,7 @@ function lanPath(rep) {
     if (!pair || pair.currentRoundTripTime == null) return;
     const lc = rep.get(pair.localCandidateId), rc = rep.get(pair.remoteCandidateId);
     if (!lc || !rc) return;
-    out = lc.candidateType === 'host' && rc.candidateType !== 'relay' && privateAddr(String(lc.address || lc.ip || '')) && pair.currentRoundTripTime <= 0.008;
+    out = lc.candidateType === 'host' && rc.candidateType !== 'relay' && privateAddr(String(lc.address || lc.ip || '')) ? (pair.currentRoundTripTime <= 0.008 ? 'lan' : 'far') : 'wan';
   });
   return out;
 }
@@ -559,14 +564,18 @@ function lanPath(rep) {
 // card's; or the processor limits it for 10 s) ends the mode for this host's page: the next session uses the default.
 function lanFollowUp(s, rep, enc) {
   if (s.path == null) {
-    const p = lanPath(rep);
+    let p = lanPath(rep);
+    // On the network's addresses but answering late: a phone's Wi-Fi radio does now and then. Three such readings
+    // (6 s) before the path counts as away from the network; one quick answer meanwhile makes it the network's.
+    if (p === 'far') p = (s.farReads = (s.farReads || 0) + 1) >= 3 ? 'wan' : null;
     if (p != null) {
-      s.path = p ? 'lan' : 'wan';
-      if (p) lanSeenSet(s.lanKey, true);
+      const lan = p === 'lan';
+      s.path = lan ? 'lan' : 'wan';
+      if (lan) lanSeenSet(s.lanKey, true);
       else if (s.lanGuess === 'seen') lanSeenSet(s.lanKey, false);
-      if (!p && s.codecFrom === 'lan') log(t('같은 망으로 예상했지만 이 연결은 같은 망 밖을 거칩니다 — 다음 연결부터는 기본 방식으로 보냅니다'));
-      if (p && !s.lanGuess && lanModeOn() && s.codecFrom === 'auto') log(t('같은 망 연결입니다 — 다음 연결부터 그래픽카드의 H.264로 보냅니다'));
-      if (p && lanNow && lanNow.listening && Array.isArray(lanNow.targets) && lanNow.targets.length) txTo(s, { t: 'lan', addrs: lanNow.targets.slice(0, 4) });
+      if (!lan && s.codecFrom === 'lan') log(t('같은 망으로 예상했지만 이 연결은 같은 망 밖을 거칩니다 — 다음 연결부터는 기본 방식으로 보냅니다'));
+      if (lan && !s.lanGuess && lanModeOn() && (s.codecFrom === 'auto' || s.codecFrom === 'phone')) log(t('같은 망 연결입니다 — 다음 연결부터 그래픽카드의 H.264로 보냅니다'));
+      if (lan && lanNow && lanNow.listening && Array.isArray(lanNow.targets) && lanNow.targets.length) txTo(s, { t: 'lan', addrs: lanNow.targets.slice(0, 4) });
     }
   }
   if (s.codecFrom === 'lan' && !lanNoHw) {

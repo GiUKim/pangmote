@@ -2041,6 +2041,20 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         check('same-network mode: the session through the relay for the network is taken for one, sends H.264 from the graphics card on a Windows host with native capture (else as usual), and its path is read as the network\'s and remembered',
           !!lm && lm.path === 'lan' && lm.seen && (winNative ? lm.from === 'lan' && lm.codec === 'H264' && lm.rate === lm.want && lm.gpu : lm.from !== 'lan' && !lm.gpu),
           JSON.stringify({ lm: lm && { ...lm, key: !!lm.key }, winNative }));
+        // A phone's own H.264 (the hello's `prefer`) comes after the same-network mode, a codec the person chose before it:
+        // a phone on the host's Wi-Fi gets that mode. And a path on the network's addresses that answers late (a phone's
+        // radio) counts as away only after three readings, one quick answer meanwhile making it the network's.
+        const ph = await hjs(`(() => {
+          const pick = (h, lan) => { const r = pickCodec(h, lan); return r.codec + '/' + r.codecFrom; };
+          const rep = (rtt) => new Map([['t', { type: 'transport', selectedCandidatePairId: 'p' }], ['p', { currentRoundTripTime: rtt, localCandidateId: 'l', remoteCandidateId: 'r' }],
+            ['l', { candidateType: 'host', address: ${JSON.stringify(['10', '0', '0', '5'].join('.'))} }], ['r', { candidateType: 'prflx' }]]);
+          const walk = (rtts) => { const s = { lanKey: '', lanGuess: '', codecFrom: 'phone' }, at = []; for (const r of rtts) { lanFollowUp(s, rep(r), {}); at.push(s.path || '-'); } return at.join(','); };
+          return { forced: pickCodec({}, false).codecFrom === 'config', lan: pick({ prefer: 'H264' }, true), away: pick({ prefer: 'H264' }, false), chosen: pick({ codec: 'VP9', prefer: 'H264' }, true), odd: pick({ prefer: 'VP8' }, false).split('/')[1],
+            slowThenQuick: walk([0.03, 0.02, 0.004]), slow: walk([0.03, 0.03, 0.03, 0.002]), quick: walk([0.003]) };
+        })()`);
+        check('a phone\'s own H.264 is taken after the same-network mode (on the host\'s Wi-Fi: that mode), a codec the person chose still first; a late-answering path on the network is read again before it counts as away',
+          ph.forced || (ph.lan === 'H264/lan' && ph.away === 'H264/phone' && ph.chosen === 'VP9/client' && ph.odd === 'auto'
+            && ph.slowThenQuick === '-,-,lan' && ph.slow === '-,-,wan,wan' && ph.quick === 'lan'), JSON.stringify(ph));
         await l1.close();
         // An address nobody answers on: the public relay, a moment later.
         const dead = http.createServer();

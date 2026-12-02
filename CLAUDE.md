@@ -837,8 +837,19 @@ the client app instead).
       `mr_lan_seen` in the host page's storage, a device by its id, a page by its key, 30 days, 100 entries). Without a
       codec chosen by the client or the config (they win), `pickCodec` then gives `{ codec: 'H264', rateX: LAN_RATE,
       codecFrom: 'lan' }` and the session's loops get `gpu` (`s.gpu`; config `capture: 'gpu'` still does it for all).
+    - **Phones on the host's Wi-Fi** (2026-12-02, the user's question whether the mode reaches an Android phone on the same
+      router's Wi-Fi: it did not). A phone asks for H.264 by itself (`mobileCodec`, below under "Phones and tablets"), and
+      that went as the hello's `codec`, the person's own choice, which wins over this mode: the phone got H.264 read back
+      from the card. It goes as `prefer` now and `pickCodec` takes it after this mode (`codecFrom: 'phone'` elsewhere;
+      the 진단 report says "휴대폰 기본값"). Page and host change together (the host serves the page). The Android app pairs
+      with a device token, so its next connection is predicted by its device's id ('seen'); its first one, through the
+      public relay (the app has no loader for the relay for the network), is read and remembered. A path on the network's
+      addresses that answers late (`lanPath` 'far': a phone's radio now and then) counts as away only after three readings
+      (6 s), one quick answer meanwhile making it the network's. Checked by the self-test (`pickCodec` and `lanFollowUp`
+      with a stand-in session); not yet with a real phone on a real Wi-Fi.
     - Once connected, every stats reading until it is known: `lanPath` reads the pair in use. This host's end must be one of
-      its own private addresses (candidate type 'host'), the client's no TURN server, the round trip 8 ms at most. The
+      its own private addresses (candidate type 'host'), the client's no TURN server, the round trip 8 ms at most (three readings
+      when only that is missing). The
       client's address often hides behind an mDNS name, so this side and the time decide. A path on the network is
       remembered (and the addresses told, above), a 'seen' guess that was wrong is forgotten, and a session that guessed
       wrong keeps its codec until it is made anew (no reconnect only for that).
@@ -1460,7 +1471,8 @@ the client app instead).
   included) or Backspace/Enter/Tab keys. The host types `text` with `KEYEVENTF_UNICODE` on Windows; on
   X11 with keycodes lent to the characters' keysyms (see the Linux gotchas). A key row offers Esc, Tab, sticky Ctrl/Alt/Shift/Win (for the next
   key), arrows, Home/End, PgUp/PgDn, Del, F5. Without the person's own codec choice a phone asks for
-  H.264 unless `MediaCapabilities` says it decodes AV1 power-efficiently. Not tried on a real phone;
+  H.264 unless `MediaCapabilities` says it decodes AV1 power-efficiently (the hello's `prefer`, which the host takes after
+  its same-network mode: see there). Not tried on a real phone;
   how a phone gets the loader file (no file:// on iPhone) is not settled.
 - **Chromium fetched a spell-check dictionary by itself** (found 2026-11-24 while writing `PRIVACY.md`): every
   profile had `Dictionaries/ko-3-0.bdic` (11 MB, from Google's servers), the host's and the client app's alike.
