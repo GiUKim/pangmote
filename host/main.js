@@ -1223,6 +1223,8 @@ function oneEntry() {
     if (r.made.length) console.log('[host] shortcuts: one entry ' + r.made.join(', '));
     const moved = appsync.retarget({ ...o, desktop: app.getPath('desktop'), mark: path.join(app.getPath('userData'), 'shortcuts-retargeted.json') });
     if (moved.length) console.log('[host] shortcuts to MyRemote.exe now start ' + path.basename(process.execPath) + ': ' + moved.join(', '));
+    const own = appsync.ownLinks({ ...o, desktop: app.getPath('desktop') }); // Windows' own shortcuts to the app (pins): its icon, its program
+    if (own.length) console.log('[host] shortcuts to the app: ' + own.map((x) => `${x.did} ${x.file}${x.to ? ' -> ' + x.to : ''}`).join(', '));
   } catch (e) { console.error('[host] shortcuts', e.message); }
 }
 

@@ -1652,7 +1652,7 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
   for good (see "The name").
 - **Packages** (`release/package.js`) are made on the platform they are for, from
   `host/node_modules/electron/dist` (nothing else is downloaded): a folder to unpack and run
-  (`Pangmote.exe`, `./pangmote.sh`), zipped as `Pangmote-Windows-x64.zip` / `Pangmote-Linux-x64.tar.gz` holding a folder `Pangmote` (`MyRemote.exe`, `my-remote.sh`, `MyRemote-*` and `MyRemote/` up to 0.9.x; on Windows `Pangmote.exe`'s version resource is rewritten in place to say Pangmote instead of "Electron" by "GitHub, Inc.", which the firewall's prompt, Task Manager and a notification without a shortcut showed: `brandExe` in `release/package.js`, same-length UTF-16 values, no outside tool (installing one was refused by the permission check); the exe's icon is still Electron's, the shortcuts carry ours; `test-app.js --packaged` checks the names Windows reads): no version in the names, so the README's download buttons (`.../releases/latest/download/<name>`) always fetch the newest and a self-updating folder is not named after an old version. No installer. Up to
+  (`Pangmote.exe`, `./pangmote.sh`), zipped as `Pangmote-Windows-x64.zip` / `Pangmote-Linux-x64.tar.gz` holding a folder `Pangmote` (`MyRemote.exe`, `my-remote.sh`, `MyRemote-*` and `MyRemote/` up to 0.9.x; on Windows `Pangmote.exe`'s version resource is rewritten in place to say Pangmote instead of "Electron" by "GitHub, Inc.", which the firewall's prompt, Task Manager and a notification without a shortcut showed: `brandExe` in `release/package.js`, same-length UTF-16 values, no outside tool (installing one was refused by the permission check); from the release after 0.15.0 its icon too (`brandIcon`: Electron's one icon group of 16, 32, 48 and 256 pixels, each image's slot larger than the PNG of app/icon.ico that goes in, so it is rewritten in place as well; before, Windows' search, Explorer, Task Manager and shortcuts without an icon of their own showed Electron's; `SHELL_REV` 3 on Windows only, so every installed Windows app takes the new package once and Linux apps nothing); `test-app.js --packaged` checks the names Windows reads and the icon): no version in the names, so the README's download buttons (`.../releases/latest/download/<name>`) always fetch the newest and a self-updating folder is not named after an old version. No installer. Up to
   0.9.7 no code signing: Windows SmartScreen warns at the first start ("Windows의 PC 보호", 추가 정보 -> 실행).
   **Code signing** (prepared 2026-11-24, SignPath's approval of the project pending): SmartScreen judges only the
   program started, `Pangmote.exe`, and Electron's program branded the same way is byte for byte the same in every
@@ -1704,7 +1704,22 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
     folder holds a new package (the README says so). A shortcut named `Electron` to the same exe (no
     arguments, so the old dialog) was in the Start menu's top folder too, from 2026-11-14: not one the app
     makes; probably Windows' when the exe was pinned to Start (the 0.4.2 exe still described itself as
-    Electron). Left alone: the code does not remove shortcuts it did not make.
+    Electron). Left alone: the code does not remove shortcuts it did not make - with one exception, next.
+  - **Windows' own shortcuts to the app** (`appsync.ownLinks`, 2026-12-02; the person's report: every window of the
+    app had a blank page as its taskbar icon, the title bar's icon was right, and Windows' search showed Pangmote.exe
+    with Electron's icon). Pinning the program to Start (from a window's taskbar button, or the exe in Explorer) makes a
+    shortcut in the Start menu's Programs folder named after the program, with no icon of its own and, made from a
+    window, the app's id. That PC had four shortcuts with `kr.myremote.client`: `MyRemote.lnk` (2026-11-16) to the
+    MyRemote.exe the swap to the new name took away, `Pangmote.lnk` (2026-11-24) to Pangmote.exe without an icon, the
+    entry and the sign-in entry. Windows took MyRemote.lnk for the id (`shell:AppsFolder` listed the app as "MyRemote"
+    with a generic icon), so the taskbar had its missing program's icon. Now at every start of either face the app's
+    shortcuts in that folder, on the desktop and among the pins (its program this folder's; or gone, and this folder's
+    old program or carrying the id) get the app's icon when they have none of their own (or their program's, or one
+    that is gone) and this program when theirs is gone; a dead `MyRemote.lnk` in the Programs folder goes when a
+    `Pangmote.lnk` to this program is there, else it takes that name. Run on that PC with Electron's own shortcut
+    calls (copies first, the two originals kept in the scratchpad): MyRemote.lnk removed, Pangmote.lnk given the icon,
+    and `shell:AppsFolder` then named the id "Pangmote" with the app's icon. `release/test-appsync.js` has that PC's
+    case and what must stay (the entry, another copy's shortcut, somebody else's dead one).
   - **One id on Windows** (`appsync.APP_ID`, the entry's `kr.myremote.client`). The shell gives each face
     its own (`kr.myremote.host`/`.client`). Since the host's shortcut went in 0.6.0, the host's windows sat
     apart from the client app's on the taskbar, and its "원격 접속이 시작되었습니다" notice had no entry
@@ -2128,7 +2143,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `client/launcher.html`, `client/launcher-preload.js` | The installed app's start screen (two big buttons: this PC shared as the host, another PC reached as the client), the client app's first window with `--launcher`; its bridge `window.mrStart` |
 | `host/watchdog.js`, `release/test-watchdog.js` | Starts the host again when it ended without quitting (a crash); its test, plain Node |
 | `host/shellswap.js`, `release/test-shellswap.js` | The installed app's shell replaced by a newer package: the signed list, the decision, staging next to the folder, the swap script, the check that the new shell is up. Its test, plain Node (see "The shell replaced by a newer package") |
-| `host/appsync.js`, `release/test-appsync.js` | The two faces kept one app: a running face follows a version the other installed; the one "Pangmote" entry in place of older packages' shortcuts ("MyRemote", and the two of 0.3.0-0.5.x); `retarget`: the person's shortcuts to `MyRemote.exe` after a swap to the new name. Its test, plain Node |
+| `host/appsync.js`, `release/test-appsync.js` | The two faces kept one app: a running face follows a version the other installed; the one "Pangmote" entry in place of older packages' shortcuts ("MyRemote", and the two of 0.3.0-0.5.x); `retarget`: the person's shortcuts to `MyRemote.exe` after a swap to the new name; `ownLinks`: Windows' own shortcuts to the app (pins) given its icon and program. Its test, plain Node |
 | `host/comeback.js`, `release/test-comeback.js` | Whether a restart Windows plans brings the host back (ARSO, read from the registry) for the lock screen card; its test, plain Node |
 | `host/autostart.js`, `release/test-autostart.js` | The installed app at sign-in: the host when it was on, else the start screen (Windows: the Startup folder's `Pangmote.lnk`; Linux: `~/.config/autostart/pangmote.desktop`); its test, plain Node |
 | `release/test-hosts.js` | The store's test, plain Node |

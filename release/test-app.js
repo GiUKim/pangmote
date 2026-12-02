@@ -275,6 +275,14 @@ function makeApp(name, builtin, port) {
       const vi = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$v = (Get-Item -LiteralPath '${exe.replace(/'/g, "''")}').VersionInfo; "$($v.FileDescription)|$($v.ProductName)|$($v.CompanyName)"`], { encoding: 'utf8', timeout: 30e3 });
       const shown = String(vi.stdout || '').trim();
       check('Windows names the program Pangmote (its version resource), not Electron by GitHub', shown === 'Pangmote|Pangmote|Pangmote', shown || String(vi.stderr || '').trim());
+      // Its icon is Pangmote's (Windows' search, Explorer and shortcuts without an icon of their own showed Electron's).
+      const iconName = 'the program\'s icon is Pangmote\'s (app/icon.ico), not Electron\'s';
+      try {
+        const { exeIcon, icoImages } = require('./package');
+        const b = fs.readFileSync(exe), ours = icoImages(fs.readFileSync(path.join(__dirname, '..', 'app', 'icon.ico'))), group = exeIcon(b);
+        const bad = group.filter((g) => { const m = ours.find((o) => o.w === g.w && o.h === g.h); return !m || !b.subarray(g.img.off, g.img.off + g.img.size).equals(m.data); });
+        check(iconName, !bad.length && group.length === ours.length, bad.length ? 'not ours: ' + bad.map((g) => g.w).join(', ') : `${group.map((g) => g.w).join(', ')} px of ${ours.length}`);
+      } catch (e) { check(iconName, false, e.message); }
     }
   }
 

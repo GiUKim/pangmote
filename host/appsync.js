@@ -173,4 +173,54 @@ function retarget({ platform = process.platform, appData, desktop, execPath, rea
   return done;
 }
 
-module.exports = { dataRoot, shellParts, watch, unifyShortcuts, retarget, launcherOf, hasEntry, places, ARGS, APP_ID };
+// Windows' own shortcuts to the app. Pinning the program to Start (from a window's taskbar button, or the program in
+// Explorer) makes a shortcut in the Start menu's Programs folder named after the program (MyRemote.lnk up to 0.9.x,
+// then Pangmote.lnk) with no icon of its own and, made from a window, with the app's id. Windows takes one of the
+// shortcuts that carry the id for the taskbar button of every window of the app: seen 2026-12-02 on the person's PC,
+// it took MyRemote.lnk, whose program had gone with the swap to the new name, and every window of the app had a
+// blank page on the taskbar (and the name MyRemote in Windows' list of apps); Pangmote.lnk had the program's own
+// icon, which was Electron's up to 0.15.x (release/package.js brandIcon). So, at every start (Windows may make one
+// whenever the person pins), a shortcut in that folder, on the desktop or among the pins that is the app's - its
+// program this folder's, or one that is gone and was this folder's old program or carried the app's id - starts this
+// program when its own is gone and gets the app's icon when it has none of its own (or its program's, or one that is
+// gone); in the Programs folder one named after the old program takes the new name, or goes when a Pangmote.lnk to
+// this program is there already (the same shortcut twice). Shortcuts to another copy of the app that is there, the
+// entry and the sign-in entry (in folders of their own, kept by their makers) stay. iconDir: the shell's folder.
+// -> [{ file, did: 'fixed' | 'renamed' | 'removed', to? }]
+function ownLinks({ platform = process.platform, appData, desktop, execPath, iconDir, readLink, writeLink }) {
+  const done = [];
+  if (platform !== 'win32' || !readLink || !writeLink || !execPath || !iconDir || /^myremote\.exe$/i.test(path.basename(execPath))) return done;
+  const icon = path.join(iconDir, 'icon.ico');
+  if (!fs.existsSync(icon)) return done;
+  const programs = path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), ql = path.join(appData, 'Microsoft', 'Internet Explorer', 'Quick Launch');
+  const read = (f) => { try { const t = readLink(f); return t && typeof t.target === 'string' && t.target ? t : null; } catch { return null; } };
+  const oldHere = (t) => sameFile(path.dirname(t), path.dirname(execPath)) && /^myremote\.exe$/i.test(path.basename(t));
+  for (const folder of [programs, desktop, path.join(ql, 'User Pinned', 'TaskBar'), path.join(ql, 'User Pinned', 'StartMenu')]) {
+    if (!folder) continue;
+    let names = [];
+    try { names = fs.readdirSync(folder).filter((n) => /\.lnk$/i.test(n)); } catch { continue; }
+    for (const n of names) {
+      const f = path.join(folder, n), t = read(f);
+      if (!t) continue;
+      const gone = !fs.existsSync(t.target);
+      if (!sameFile(t.target, execPath) && !(gone && (oldHere(t.target) || t.appUserModelId === APP_ID))) continue;
+      const ic = typeof t.icon === 'string' ? t.icon : '';
+      const o = {};
+      if (gone) o.target = execPath;
+      if (!ic || !fs.existsSync(ic) || sameFile(ic, t.target) || sameFile(ic, execPath)) { o.icon = icon; o.iconIndex = 0; }
+      if (folder === programs && /^my ?remote\.lnk$/i.test(n)) {
+        const to = path.join(programs, 'Pangmote.lnk'), there = fs.existsSync(to) ? read(to) : null;
+        if (there && sameFile(there.target, execPath)) { try { fs.rmSync(f, { force: true }); done.push({ file: f, did: 'removed' }); } catch {} continue; }
+        if (!fs.existsSync(to)) {
+          try { if (Object.keys(o).length && !writeLink(f, 'update', o)) continue; fs.renameSync(f, to); done.push({ file: f, did: 'renamed', to }); } catch {}
+          continue;
+        }
+      }
+      if (!Object.keys(o).length) continue;
+      try { if (writeLink(f, 'update', o)) done.push({ file: f, did: 'fixed' }); } catch {}
+    }
+  }
+  return done;
+}
+
+module.exports = { dataRoot, shellParts, watch, unifyShortcuts, retarget, ownLinks, launcherOf, hasEntry, places, ARGS, APP_ID };

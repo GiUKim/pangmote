@@ -441,7 +441,9 @@ function listMode() {
   // and when another start reaches this running app (an older shell's first-start dialog makes the two
   // again when its box is ticked, then starts this face: see oneEntry in host/main.js). Never in a test.
   // The program by its new name in a folder of an older package's place (0.10.0): the entry and the person's
-  // shortcuts to MyRemote.exe start Pangmote.exe now (appsync.retarget).
+  // shortcuts to MyRemote.exe start Pangmote.exe now (appsync.retarget). Windows' own shortcuts to the app (made
+  // when it is pinned) get its icon, and its program when theirs is gone (appsync.ownLinks: the taskbar showed a
+  // blank page for the app).
   function oneEntry() {
     if (!APP || testDir) return;
     try {
@@ -449,6 +451,8 @@ function listMode() {
       if (r.made.length) console.log('[client] shortcuts: one entry ' + r.made.join(', '));
       const moved = appsync.retarget({ ...entryOpts(), desktop: app.getPath('desktop'), mark: path.join(app.getPath('userData'), 'shortcuts-retargeted.json') });
       if (moved.length) console.log('[client] shortcuts to MyRemote.exe now start ' + path.basename(process.execPath) + ': ' + moved.join(', '));
+      const own = appsync.ownLinks({ ...entryOpts(), desktop: app.getPath('desktop') });
+      if (own.length) console.log('[client] shortcuts to the app: ' + own.map((x) => `${x.did} ${x.file}${x.to ? ' -> ' + x.to : ''}`).join(', '));
     } catch (e) { console.error('[client] shortcuts', e.message); }
   }
   // ---- Pangmote at sign-in (host/autostart.js) ----

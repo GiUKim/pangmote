@@ -176,6 +176,45 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mr-appsync-'));
       JSON.stringify({ notYet: notYet.length, asOld: asOld.length, onLinux: onLinux.length, done: done.map((f) => path.basename(f)), twice: twice.length }));
   }
 
+  // 5. ownLinks(): Windows' own shortcuts to the app (pinning makes one in the Programs folder, named after the program,
+  // with the app's id and no icon). The person's PC, 2026-12-02: MyRemote.lnk to the MyRemote.exe the swap took away
+  // (the taskbar's blank page) beside Pangmote.lnk without an icon (Electron's); and what must stay as it is.
+  {
+    const appData = path.join(tmp, 'roaming3'), desktop = path.join(tmp, 'desktop3'), appDir = path.join(tmp, 'win-app3'), iconDir = path.join(appDir, 'resources', 'app');
+    const programs = path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), taskbar = path.join(appData, 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar');
+    for (const d of [desktop, programs, taskbar, iconDir, path.join(programs, 'Pangmote'), path.join(tmp, 'copy2')]) fs.mkdirSync(d, { recursive: true });
+    const exe = path.join(appDir, 'Pangmote.exe'), icon = path.join(iconDir, 'icon.ico'), otherCopy = path.join(tmp, 'copy2', 'Pangmote.exe');
+    for (const f of [exe, icon, otherCopy]) fs.writeFileSync(f, 'x');
+    const put = (f, o) => fs.writeFileSync(f, JSON.stringify(o)), readLink = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+    const writeLink = (f, op, opts) => { put(f, { ...readLink(f), ...opts }); return true; };
+    const id = appsync.APP_ID;
+    put(path.join(programs, 'MyRemote.lnk'), { target: path.join(appDir, 'MyRemote.exe'), args: '', icon: '', iconIndex: 0, appUserModelId: id });
+    put(path.join(programs, 'Pangmote.lnk'), { target: exe, args: '', icon: '', iconIndex: 0, appUserModelId: id });
+    put(path.join(programs, 'Pangmote', 'Pangmote.lnk'), { target: exe, args: '--client --launcher', icon: '', appUserModelId: id }); // the entry: unifyShortcuts' own
+    put(path.join(programs, 'Copy.lnk'), { target: otherCopy, args: '', icon: '', appUserModelId: id }); // another copy of the app, there
+    put(path.join(programs, 'Editor.lnk'), { target: path.join(tmp, 'gone', 'editor.exe'), icon: '' }); // somebody else's, gone
+    put(path.join(desktop, 'Remote.lnk'), { target: exe, args: '--host', icon: exe, iconIndex: 0 }); // the person's own, the exe's icon
+    put(path.join(desktop, 'Mine.lnk'), { target: exe, args: '--host', icon: 'C:\\icons\\mine.ico' }); // an icon of the person's that is gone: ours
+    put(path.join(taskbar, 'Old copy.lnk'), { target: path.join(tmp, 'deleted', 'MyRemote.exe'), args: '', icon: '', appUserModelId: id }); // a deleted copy's pin
+    const o = { platform: 'win32', appData, desktop, execPath: exe, iconDir, readLink, writeLink };
+    const first = appsync.ownLinks(o), again = appsync.ownLinks(o);
+    const asOld = appsync.ownLinks({ ...o, execPath: path.join(appDir, 'MyRemote.exe') }), onLinux = appsync.ownLinks({ ...o, platform: 'linux' });
+    const p = readLink(path.join(programs, 'Pangmote.lnk')), d = readLink(path.join(desktop, 'Remote.lnk')), m = readLink(path.join(desktop, 'Mine.lnk')), t = readLink(path.join(taskbar, 'Old copy.lnk'));
+    ok('Windows: its own shortcuts to the app get its icon and program (a dead MyRemote.lnk beside Pangmote.lnk goes, a deleted copy\'s pin starts this program); the entry, another copy\'s, somebody else\'s stay; once',
+      !fs.existsSync(path.join(programs, 'MyRemote.lnk')) && p.icon === icon && p.target === exe && p.appUserModelId === id
+        && d.icon === icon && d.args === '--host' && m.icon === icon && t.target === exe && t.icon === icon
+        && readLink(path.join(programs, 'Pangmote', 'Pangmote.lnk')).icon === '' && readLink(path.join(programs, 'Copy.lnk')).icon === '' && readLink(path.join(programs, 'Copy.lnk')).target === otherCopy
+        && readLink(path.join(programs, 'Editor.lnk')).icon === '' && first.length === 5 && again.length === 0 && asOld.length === 0 && onLinux.length === 0,
+      JSON.stringify(first.map((x) => `${x.did} ${path.basename(x.file)}`)) + ` again ${again.length}`);
+    // Alone (no Pangmote.lnk there), the dead MyRemote.lnk takes the new name.
+    fs.rmSync(path.join(programs, 'Pangmote.lnk'));
+    put(path.join(programs, 'MyRemote.lnk'), { target: path.join(appDir, 'MyRemote.exe'), args: '', icon: '', appUserModelId: id });
+    const alone = appsync.ownLinks(o), r = fs.existsSync(path.join(programs, 'Pangmote.lnk')) ? readLink(path.join(programs, 'Pangmote.lnk')) : {};
+    ok('Windows: a dead MyRemote.lnk alone in the Programs folder becomes Pangmote.lnk to this program, with the app\'s icon',
+      !fs.existsSync(path.join(programs, 'MyRemote.lnk')) && r.target === exe && r.icon === icon && r.appUserModelId === id && alone.length === 1 && alone[0].did === 'renamed',
+      JSON.stringify(alone.map((x) => x.did)));
+  }
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(failed ? `\n${failed} FAILED, ${passed} passed` : `\nALL PASS (${passed})`);
   process.exit(failed ? 1 : 0);

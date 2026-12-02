@@ -44,7 +44,9 @@ const signedExe = require('./signed-exe');
 // (a Windows checkout has CRLF), with the config and package.json without the release's version. Raise
 // SHELL_REV when this file changes what a package holds in another way (the exe's resources, what it copies).
 // 2: the program's new name (0.10.0: Pangmote.exe, pangmote, pangmote.sh, the exe's version strings).
-const SHELL_REV = 2;
+// 3, Windows only: Pangmote's icon in Pangmote.exe (brandIcon). A Linux package did not change, so its apps
+// fetch nothing for it.
+const SHELL_REV = process.platform === 'win32' ? 3 : 2;
 function shellInfo({ shell, conf, electron, koffi }) {
   const h = crypto.createHash('sha256');
   for (const f of ['boot.js', 'core.js', 'updater.js', 'guard.js', 'pangmote.sh', 'icon.png', 'icon.ico']) {
@@ -94,8 +96,81 @@ function versionStrings(b) {
   }
   return found;
 }
+// The resources: where their directory starts in the file (the directory's offsets count from there) and how a
+// memory address in the section maps to the file (data entries name memory addresses).
+function rsrcSection(b) {
+  const pe = b.readUInt32LE(0x3c), sections = b.readUInt16LE(pe + 6), optSize = b.readUInt16LE(pe + 20);
+  const dd = pe + 24 + (b.readUInt16LE(pe + 24) === 0x20b ? 112 : 96), rva = b.readUInt32LE(dd + 16); // data directory 2
+  for (let i = 0, s = pe + 24 + optSize; i < sections; i++, s += 40) {
+    const va = b.readUInt32LE(s + 12), raw = b.readUInt32LE(s + 20), size = b.readUInt32LE(s + 16);
+    if (rva >= va && rva < va + size) return { root: raw + rva - va, file: (a) => a - va + raw };
+  }
+  throw new Error('no resources');
+}
+// The program's icon: its first icon group (RT_GROUP_ICON) and the images it names (RT_ICON), each with the place
+// of its data entry (memory address, size) and of its data in the file.
+function exeIcon(b) {
+  const r = rsrcSection(b), at = (o) => r.root + (o & 0x7fffffff);
+  const dir = (o) => {
+    const n = b.readUInt16LE(o + 12) + b.readUInt16LE(o + 14), out = [];
+    for (let i = 0; i < n; i++) { const e = o + 16 + i * 8, name = b.readUInt32LE(e), data = b.readUInt32LE(e + 4); out.push({ id: name & 0x80000000 ? null : name, sub: !!(data & 0x80000000), at: at(data) }); }
+    return out;
+  };
+  const leaf = (e) => { while (e.sub) e = dir(e.at)[0]; return { entry: e.at, size: b.readUInt32LE(e.at + 4), off: r.file(b.readUInt32LE(e.at)) }; };
+  const types = dir(r.root), type = (id) => types.find((t) => t.id === id);
+  if (!type(3) || !type(14)) throw new Error('no icon in its resources');
+  const images = new Map();
+  for (const n of dir(type(3).at)) images.set(n.id, leaf(n));
+  const g = leaf(dir(type(14).at)[0]);
+  if (b.readUInt16LE(g.off + 2) !== 1) throw new Error('its icon group is no icon group');
+  const group = [];
+  for (let i = 0, n = b.readUInt16LE(g.off + 4); i < n; i++) {
+    const e = g.off + 6 + i * 14, id = b.readUInt16LE(e + 12);
+    if (!images.has(id)) throw new Error(`its icon group names image ${id}, which is not there`);
+    group.push({ e, w: b[e] || 256, h: b[e + 1] || 256, img: images.get(id) });
+  }
+  return group;
+}
+// The images of an .ico file: [{ w, h, head (the 8 bytes a group entry shares with it), data }].
+function icoImages(ico) {
+  if (ico.readUInt16LE(0) !== 0 || ico.readUInt16LE(2) !== 1) throw new Error('not an .ico file');
+  const out = [];
+  for (let i = 0, n = ico.readUInt16LE(4); i < n; i++) {
+    const e = 6 + i * 16, size = ico.readUInt32LE(e + 8), off = ico.readUInt32LE(e + 12);
+    if (off + size > ico.length) throw new Error('the .ico file ends early');
+    out.push({ w: ico[e] || 256, h: ico[e + 1] || 256, head: ico.subarray(e, e + 8), data: ico.subarray(off, off + size) });
+  }
+  return out;
+}
+// Pangmote's icon in the program (2026-12-02: Windows' search showed Pangmote.exe with Electron's icon, and so did
+// Explorer, Task Manager and every shortcut without an icon of its own, such as the one Windows makes when the program
+// is pinned to Start): each image of app/icon.ico goes into the slot of Electron's image of the same size. Electron's
+// are larger (BMP images of 1-12 KB and a PNG of 19 KB for 16, 32, 48 and 256 pixels, against PNGs of 0.6-3.5 KB
+// here), so each goes in where Electron's was, the rest of the slot zeroed, its data entry and the group's entry
+// given its size and format: nothing in the resource section moves, as with the version strings.
+function brandIcon(b, ico) {
+  const ours = icoImages(ico), group = exeIcon(b), used = new Set();
+  for (const g of group) {
+    const m = ours.find((o) => o.w === g.w && o.h === g.h);
+    if (!m) throw new Error(`app/icon.ico has no ${g.w}x${g.h} image for the program's icon`);
+    if (m.data.length > g.img.size) throw new Error(`the ${g.w}x${g.h} image of app/icon.ico (${m.data.length} bytes) is larger than Electron's (${g.img.size})`);
+    b.fill(0, g.img.off, g.img.off + g.img.size);
+    m.data.copy(b, g.img.off);
+    b.writeUInt32LE(m.data.length, g.img.entry + 4);
+    m.head.copy(b, g.e); // width, height, colours, reserved, planes, bits per pixel
+    b.writeUInt32LE(m.data.length, g.e + 8);
+    used.add(m);
+  }
+  if (used.size !== ours.length) throw new Error(`the program's icon has ${group.length} sizes, app/icon.ico ${ours.length}`);
+  // Read back what Windows will take.
+  for (const g of exeIcon(b)) {
+    const m = ours.find((o) => o.w === g.w && o.h === g.h);
+    if (!m || !b.subarray(g.img.off, g.img.off + g.img.size).equals(m.data)) throw new Error(`the ${g.w}x${g.h} image would not be Pangmote's`);
+  }
+}
 function brandExe(file) {
   const b = fs.readFileSync(file);
+  brandIcon(b, fs.readFileSync(path.join(ROOT, 'app', 'icon.ico')));
   const found = versionStrings(b);
   for (const [key, value] of Object.entries(BRAND)) {
     if (!found[key]) throw new Error(`${path.basename(file)}: no ${key} in its version resource`);
@@ -248,4 +323,4 @@ if (require.main === module) {
   } catch (e) { console.error('packaging failed: ' + e.message); process.exit(1); }
 }
 
-module.exports = { pack, brandExe, exeOnly, shellInfo, SHELL_REV };
+module.exports = { pack, brandExe, brandIcon, exeIcon, icoImages, exeOnly, shellInfo, SHELL_REV };
