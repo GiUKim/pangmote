@@ -1,0 +1,8 @@
+{
+  "ko": [
+    "휴대폰(Android 앱)의 키보드로 입력할 때, 어떤 키를 눌러도 같은 글자(예: g)가 입력되던 문제를 고쳤습니다. 화면 페이지가 키보드가 쓰는 입력 칸을 입력 도중에 비웠는데, 자기 쪽 글자 사본을 따로 가진 키보드(삼성 키보드 등)는 이때 엉뚱한 글자를 보낼 수 있습니다. 이제 입력 칸은 키보드가 열려 있는 동안 손대지 않습니다"
+  ],
+  "en": [
+    "Typing with a phone's keyboard (the Android app) should no longer turn every key into the same letter (such as g). The page emptied the field the keyboard types into while it was in use, and a keyboard that keeps its own copy of the text (Samsung Keyboard and others) can then send wrong letters. The field is now left alone while the keyboard is open"
+  ]
+}
