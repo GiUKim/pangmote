@@ -1,0 +1,10 @@
+{
+  "ko": [
+    "같은 공유기의 Wi-Fi에 있는 휴대폰(Android 앱)도 같은 망 모드로 연결됩니다: Windows 호스트가 화면을 그래픽 카드에서 바로 인코딩해 보내므로, 지연이 줄고 호스트의 CPU를 덜 씁니다. 이전에는 휴대폰이 스스로 고른 코덱 때문에 이 모드가 적용되지 않았습니다",
+    "PC 앞에서 QR 코드로 추가한 휴대폰은 추가한 다음 첫 접속부터 같은 망 모드로 연결됩니다(이전에는 세 번째 접속부터)"
+  ],
+  "en": [
+    "Phones (the Android app) on the host's Wi-Fi now get the same-network mode too: a Windows host encodes the screen straight on the graphics card, with less delay and less of the host's processor. Before, the codec the phone picked for itself kept the mode off",
+    "A phone added with the QR code at the PC uses the same-network mode from its first connection after that (before, from the third)"
+  ]
+}
