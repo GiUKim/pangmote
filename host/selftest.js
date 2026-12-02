@@ -2289,15 +2289,19 @@ window.mrShell = {
         await idle();
         const back = await appPage('', paired);
         const [backIn, bv] = await back.guntil((x) => x.state === 'connected', 30);
+        // The pairing session's path (here this PC's own network) counts for the device's next connection, which is
+        // predicted by the device's id: a phone added on the host's Wi-Fi gets the same-network mode from then on.
+        const backLan = await hjs('session ? { guess: session.lanGuess || "", dev: session.lanKey === "dev:" + session.route.id } : null');
         await back.close();
         const devList = await hjs('hostApi.devices.list().then((r) => (r && r.list ? r.list : []))');
         const dev = paired && devList.find((d) => d.id === paired.id);
         const viaQr = await hjs('hostApi.accessLog().then((l) => (Array.isArray(l) ? l : []).filter((e) => e.via === "qr").map((e) => e.ev).join(","))');
         await hjs(`qrClose(true); qrAllowed = () => hostApi.qrAllowed(); ${paired ? `hostApi.devices.remove(${JSON.stringify(paired.id)})` : '1'}`);
-        check('a phone added with the QR code of "휴대폰 추가": never during a remote session, a visit with the code turned away, the app let in without a card and given a device token it sees working, the code then used and replaced, the phone back with its token alone',
+        check('a phone added with the QR code of "휴대폰 추가": never during a remote session, a visit with the code turned away, the app let in without a card and given a device token it sees working, the code then used and replaced, the phone back with its token alone, expected on the network the pairing ran on',
           duringRemote.why === 'remote' && !duringRemote.open && shown.open && shown.svg && /^[0-9A-Z]{12}$/.test(shown.code) && visitOut && apIn && paired && /^[0-9a-f]{16}$/.test(paired.id)
-            && nextQr.code && nextQr.code !== shown.code && nextQr.done === 'Test phone' && usedOut && backIn && dev && dev.name === 'Test phone' && /approved/.test(viaQr) && /connect/.test(viaQr),
-          JSON.stringify({ duringRemote, shown: { open: shown.open, svg: shown.svg, code: !!shown.code }, visit: vv && vv.denied, app: av, next: { changed: nextQr.code !== shown.code, done: nextQr.done }, again: uv && uv.denied, back: bv, device: dev ? dev.name : null, viaQr }));
+            && nextQr.code && nextQr.code !== shown.code && nextQr.done === 'Test phone' && usedOut && backIn && dev && dev.name === 'Test phone' && /approved/.test(viaQr) && /connect/.test(viaQr)
+            && backLan && backLan.dev && backLan.guess === 'seen',
+          JSON.stringify({ duringRemote, shown: { open: shown.open, svg: shown.svg, code: !!shown.code }, visit: vv && vv.denied, app: av, next: { changed: nextQr.code !== shown.code, done: nextQr.done }, again: uv && uv.denied, back: bv, backLan, device: dev ? dev.name : null, viaQr }));
       }
 
       if (SHELL_CHECK) {

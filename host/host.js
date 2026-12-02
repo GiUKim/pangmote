@@ -571,7 +571,7 @@ function lanFollowUp(s, rep, enc) {
     if (p != null) {
       const lan = p === 'lan';
       s.path = lan ? 'lan' : 'wan';
-      if (lan) lanSeenSet(s.lanKey, true);
+      if (lan) { lanSeenSet(s.lanKey, true); lanSeenSet(s.devKey, true); }
       else if (s.lanGuess === 'seen') lanSeenSet(s.lanKey, false);
       if (!lan && s.codecFrom === 'lan') log(t('같은 망으로 예상했지만 이 연결은 같은 망 밖을 거칩니다 — 다음 연결부터는 기본 방식으로 보냅니다'));
       if (lan && !s.lanGuess && lanModeOn() && (s.codecFrom === 'auto' || s.codecFrom === 'phone')) log(t('같은 망 연결입니다 — 다음 연결부터 그래픽카드의 H.264로 보냅니다'));
@@ -1012,6 +1012,10 @@ async function pairDevice(s) {
     return;
   }
   txTo(s, { t: 'device', ok: true, id: r.id, secret: r.secret });
+  // The device's next connection is predicted by its id (lanKeyOf), not by this page's key: what this session learns
+  // about the path counts for it too. A phone is mostly added at the PC, on its Wi-Fi.
+  s.devKey = 'dev:' + r.id;
+  if (s.path === 'lan') lanSeenSet(s.devKey, true);
   log(p.pc ? t('{0}을(를) 기기로 등록했습니다 — 다음부터 키 없이 접속합니다', p.pc) : t('이 클라이언트 앱을 기기로 등록했습니다 — 다음부터 키 없이 접속합니다'));
   if (s.route.kind === 'qr') { qrDone = { name: p.pc || '?', at: Date.now() }; qrPaint(); }
 }

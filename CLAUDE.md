@@ -843,10 +843,16 @@ the client app instead).
       from the card. It goes as `prefer` now and `pickCodec` takes it after this mode (`codecFrom: 'phone'` elsewhere;
       the 진단 report says "휴대폰 기본값"). Page and host change together (the host serves the page). The Android app pairs
       with a device token, so its next connection is predicted by its device's id ('seen'); its first one, through the
-      public relay (the app has no loader for the relay for the network), is read and remembered. A path on the network's
+      public relay (the app has no loader for the relay for the network), is read and remembered. A session that pairs a
+      device (the QR code's, or a client app's with the key) remembers its path under the new device's id as well
+      (`s.devKey`): it was kept under the page's key only, which the device's connections never ask for, so a phone added
+      at the PC on its Wi-Fi got the mode from its third connection; now from its first with the token. The very first
+      session keeps the codec chosen with its offer (no reconnect for that), while its picture already goes the direct way
+      on the network (WebRTC's own choice of path). A path on the network's
       addresses that answers late (`lanPath` 'far': a phone's radio now and then) counts as away only after three readings
       (6 s), one quick answer meanwhile making it the network's. Checked by the self-test (`pickCodec` and `lanFollowUp`
-      with a stand-in session); not yet with a real phone on a real Wi-Fi.
+      with a stand-in session; the QR check: the phone back with its token is expected on the network its pairing ran
+      on); not yet with a real phone on a real Wi-Fi.
     - Once connected, every stats reading until it is known: `lanPath` reads the pair in use. This host's end must be one of
       its own private addresses (candidate type 'host'), the client's no TURN server, the round trip 8 ms at most (three readings
       when only that is missing). The
