@@ -1431,15 +1431,30 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         await run('pinch', async () => { P('pointerdown', 11, .45, .5); P('pointerdown', 12, .55, .5); P('pointermove', 11, .35, .5); P('pointermove', 12, .65, .5); P('pointerup', 12, .65, .5); P('pointerup', 11, .35, .5); });
         out.zoom = +(mainView.zoom || 1).toFixed(2);
         document.getElementById('zoomBtn').click();
-        // The phone keyboard: what changes in the hidden field goes over; Backspace also when only the
-        // kept space is left; a key-row Ctrl makes the next letter a shortcut.
-        const k = document.getElementById('kbd'), type = (val, inputType) => { k.value = val; k.dispatchEvent(new InputEvent('input', { inputType })); };
-        await run('kbd', async () => { type(' 한글a', 'insertText'); type(' 한글', 'deleteContentBackward'); type(' 한', 'deleteContentBackward'); type(' ', 'deleteContentBackward'); type('', 'deleteContentBackward'); });
-        out.kept = JSON.stringify(k.value);
+        // The phone keyboard: what changes in the hidden field goes over; Backspace also into the spaces the
+        // field starts with, and as a key once nothing is left before the caret; a key-row Ctrl makes the next
+        // letter a shortcut. The page never writes into the field while it has the focus (a keyboard that keeps
+        // its own copy of the text, Samsung's, then typed wrong letters: a tester's report, 2026-12-02): not after
+        // 80 characters, not when its spaces are gone; it starts afresh once the focus left it.
+        const k = document.getElementById('kbd'), K = KBD_KEEP, type = (val, inputType) => { k.value = val; k.dispatchEvent(new InputEvent('input', { inputType })); };
+        openKbd();
+        await run('kbd', async () => { type(K + '한글a', 'insertText'); type(K + '한글', 'deleteContentBackward'); type(K + '한', 'deleteContentBackward'); type(K, 'deleteContentBackward'); type(K.slice(1), 'deleteContentBackward'); });
+        out.kept = k.value === K.slice(1);
+        await run('lines', async () => { type(K.slice(1) + 'git branch -a\\n'.repeat(8), 'insertText'); });
+        out.linesKept = k.value.length === K.length - 1 + 14 * 8;
+        type(K.slice(1), 'deleteContentBackward'); type('', 'deleteContentBackward');
+        await run('past', async () => {
+          k.setSelectionRange(0, 0);
+          k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', code: '', keyCode: 8, bubbles: true, cancelable: true }));
+          k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified', keyCode: 229, bubbles: true, cancelable: true }));
+        });
+        out.focused = document.activeElement === k;
+        k.blur();
+        out.fresh = k.value === K;
         await run('ctrl', async () => {
           const ctrl = [...document.getElementById('keyrow').children].find((b) => b.dataset.code === 'ControlLeft');
           ctrl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-          type(' c', 'insertText');
+          type(K + 'c', 'insertText');
         });
         out.kbdTrace = window.__rd.trace;
         window.__rd.trace = null;
@@ -1449,7 +1464,8 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       const typed = input.simulate([{ x: 0, y: 0, width: 1920, height: 1080 }], [{ t: 'text', s: '한글 a' }]).log.find((e) => e.text);
       const ok = same(t.tap, ['md0', 'mu0']) && same(t.long, ['md2', 'mu2']) && t.drag[0] === 'md0' && t.drag.includes('mm') && t.drag[t.drag.length - 1] === 'mu0'
         && t.swipe.includes('mw+') && !t.swipe.some((x) => /^m[du]/.test(x)) && !t.pinch.some((x) => /^m[du]/.test(x)) && t.zoom > 1.2
-        && same(t.kbd, ['text', 'kd', 'ku', 'kd', 'ku', 'kd', 'ku', 'kd', 'ku']) && t.kept === '" "' && same(t.ctrl, ['kd', 'kd', 'ku', 'ku']) && typed && typed.text === '한글 a';
+        && same(t.kbd, ['text', 'kd', 'ku', 'kd', 'ku', 'kd', 'ku', 'kd', 'ku']) && t.kept && t.linesKept && same(t.lines, Array(8).fill(['text', 'kd', 'ku']).flat())
+        && same(t.past, ['kd', 'ku']) && t.focused && t.fresh && same(t.ctrl, ['kd', 'kd', 'ku', 'ku']) && typed && typed.text === '한글 a';
       // The trackpad (a phone's way, 2026-11-26): a finger moves the host's pointer by how far it moves (no click), a
       // tap clicks where the pointer is (not where the finger is) and asks whether a text caret came up there; a long
       // press let go is the right button, moved on it drags; two fingers moved together scroll, tapped are the right
@@ -1810,8 +1826,8 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       // (Going into it takes every window of the client app: --shell-check, on the real screens.)
       check('leaving fullscreen leaves it in every window (the toolbar\'s button, Ctrl+Alt+Enter, another window\'s small menu)',
         fa.button === 1 && fa.shortcut === 1 && fa.fromOther === 1, JSON.stringify(fa));
-      check('a phone: tap, long press, hold and drag, swipe, pinch; its keyboard (Hangul, Backspace, key-row Ctrl); the host types the characters', ok,
-        `tap ${t.tap} | long ${t.long} | drag ${t.drag} | swipe ${t.swipe} | pinch ${t.pinch.join(',') || 'nothing sent'}, zoom ${t.zoom} | kbd ${t.kbd} kept ${t.kept} | ctrl ${t.ctrl} | host typed ${typed ? 'yes' : 'no'}`);
+      check('a phone: tap, long press, hold and drag, swipe, pinch; its keyboard (Hangul, Backspace, past the start, key-row Ctrl; the field never rewritten while it has the focus); the host types the characters', ok,
+        `tap ${t.tap} | long ${t.long} | drag ${t.drag} | swipe ${t.swipe} | pinch ${t.pinch.join(',') || 'nothing sent'}, zoom ${t.zoom} | kbd ${t.kbd} kept ${t.kept} lines ${t.linesKept}/${t.lines.length} past ${t.past} focused ${t.focused} fresh ${t.fresh} | ctrl ${t.ctrl} | host typed ${typed ? 'yes' : 'no'}`);
     }
 
     if (INPUT_CHECK) {
@@ -2073,6 +2089,9 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         let [in2b, s2b] = await l2b.nuntil((x) => !!x.relay, 20);
         const took2b = Date.now() - t2b;
         check('same network: an address that never answers costs a moment only (the public relay is asked alongside)', in2b && s2b.relay === 'main' && took2b < 3500, `${took2b} ms, ${JSON.stringify(s2b)}`);
+        // Its session up before its window goes: one closed while the host still negotiates kept the host's status at
+        // "연결 협상 중…" for the 30 s the host waits (the check below read it; seen in runs without --client-app-check).
+        await l2b.nuntil((x) => x.state === 'connected', 20);
         await l2b.close();
         // This network only: the public relay is left; the QR card says why it is off; then back.
         await sleep(3500); // turning on is refused for 3 s after a session (main.js remoteNow): not in an isolated run, but the page settles

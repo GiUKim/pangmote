@@ -1472,9 +1472,18 @@ the client app instead).
   self-test traces the gestures and the keyboard with a made-up host answer; `--caret-check` (a test PC: a window
   takes the focus) asks a separate Electron program for real: passed in the test VM (Windows, UI Automation, the field
   found on the second look) and on the Linux PC (a display of its own with an ibus daemon of its own, Electron 45.3.4,
-  found on the first). Not tried on a real phone yet. The phone's keyboard types into a hidden textarea (`#kbd`) that always keeps one space so
+  found on the first). Not tried on a real phone yet. The phone's keyboard types into a hidden textarea (`#kbd`) that starts with 24 spaces so
   Backspace has something to delete; what changes there goes as `text` (characters, Hangul composition
-  included) or Backspace/Enter/Tab keys. The host types `text` with `KEYEVENTF_UNICODE` on Windows; on
+  included) or Backspace/Enter/Tab keys. **The page never writes into it while it has the focus** (a tester's report,
+  2026-12-02, Android app to a Windows host, Samsung Keyboard: "whatever key, a g comes out, the space bar too, now and
+  then right"): it used to empty the field every 80 characters and whenever its one space was deleted, under the
+  keyboard's feet, and a keyboard that keeps its own copy of the text (Samsung's does: a page that emptied its field got
+  the last word back in front of the next letter, a known report) then changes text that is no longer there. Now the
+  field is emptied only on `blur` and before the page focuses it (a new input session either way); past its spaces a
+  Backspace comes from the keyboard as a key (`keydown` with nothing before the caret) and goes as one. Checked by the
+  self-test (no rewrite after 112 characters or with the spaces gone, the key past the start, afresh after blur); the
+  real Samsung Keyboard not yet (no such phone here: a test page that runs the old and the new field side by side and
+  logs what the keyboard does was given to the user). The host types `text` with `KEYEVENTF_UNICODE` on Windows; on
   X11 with keycodes lent to the characters' keysyms (see the Linux gotchas). A key row offers Esc, Tab, sticky Ctrl/Alt/Shift/Win (for the next
   key), arrows, Home/End, PgUp/PgDn, Del, F5. Without the person's own codec choice a phone asks for
   H.264 unless `MediaCapabilities` says it decodes AV1 power-efficiently (the hello's `prefer`, which the host takes after

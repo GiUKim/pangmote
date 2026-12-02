@@ -1966,10 +1966,17 @@ $('zoomBtn').onclick = () => { mainView.zoom = 1; layout(mainView); $('zoomBtn')
 
 // The phone's own keyboard. It types into a hidden text field; what changes there is sent as
 // characters ('text': the host types them as such, Hangul included, whatever its keyboard layout),
-// deletions as Backspace. The field always keeps one space, so that Backspace has something to delete
+// deletions as Backspace. The field starts with some spaces, so that Backspace has something to delete
 // (an empty field reports nothing). While a word or a Hangul syllable is still being composed, the
 // host gets every step and its corrections, as on a PC.
-const KBD_KEEP = ' ';
+// The page never writes into the field while it has the focus (2026-12-02, a tester's report: typing from
+// a phone, "whatever key, a g comes out, the space bar too, now and then right"; Samsung Keyboard). It used
+// to empty the field every 80 characters and whenever its first space was deleted, under the keyboard's
+// feet: a keyboard that keeps its own copy of the text (Samsung's does) then goes on from text that is no
+// longer there, and what it changes next is not what was typed. Emptied only while it has no focus (the
+// keyboard down, another program in front), when a keyboard starts afresh anyway. Past the spaces, a
+// Backspace comes as a key (keyboards send one when nothing is left before the caret) and goes as one.
+const KBD_KEEP = ' '.repeat(24);
 let kbdPrev = KBD_KEEP;
 const mods = new Set(); // modifiers held from the key row for the next key (one key, then they let go)
 const kbd = $('kbd');
@@ -2003,9 +2010,12 @@ kbd.addEventListener('input', (e) => {
   for (let n = [...kbdPrev.slice(p)].length; n > 0; n--) tapKey('Backspace');
   if (now.length > p) typeOut(now.slice(p));
   kbdPrev = now;
-  if (!e.isComposing && (now.length > 80 || !now.startsWith(KBD_KEEP))) { kbd.value = kbdPrev = KBD_KEEP; }
 });
-kbd.addEventListener('compositionend', () => setTimeout(() => { if (kbd.value.length > 80) kbd.value = kbdPrev = KBD_KEEP; }));
+kbd.addEventListener('keydown', (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  // Nothing before the caret to delete here: the host's text goes on being deleted.
+  if (e.key === 'Backspace' && kbd.selectionStart === 0 && kbd.selectionEnd === 0) { e.preventDefault(); tapKey('Backspace'); }
+});
 // A tap would first move the focus from the hidden text field to the button, and the keyboard could
 // then never be closed with it: the press keeps the focus where it is (as the key row does).
 let kbdWasOpen = false;
@@ -2083,6 +2093,7 @@ function revealCaret(view) {
 }
 // The keyboard went down: a zoom that came with it goes too, unless the person zoomed since.
 kbd.addEventListener('blur', () => {
+  kbd.value = kbdPrev = KBD_KEEP; // no keyboard works on it now: it starts afresh at the next focus (see KBD_KEEP)
   kbdAuto = false;
   const view = mainView, a = view && view.autoZoom;
   if (view) { view.caret = null; view.autoZoom = null; }
