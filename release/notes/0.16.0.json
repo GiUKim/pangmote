@@ -1,12 +1,14 @@
 {
   "ko": [
     "Windows 작업 표시줄에 Pangmote 아이콘 대신 빈 파일 모양이 나오던 문제를 고쳤습니다: Windows가 프로그램을 고정할 때 만든 예전 바로가기(MyRemote, 이름이 바뀌면서 없어진 프로그램을 가리킴)를 앱이 시작할 때 바로잡습니다",
-    "Pangmote.exe 자체에 Pangmote 아이콘이 들어갑니다: Windows 검색, 탐색기, 작업 관리자에 Electron 아이콘이 나오던 것을 고쳤습니다. 이를 위해 Windows 앱은 원격 접속이 없을 때 새 패키지를 한 번 내려받아 교체합니다(약 120 MB)",
-    "Linux: GNOME의 Wayland 세션(Ubuntu의 기본 세션)에서도 호스트가 동작합니다. 묻는 창 없이 GNOME 자체의 원격 데스크톱 기능으로 화면을 보내고 입력하며, 접속 중에는 화면 오른쪽 위에 화면 공유 표시가 뜹니다. 아직 화면·마우스·키보드만 됩니다(클립보드, 파일 끌어 놓기, 소리, 원래 커서 모양은 X11 세션에서)"
+    "Pangmote.exe 자체에 Pangmote 아이콘이 들어갑니다: Windows 검색, 탐색기, 작업 관리자에 Electron 아이콘이 나오던 것을 고쳤습니다",
+    "Linux: GNOME의 Wayland 세션(Ubuntu의 기본 세션)에서도 호스트가 동작합니다. 묻는 창 없이 GNOME 자체의 원격 데스크톱 기능으로 화면을 보내고 입력하며, 접속 중에는 화면 오른쪽 위에 화면 공유 표시가 뜹니다. 아직 화면·마우스·키보드만 됩니다(클립보드, 파일 끌어 놓기, 소리, 원래 커서 모양은 X11 세션에서)",
+    "이 두 가지를 위해 설치된 앱은 원격 접속이 없을 때 새 설치 묶음을 한 번 내려받아 교체합니다(Windows 약 120 MB, Linux 약 140 MB)"
   ],
   "en": [
     "Fixed the blank page that Windows' taskbar showed instead of Pangmote's icon: the app now corrects, when it starts, the older shortcuts Windows made when the program was pinned (MyRemote, pointing at the program the rename took away)",
-    "Pangmote.exe itself carries Pangmote's icon: Windows' search, Explorer and Task Manager showed Electron's. For this, Windows apps download the new package once, while nobody is connected (about 120 MB)",
-    "Linux: the host now also runs in GNOME's Wayland session (Ubuntu's default). It sends the screen and takes input through GNOME's own remote desktop feature, with no dialog; GNOME shows its screen-sharing indicator at the top right while connected. Screen, mouse and keyboard only for now (clipboard, dragged files, sound and the real pointer shape need the X11 session)"
+    "Pangmote.exe itself carries Pangmote's icon: Windows' search, Explorer and Task Manager showed Electron's",
+    "Linux: the host now also runs in GNOME's Wayland session (Ubuntu's default). It sends the screen and takes input through GNOME's own remote desktop feature, with no dialog; GNOME shows its screen-sharing indicator at the top right while connected. Screen, mouse and keyboard only for now (clipboard, dragged files, sound and the real pointer shape need the X11 session)",
+    "For these two, installed apps download the new package once, while nobody is connected (about 120 MB on Windows, 140 MB on Linux)"
   ]
 }

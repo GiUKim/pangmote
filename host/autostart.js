@@ -13,7 +13,8 @@
 //    updated in place while it is wanted, never made anew, so that choice stays.
 //  - Linux: $XDG_CONFIG_HOME/autostart/pangmote.desktop (XDG autostart: GNOME, KDE, Xfce, ...), through pangmote.sh.
 //    It starts nothing in a Wayland session of a desktop other than GNOME (the launcher would say at every sign-in that
-//    it cannot run there); GNOME on Wayland is taken from 2026-12-01 (platform/mutter.js).
+//    it cannot run there); GNOME on Wayland is taken from 2026-12-01 (platform/mutter.js), when the package's own
+//    launcher takes it (takesGnomeWayland).
 //    `Hidden=true` or `X-GNOME-Autostart-enabled=false` written by the desktop's own startup settings is kept.
 // Only the installed app (a source folder is a developer's) and never in an isolated run: the callers check.
 // Electron-free, so that release/test-autostart.js can run it in plain Node.
@@ -64,10 +65,18 @@ function parseExec(v) {
   return out.map((a) => a.replace(/\u0000/g, '%'));
 }
 // In a Wayland session of a desktop other than GNOME the launcher stops with a message (X11 or GNOME's own remote desktop
-// API are needed): at sign-in it then says nothing.
+// API are needed): at sign-in it then says nothing. The launcher, pangmote.sh, runs the checks of the code its package
+// came with (resources/app/bundle/host/linux-launch.sh beside it), not those of an update: a package from before
+// 2026-12-01 turns GNOME's Wayland session away too, with a message at every sign-in, so its entry starts nothing in
+// any Wayland session (GUARD_X11) until a newer package takes its place (the entry is put in step at every start).
 const GUARD = 'case "$XDG_SESSION_TYPE:$XDG_CURRENT_DESKTOP" in wayland:*GNOME*) ;; wayland:*) exit 0 ;; esac; exec "$0" "$@"';
-function desktopEntry({ launcher, args, iconDir, keep }) {
-  const exec = ['sh', '-c', GUARD, launcher, ...args].map(execArg).join(' ');
+const GUARD_X11 = 'test "$XDG_SESSION_TYPE" = wayland || exec "$0" "$@"';
+// Whether the launcher takes GNOME's Wayland session: the checks it runs know GNOME (is_gnome).
+function takesGnomeWayland(launcher) {
+  try { return /^is_gnome\(\)/m.test(fs.readFileSync(path.posix.join(path.posix.dirname(launcher), 'resources', 'app', 'bundle', 'host', 'linux-launch.sh'), 'utf8')); } catch { return false; }
+}
+function desktopEntry({ launcher, args, iconDir, keep, gnomeWayland = true }) {
+  const exec = ['sh', '-c', gnomeWayland ? GUARD : GUARD_X11, launcher, ...args].map(execArg).join(' ');
   return ['[Desktop Entry]', 'Type=Application', 'Name=Pangmote', `Comment=${ABOUT}`, `Exec=${exec}`,
     ...(iconDir ? [`Icon=${path.posix.join(iconDir, 'icon.png')}`] : []), 'Terminal=false', 'X-Pangmote-Autostart=1', ...keep, ''].join('\n');
 }
@@ -104,7 +113,7 @@ function sync({ platform = process.platform, settings, appData, configHome, exec
   }
   let old = '';
   if (there) { try { old = fs.readFileSync(file, 'utf8'); } catch {} }
-  const text = desktopEntry({ launcher, args: want.args, iconDir, keep: offLines(old) });
+  const text = desktopEntry({ launcher, args: want.args, iconDir, keep: offLines(old), gnomeWayland: takesGnomeWayland(launcher) });
   if (text === old) return { state: want.face, changed: false, file };
   fs.mkdirSync(path.posix.dirname(file), { recursive: true });
   const tmp = `${file}.tmp-${process.pid}`;
@@ -113,4 +122,4 @@ function sync({ platform = process.platform, settings, appData, configHome, exec
   return { state: want.face, changed: true, file };
 }
 
-module.exports = { plan, status, sync, places, desktopEntry, execArg, parseExec, offLines, HOST_ARGS, START_ARGS, GUARD };
+module.exports = { plan, status, sync, places, desktopEntry, takesGnomeWayland, execArg, parseExec, offLines, HOST_ARGS, START_ARGS, GUARD, GUARD_X11 };

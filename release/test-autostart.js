@@ -75,9 +75,25 @@ const execOf = (text) => A.parseExec((/^Exec=(.*)$/m.exec(text) || [])[1] || '')
   const go = (settings, l = launcher) => A.sync({ platform: 'linux', settings, configHome, execPath: path.posix.join(path.posix.dirname(l), 'pangmote'), launcher: l, iconDir: path.posix.join(path.posix.dirname(l), 'resources/app') });
   let r = go({ atLogin: 'host' });
   const text = fs.readFileSync(entryFile, 'utf8'), argv = execOf(text);
-  ok('Linux: the entry is made, through pangmote.sh, as the host at sign-in',
+  ok('Linux: the entry is made, through pangmote.sh, as the host at sign-in (a launcher whose checks cannot be read: nothing in any Wayland session)',
     r.changed && r.state === 'host' && path.resolve(r.file) === path.resolve(entryFile) && /^\[Desktop Entry\]\nType=Application\nName=Pangmote\n/.test(text) && /^Icon=\/home\/you\/Pangmote\/resources\/app\/icon\.png$/m.test(text) && /^Terminal=false$/m.test(text)
-    && JSON.stringify(argv) === JSON.stringify(['sh', '-c', A.GUARD, launcher, '--host', '--autostart']), JSON.stringify(argv));
+    && JSON.stringify(argv) === JSON.stringify(['sh', '-c', A.GUARD_X11, launcher, '--host', '--autostart']), JSON.stringify(argv));
+  // The guard follows the checks the launcher runs (the package's own code beside it): GNOME on Wayland only when
+  // they take it. A package from before turns it away with a message, which must not come at every sign-in.
+  {
+    const pkg = path.join(tmp, 'pkg-new'), checks = path.join(pkg, 'resources', 'app', 'bundle', 'host', 'linux-launch.sh');
+    fs.mkdirSync(path.dirname(checks), { recursive: true });
+    fs.writeFileSync(checks, '#!/usr/bin/env bash\nis_gnome() {\n  case "${XDG_CURRENT_DESKTOP:-}" in *GNOME*) return 0 ;; esac; return 1\n}\n');
+    const l = path.join(pkg, 'pangmote.sh').split(path.sep).join('/');
+    go({ atLogin: 'host' }, l);
+    const withGnome = execOf(fs.readFileSync(entryFile, 'utf8'))[2];
+    fs.writeFileSync(checks, '#!/usr/bin/env bash\n# Only X11 sessions are supported\n');
+    const r2 = go({ atLogin: 'host' }, l), before = execOf(fs.readFileSync(entryFile, 'utf8'))[2];
+    ok('Linux: GNOME on Wayland in the entry only when the package\'s own launcher takes it (an older package: nothing in any Wayland session)',
+      A.takesGnomeWayland(l) === false && withGnome === A.GUARD && before === A.GUARD_X11 && r2.changed, JSON.stringify({ withGnome, before }));
+    fs.rmSync(pkg, { recursive: true, force: true });
+    go({ atLogin: 'host' }); // back to the entry the next checks start from
+  }
   ok('Linux: the same again writes nothing', !go({ atLogin: 'host' }).changed);
   r = go({ atLogin: 'start' });
   ok('Linux: the host turned off: the start screen', r.changed && JSON.stringify(execOf(fs.readFileSync(entryFile, 'utf8')).slice(3)) === JSON.stringify([launcher, '--client', '--launcher']));
@@ -105,7 +121,9 @@ if (process.platform === 'linux') {
   const dir = path.join(tmp, 'real'), launcher = path.join(dir, 'odd dir $x "q" 100%', 'pangmote.sh'), out = path.join(dir, 'ran.json');
   fs.mkdirSync(path.dirname(launcher), { recursive: true });
   fs.writeFileSync(launcher, `#!/bin/sh\nexec "${process.execPath}" -e 'require("fs").writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(1)))' -- "$@"\n`, { mode: 0o755 });
-  const home = path.join(dir, 'config');
+  const home = path.join(dir, 'config'), checks = path.join(path.dirname(launcher), 'resources', 'app', 'bundle', 'host', 'linux-launch.sh');
+  fs.mkdirSync(path.dirname(checks), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, '..', 'host', 'linux-launch.sh'), checks); // the launcher's checks: this code's, which take GNOME on Wayland
   A.sync({ platform: 'linux', settings: { atLogin: 'host' }, configHome: home, execPath: path.join(path.dirname(launcher), 'pangmote'), launcher, iconDir: '' });
   const file = path.join(home, 'autostart', 'pangmote.desktop');
   const argv = execOf(fs.readFileSync(file, 'utf8'));
@@ -117,6 +135,16 @@ if (process.platform === 'linux') {
   const x11 = run('x11'), wl = run('wayland', 'KDE'), wlGnome = run('wayland', 'ubuntu:GNOME');
   ok('Linux: run through sh in an X11 session, the launcher gets --host --autostart', x11 && JSON.stringify(x11.slice(-2)) === '["--host","--autostart"]', JSON.stringify(x11));
   ok('Linux: in a Wayland session of another desktop nothing starts; GNOME on Wayland starts it', wl === null && wlGnome && JSON.stringify(wlGnome.slice(-2)) === '["--host","--autostart"]', JSON.stringify(wlGnome));
+  {
+    fs.writeFileSync(checks, '#!/usr/bin/env bash\n# Only X11 sessions are supported\n'); // a package from before
+    A.sync({ platform: 'linux', settings: { atLogin: 'host' }, configHome: home, execPath: path.join(path.dirname(launcher), 'pangmote'), launcher, iconDir: '' });
+    const old = execOf(fs.readFileSync(file, 'utf8'));
+    const runOld = (sessionType, desktop) => { fs.rmSync(out, { force: true }); spawnSync(old[0], old.slice(1), { env: { ...process.env, XDG_SESSION_TYPE: sessionType, XDG_CURRENT_DESKTOP: desktop }, timeout: 20000 }); try { return JSON.parse(fs.readFileSync(out, 'utf8')); } catch { return null; } };
+    const oldX11 = runOld('x11', 'ubuntu:GNOME'), oldGnome = runOld('wayland', 'ubuntu:GNOME');
+    ok('Linux: with an older package\'s launcher GNOME on Wayland starts nothing either; X11 still starts it', oldGnome === null && oldX11 && JSON.stringify(oldX11.slice(-2)) === '["--host","--autostart"]', JSON.stringify({ oldX11, oldGnome }));
+    fs.copyFileSync(path.join(__dirname, '..', 'host', 'linux-launch.sh'), checks);
+    A.sync({ platform: 'linux', settings: { atLogin: 'host' }, configHome: home, execPath: path.join(path.dirname(launcher), 'pangmote'), launcher, iconDir: '' });
+  }
   // systemd's generator (GNOME on systemd starts autostart entries through it): its unit's ExecStart.
   const gen = ['/usr/lib/systemd/user-generators/systemd-xdg-autostart-generator', '/lib/systemd/user-generators/systemd-xdg-autostart-generator'].find((f) => fs.existsSync(f));
   if (gen) {

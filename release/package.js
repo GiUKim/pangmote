@@ -44,9 +44,10 @@ const signedExe = require('./signed-exe');
 // (a Windows checkout has CRLF), with the config and package.json without the release's version. Raise
 // SHELL_REV when this file changes what a package holds in another way (the exe's resources, what it copies).
 // 2: the program's new name (0.10.0: Pangmote.exe, pangmote, pangmote.sh, the exe's version strings).
-// 3, Windows only: Pangmote's icon in Pangmote.exe (brandIcon). A Linux package did not change, so its apps
-// fetch nothing for it.
-const SHELL_REV = process.platform === 'win32' ? 3 : 2;
+// 3: Pangmote's icon in Pangmote.exe (brandIcon); on Linux the package's own code, whose launcher checks pangmote.sh
+// runs (resources/app/bundle/host/linux-launch.sh), takes GNOME's Wayland session (the checks of an update are not
+// the ones pangmote.sh runs).
+const SHELL_REV = 3;
 function shellInfo({ shell, conf, electron, koffi }) {
   const h = crypto.createHash('sha256');
   for (const f of ['boot.js', 'core.js', 'updater.js', 'guard.js', 'pangmote.sh', 'icon.png', 'icon.ico']) {

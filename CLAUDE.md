@@ -1069,6 +1069,14 @@ the client app instead).
     native capture was given up after 4 s). `PANGMOTE_PW_DEBUG=1` logs opens and closes to the page's console.
   - `host/linux-launch.sh` and the sign-in entry (`autostart.js` `GUARD`) take GNOME on Wayland; other Wayland desktops
     are turned away as before. Started over ssh, a GNOME Wayland session of this user is used as an X11 one is.
+    **The installed app's launcher runs its package's checks, not an update's:** `app/pangmote.sh` sources
+    `resources/app/bundle/host/linux-launch.sh`, the built-in code's. An app on a package from before 0.16.0 with this
+    code from an update would still turn GNOME's Wayland session away, and its sign-in entry, letting GNOME on Wayland
+    through, would have shown that message at every sign-in (found while making 0.16.0). So the entry lets it through
+    only when the package's launcher knows GNOME (`takesGnomeWayland`: `is_gnome()` in that file; else `GUARD_X11`,
+    nothing in any Wayland session), and 0.16.0 raised `SHELL_REV` to 3 on Linux too (with Pangmote.exe's icon), so
+    installed Linux apps take its package once and with it this launcher. `release/test-autostart.js` runs both entries
+    through sh (28 on Ubuntu 24.04).
   - Checked: `release/test-dbus.js` (21: the wire format, a fake bus, mutter.js's session and what each input sends,
     wayland.js), the whole self-test on a headless GNOME 46 (Ubuntu 24.04, the Linux PC: `gnome-shell --headless --wayland
     --no-x11 --virtual-monitor 1920x1080` with PipeWire and WirePlumber on a session bus of its own, Electron with
@@ -1652,7 +1660,7 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
   for good (see "The name").
 - **Packages** (`release/package.js`) are made on the platform they are for, from
   `host/node_modules/electron/dist` (nothing else is downloaded): a folder to unpack and run
-  (`Pangmote.exe`, `./pangmote.sh`), zipped as `Pangmote-Windows-x64.zip` / `Pangmote-Linux-x64.tar.gz` holding a folder `Pangmote` (`MyRemote.exe`, `my-remote.sh`, `MyRemote-*` and `MyRemote/` up to 0.9.x; on Windows `Pangmote.exe`'s version resource is rewritten in place to say Pangmote instead of "Electron" by "GitHub, Inc.", which the firewall's prompt, Task Manager and a notification without a shortcut showed: `brandExe` in `release/package.js`, same-length UTF-16 values, no outside tool (installing one was refused by the permission check); from the release after 0.15.0 its icon too (`brandIcon`: Electron's one icon group of 16, 32, 48 and 256 pixels, each image's slot larger than the PNG of app/icon.ico that goes in, so it is rewritten in place as well; before, Windows' search, Explorer, Task Manager and shortcuts without an icon of their own showed Electron's; `SHELL_REV` 3 on Windows only, so every installed Windows app takes the new package once and Linux apps nothing); `test-app.js --packaged` checks the names Windows reads and the icon): no version in the names, so the README's download buttons (`.../releases/latest/download/<name>`) always fetch the newest and a self-updating folder is not named after an old version. No installer. Up to
+  (`Pangmote.exe`, `./pangmote.sh`), zipped as `Pangmote-Windows-x64.zip` / `Pangmote-Linux-x64.tar.gz` holding a folder `Pangmote` (`MyRemote.exe`, `my-remote.sh`, `MyRemote-*` and `MyRemote/` up to 0.9.x; on Windows `Pangmote.exe`'s version resource is rewritten in place to say Pangmote instead of "Electron" by "GitHub, Inc.", which the firewall's prompt, Task Manager and a notification without a shortcut showed: `brandExe` in `release/package.js`, same-length UTF-16 values, no outside tool (installing one was refused by the permission check); from 0.16.0 its icon too (`brandIcon`: Electron's one icon group of 16, 32, 48 and 256 pixels, each image's slot larger than the PNG of app/icon.ico that goes in, so it is rewritten in place as well; before, Windows' search, Explorer, Task Manager and shortcuts without an icon of their own showed Electron's; `SHELL_REV` 3, so every installed app takes the 0.16.0 package once: on Linux for the launcher's checks, below); `test-app.js --packaged` checks the names Windows reads and the icon): no version in the names, so the README's download buttons (`.../releases/latest/download/<name>`) always fetch the newest and a self-updating folder is not named after an old version. No installer. Up to
   0.9.7 no code signing: Windows SmartScreen warns at the first start ("Windows의 PC 보호", 추가 정보 -> 실행).
   **Code signing** (prepared 2026-11-24, SignPath's approval of the project pending): SmartScreen judges only the
   program started, `Pangmote.exe`, and Electron's program branded the same way is byte for byte the same in every
