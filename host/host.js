@@ -542,19 +542,33 @@ function lanPredict(hello, route) {
 }
 const lanModeOn = () => cfg.lanMode !== 'off' && !!cfg.hostOs && cfg.hostOs.os === 'windows' && !lanNoHw && cfg.capture !== 'engine' && !nativeOff() && !!api.nativeCapture();
 const privateAddr = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(a) || /^(f[cd][0-9a-f]{2}|fe80):/i.test(a);
-// Whether the connection runs on the local network: this host's end of the pair in use is one of its own private
-// addresses (not one a router or a TURN server stands for), the client's end is no TURN server, and the round trip is
-// that of a network (8 ms at most; Wi-Fi included). The client's address often hides behind an mDNS name, so this
-// host's side and the time decide. -> 'lan', 'far' (the addresses of one, the round trip longer), 'wan', or null (not
-// known yet).
-function lanPath(rep) {
+// Round-trip of a same-network path (seconds). 8 ms was Ethernet-only: a phone on this Wi-Fi is often 10–40 ms and
+// was read as away after three samples (2026-12-03 review), so same-network mode never stuck for phones. 50 ms covers
+// that Wi-Fi; above 150 ms is not a local network even with private addresses.
+const LAN_RTT = 0.05, FAR_RTT = 0.15;
+// This host's own IPv4 addresses as the LAN card lists them (hostname:port stripped): a company network on public
+// addresses is still this PC (lanrelay allows those subnets; privateAddr alone would miss them).
+const lanOwnIps = () => (lanNow && Array.isArray(lanNow.targets) ? lanNow.targets : [])
+  .map((t) => String(t).replace(/:\d+$/, '')).filter((a) => /^\d{1,3}(\.\d{1,3}){3}$/.test(a));
+// Whether the connection runs on the local network: this host's end of the pair in use is one of its own addresses
+// (private, or listed for the LAN relay, or the hello came through that relay), the client's end is no TURN server,
+// and the round trip is that of a network (LAN_RTT; Wi-Fi included). The client's address often hides behind an mDNS
+// name, so this host's side and the time decide. -> 'lan', 'far' (the addresses of one, the round trip longer), 'wan',
+// or null (not known yet).
+function lanPath(rep, opts) {
   let out = null;
+  const own = (opts && opts.own) || [];
+  const viaLan = !!(opts && opts.viaLan);
   rep.forEach((r) => {
     const pair = r.type === 'transport' && r.selectedCandidatePairId ? rep.get(r.selectedCandidatePairId) : null;
     if (!pair || pair.currentRoundTripTime == null) return;
     const lc = rep.get(pair.localCandidateId), rc = rep.get(pair.remoteCandidateId);
     if (!lc || !rc) return;
-    out = lc.candidateType === 'host' && rc.candidateType !== 'relay' && privateAddr(String(lc.address || lc.ip || '')) ? (pair.currentRoundTripTime <= 0.008 ? 'lan' : 'far') : 'wan';
+    const addr = String(lc.address || lc.ip || '');
+    const here = lc.candidateType === 'host' && (viaLan || privateAddr(addr) || own.includes(addr));
+    if (!here || rc.candidateType === 'relay') { out = 'wan'; return; }
+    const rtt = pair.currentRoundTripTime;
+    out = viaLan || rtt <= LAN_RTT ? 'lan' : rtt <= FAR_RTT ? 'far' : 'wan';
   });
   return out;
 }
@@ -564,7 +578,7 @@ function lanPath(rep) {
 // card's; or the processor limits it for 10 s) ends the mode for this host's page: the next session uses the default.
 function lanFollowUp(s, rep, enc) {
   if (s.path == null) {
-    let p = lanPath(rep);
+    let p = lanPath(rep, { own: lanOwnIps(), viaLan: !!(s.route && s.route.relay === 'lan') });
     // On the network's addresses but answering late: a phone's Wi-Fi radio does now and then. Three such readings
     // (6 s) before the path counts as away from the network; one quick answer meanwhile makes it the network's.
     if (p === 'far') p = (s.farReads = (s.farReads || 0) + 1) >= 3 ? 'wan' : null;
@@ -1755,7 +1769,7 @@ async function onMessage(m, route) {
         cycleSaid.set(cyc, performance.now());
         log(cyc === 'self' ? t('이 PC의 클라이언트 앱이 이 PC 자신에 접속하려 해서 막았습니다 (자기 화면을 끝없이 비추고, 입력이 되돌아옵니다)')
           : t('이 PC가 지금 조종하고 있는 PC에서 거꾸로 이 PC에 접속하려 해서 막았습니다 (서로를 조종하면 입력이 두 PC 사이를 끝없이 오갑니다)'));
-        api.access({ ev: 'denied', via: route.kind === 'device' ? 'device' : route.kind === 'code' ? 'code' : 'key', dev: route.kind === 'device' ? route.id : undefined, name: whoOf(route, m.pair), why: cyc });
+        api.access({ ev: 'denied', via: route.kind === 'device' ? 'device' : route.kind === 'code' ? 'code' : route.kind === 'qr' ? 'qr' : 'key', dev: route.kind === 'device' ? route.id : undefined, name: whoOf(route, m.pair), why: cyc });
       }
       return;
     }

@@ -285,7 +285,7 @@ let monitors = [];          // host monitors: [{idx, mid, x, y, width, height, p
 const views = [];           // one per client window: what it shows and how
 let mainView = null, winSeq = 0;
 let lastView = '', viewTimer = 0, cursorCss = 'default';
-let lastClip = null, pendingClip = null;
+let lastClip = null, pendingClip = null, clipWriteGen = 0;
 let mode = store.get('mr_mode') === 'smooth' ? 'smooth' : 'sharp';
 let hotkeysOn = store.get('mr_hotkeys') !== 'off';
 let codec = ['H264', 'H264HQ', 'VP9', 'AV1'].includes(store.get('mr_codec')) ? store.get('mr_codec') : '';
@@ -936,7 +936,12 @@ function gotClip(s, first) {
   const focused = liveViews().find((v) => v.win.document.hasFocus());
   if (phone) {
     pendingClip = null;
-    if (focused) focused.win.navigator.clipboard.writeText(s).then(() => { lastClip = s; }, () => {});
+    // One write at a time by generation: two host clips in flight could finish out of order and leave lastClip
+    // disagreeing with the system clipboard (another "Copied" toast on Android).
+    if (focused) {
+      const g = ++clipWriteGen;
+      focused.win.navigator.clipboard.writeText(s).then(() => { if (g === clipWriteGen) lastClip = s; }, () => {});
+    }
     return;
   }
   pendingClip = s;
