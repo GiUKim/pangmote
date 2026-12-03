@@ -1755,7 +1755,7 @@ async function onMessage(m, route) {
         cycleSaid.set(cyc, performance.now());
         log(cyc === 'self' ? t('이 PC의 클라이언트 앱이 이 PC 자신에 접속하려 해서 막았습니다 (자기 화면을 끝없이 비추고, 입력이 되돌아옵니다)')
           : t('이 PC가 지금 조종하고 있는 PC에서 거꾸로 이 PC에 접속하려 해서 막았습니다 (서로를 조종하면 입력이 두 PC 사이를 끝없이 오갑니다)'));
-        api.access({ ev: 'denied', via: route.kind === 'device' ? 'device' : route.kind === 'code' ? 'code' : 'key', dev: route.kind === 'device' ? route.id : undefined, name: whoOf(route, m.pair), why: cyc });
+        api.access({ ev: 'denied', via: route.kind === 'device' ? 'device' : route.kind === 'code' ? 'code' : route.kind === 'qr' ? 'qr' : 'key', dev: route.kind === 'device' ? route.id : undefined, name: whoOf(route, m.pair), why: cyc });
       }
       return;
     }

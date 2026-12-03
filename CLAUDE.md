@@ -859,6 +859,17 @@ the client app instead).
       client's address often hides behind an mDNS name, so this side and the time decide. A path on the network is
       remembered (and the addresses told, above), a 'seen' guess that was wrong is forgotten, and a session that guessed
       wrong keeps its codec until it is made anew (no reconnect only for that).
+    - **The round trip is what tells the network from the internet** (found 2026-12-03, reviewing PR #8): libwebrtc makes
+      every UDP connection from its port's first candidate, the host candidate (`UDPPort::CreateConnection` in
+      `p2p/base/stun_port.cc`: `new ProxyConnection(..., 0, address)`; the srflx candidate shares that socket). So on a host
+      behind a router the pair's local end is its private host candidate on an internet path too, and "a private host
+      candidate" excludes only TURN and hosts with a public address. PR #8 raised the limit to 50 ms (and counted any
+      of the host's own listed addresses), so that a phone on the host's Wi-Fi would count. Turned down: most
+      connections within a country answer in under 50 ms, so home-to-office sessions would have been taken for the
+      network, sent as H.264 from the graphics card, and the client app would have learned the office's addresses. Whether
+      a phone on Wi-Fi answers above 8 ms during a session is not measured. If it does, the better sign is the same public
+      address in the host's own srflx candidate and the client's (from its answer: behind the same router), with the
+      round trip kept for the rest. Even 8 ms can let a fast internet path in the same city through.
     - A software H.264 encoder (`powerEfficientEncoder` false or OpenH264 in `encoderImplementation`, both hidden by
       Chromium unless the page captures through the browser) or the processor limiting it for 10 s ends the mode for the
       host page's life (`lanNoHw`). GitHub's Windows runner has no graphics card: there the self-test's session in this
@@ -1094,7 +1105,15 @@ the client app instead).
     nothing in any Wayland session), and 0.16.0 raised `SHELL_REV` to 3 on Linux too (with Pangmote.exe's icon), so
     installed Linux apps take its package once and with it this launcher. `release/test-autostart.js` runs both entries
     through sh (28 on Ubuntu 24.04).
-  - Checked: `release/test-dbus.js` (21: the wire format, a fake bus, mutter.js's session and what each input sends,
+  - A start that fails half way (a monitor unplugged between the layout and `RecordMonitor`, `Start` refused, no stream
+    in 5 s) stops the session it made before the error goes on, and `stop()` takes its two signal rules off the bus
+    (2026-12-03, from PR #8). Before, only the time-out stopped it: anything else left GNOME's "screen is shared"
+    session open until the host quit, and every session left two match rules on the host's lasting bus connection.
+    PR #8 also multiplied the layout's x, y by the monitor's scale. That was not taken: in Mutter's physical layout
+    mode (the default without fractional scaling) they are physical already, and it would have opened gaps between
+    HiDPI monitors. With mixed scales in logical mode, each monitor's own scale gives no common space either.
+    Scales other than 1 need DisplayConfig's `layout-mode` and a scaled test display.
+  - Checked: `release/test-dbus.js` (22: the wire format, a fake bus, mutter.js's session, its clean-up and what each input sends,
     wayland.js), the whole self-test on a headless GNOME 46 (Ubuntu 24.04, the Linux PC: `gnome-shell --headless --wayland
     --no-x11 --virtual-monitor 1920x1080` with PipeWire and WirePlumber on a session bus of its own, Electron with
     `--ozone-platform=wayland`): 80 checks, ALL PASS, native capture through PipeWire. The harness's bus leaves out the

@@ -65,11 +65,12 @@ const server = net.createServer((c) => {
       else if (msg.member === 'Echo') reply(msg, 'sa{sv}', [msg.args[0], { a: ['u', msg.args[1].a], b: ['as', msg.args[1].b] }]); // read variants are bare values
       else if (msg.member === 'Fail') error(msg, 'org.example.Error.Nope', 'no such thing');
       else if (msg.member === 'NameHasOwner') reply(msg, 'b', [/Mutter/.test(msg.args[0])]);
-      else if (msg.member === 'AddMatch') reply(msg, '', []);
+      else if (msg.member === 'AddMatch' || msg.member === 'RemoveMatch') reply(msg, '', []);
       else if (msg.member === 'GetCurrentState') reply(msg, 'ua((ssss)a(siiddada{sv})a{sv})a(iiduba(ssss)a{sv})a{sv}', LAYOUT);
       else if (msg.member === 'CreateSession' && msg.interface === 'org.gnome.Mutter.RemoteDesktop') reply(msg, 'o', ['/org/gnome/Mutter/RemoteDesktop/Session/u7']);
       else if (msg.member === 'Get') reply(msg, 'v', [['s', 'the-session-id']]);
       else if (msg.member === 'CreateSession') reply(msg, 'o', ['/org/gnome/Mutter/ScreenCast/Session/u7']);
+      else if (msg.member === 'RecordMonitor' && msg.args[0] === 'GONE') error(msg, 'org.freedesktop.DBus.Error.Failed', 'Unknown monitor'); // unplugged since the layout was read
       else if (msg.member === 'RecordMonitor') reply(msg, 'o', ['/org/gnome/Mutter/ScreenCast/Stream/' + msg.args[0]]);
       else if (msg.member === 'Start') {
         reply(msg, '', []);
@@ -126,8 +127,19 @@ const server = net.createServer((c) => {
   ok('the wheel in notches; nothing for none', JSON.stringify(sent.filter((x) => x[0] === 'NotifyPointerAxisDiscrete')) === JSON.stringify([['NotifyPointerAxisDiscrete', 0, -2]]));
   ok('a key by its evdev code, a character by its keysym', sent.some((x) => x[0] === 'NotifyKeyboardKeycode' && x[1] === 30 && x[2] === true) && sent.some((x) => x[0] === 'NotifyKeyboardKeysym' && x[1] === 0x100d55c));
   ok('the input waits for no answer (each call marked so)', calls.filter((m) => /^Notify/.test(m.member)).every((m) => m.flags & 1));
+  calls.length = 0;
   await s.stop();
-  ok('the session is stopped', calls.some((m) => m.member === 'Stop' && m.path === '/org/gnome/Mutter/RemoteDesktop/Session/u7') && s.closed);
+  const removed = calls.filter((m) => m.member === 'RemoveMatch').map((m) => m.args[0]);
+  ok('the session is stopped, and the signal rules it added are taken off the bus (the host\'s connection lives on)',
+    calls.some((m) => m.member === 'Stop' && m.path === '/org/gnome/Mutter/RemoteDesktop/Session/u7') && s.closed
+    && removed.length === 2 && removed.some((r) => /PipeWireStreamAdded/.test(r)) && removed.some((r) => /member='Closed'/.test(r)), JSON.stringify(removed));
+  // A monitor unplugged between the layout and RecordMonitor: the call fails, and the sessions already made must not
+  // stay open (GNOME's "screen is shared" until the host quits, the bus connection being the host's for its life).
+  calls.length = 0;
+  let why = '';
+  try { await mutter.start({ monitors: [{ connector: 'DP-1', x: 0, y: 0, w: 1920, h: 1080 }, { connector: 'GONE', x: 1920, y: 0, w: 1280, h: 1024 }] }); } catch (e) { why = e.message; }
+  ok('a start that fails half way stops the session it made and passes the error on',
+    /Unknown monitor/.test(why) && calls.some((m) => m.member === 'Stop' && m.path === '/org/gnome/Mutter/RemoteDesktop/Session/u7'), why + ' / ' + calls.map((m) => m.member).join());
 
   // ---- platform/wayland.js on that session ----
   const wl = require('../host/platform/wayland');
