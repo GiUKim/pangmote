@@ -1337,6 +1337,14 @@ the client app instead).
   only remembered, never sent (on a Mac the change counter changes on every reading, so text is
   compared), and readings never overlap on either side. Host files fetched onto the client's clipboard
   and pasted back into the picture are not sent back: the host's own Ctrl+V pastes its originals.
+  **A phone or tablet** (`TOUCH`; 2026-12-03, a Play tester's report from the Android app: Android said "복사했어요" when
+  the keyboard first came up after connecting). Android (13 and later) confirms every write to its clipboard on the
+  screen, the Android app has no `clipWrite`, and the page in its WebView seems to get the focus only when the keyboard
+  comes up, so the host's text from the session's start, kept for the next focus (`pendingClip`), was written then. Now
+  the host marks that text (`clip` with `first: 1`), a phone never writes it (only remembers it as known), and text
+  copied on the host is written only when it arrives while the page has the focus, never kept for a later focus. A
+  computer's browser keeps both as before. Checked by the self-test with a stand-in clipboard and focus; not yet on a
+  real phone.
 - **Languages** (2026-11-20, the user's wish; read [docs/i18n.md](docs/i18n.md)): 12 languages, one setting per
   PC (`<appData>/my-remote/settings.json`, `host/settings.js`) that the start screen, the host window, the PC list
   and the toolbar's 🌐 all change, each program following the others' changes. The Korean text in the code is the
@@ -2354,7 +2362,7 @@ Data channel `input` (JSON text):
 | client -> host | `cs` | Client measurements for the host's diagnostics log |
 | client -> host | `dragout` | The pointer was let go outside every client window while the host reported a drag; `b` = button. The host ends its drag, copies what was dragged and answers with `dragdata` |
 | client -> host | `dragq` | The pointer just left every client window with a button held: the host checks for a drag-and-drop every 15 ms for 1.2 s and sends `drag` the moment one starts |
-| both | `clip` | Clipboard text, at most 60000 chars (see "The clipboard is shared both ways") |
+| both | `clip` | Clipboard text, at most 60000 chars (see "The clipboard is shared both ways"). From the host with `first: 1` (2026-12-03) when it is what was on its clipboard as the session began: a phone does not write that one |
 | client -> host | `text` | `s`: characters typed on a phone's keyboard, at most 400 at a time; the host types them as characters (Windows `KEYEVENTF_UNICODE`; X11 keycodes lent to their keysyms, typed over time with later input held back), whatever its layout and input method |
 | host -> client | `lock` | `on`, `why`: `lock` (the host's session is locked) or `secure` (a UAC prompt or another secure desktop has the screen). Sent when a session starts and when it changes; the client says so over the picture. With the assist service (Windows) also `live` (the secure desktop's picture is in monitor `d`'s video) and `input` (typing reaches it: the lock screen only); the window showing `d` then shows a bar instead of the cover |
 | client -> host | `sas` | Ctrl+Alt+Del for the host's lock screen (the bar's button; the client PC keeps that key combination itself). The helper honours it only while the session is locked, and only where `SoftwareSASGeneration` allows services to generate it |

@@ -917,15 +917,29 @@ async function flushClip(win) {
 // Client -> host goes through the browser's own "paste" event (see attachKeys):
 // that hands us the clipboard text without the clipboard-read permission, which a
 // local file can never keep and so would be asked for again and again.
-function gotClip(s) {
+function gotClip(s, first) {
   window.__rd.clipRx = true;
+  if (first) window.__rd.clipFirst = true;
   // Every new connection starts with the host's text; when it is what both had, this PC's clipboard
   // stays as it is (the person may have copied something else here meanwhile).
   if (s === lastClip) { pendingClip = null; return; }
+  // A phone or tablet (2026-12-03, a tester's report from the Android app: "복사했어요" came up when the keyboard came
+  // up for the first time after connecting). Android confirms every write to its clipboard on the screen, and the page
+  // in the app's WebView seems to get the focus only when the keyboard comes up: the host's text from the session's
+  // start, kept for the next focus, was written then. Here the host's text from before the session is not written at all (the
+  // person copied nothing), and text copied on the host only while the page has the focus, never kept for a later
+  // focus (it would come up at the keyboard again, and nobody pastes the host's text back into the host).
+  const phone = TOUCH || window.__rd.touchClip;
+  if (phone && first) { lastClip = s; pendingClip = null; return; }
   // The client app writes it at once, whether or not one of our windows has the focus.
   if (shell && shell.clipWrite) { lastClip = s; pendingClip = null; shell.clipWrite(s).catch(() => {}); return; }
-  pendingClip = s;
   const focused = liveViews().find((v) => v.win.document.hasFocus());
+  if (phone) {
+    pendingClip = null;
+    if (focused) focused.win.navigator.clipboard.writeText(s).then(() => { lastClip = s; }, () => {});
+    return;
+  }
+  pendingClip = s;
   if (focused) flushClip(focused.win);
 }
 // The clipboard is shared both ways, in a window and in fullscreen alike (the exception to "fullscreen
@@ -3241,7 +3255,7 @@ function onHostMessage(data) {
   else if (m.t === 'dragdata') gotDragData(m);
   else if (m.t === 'put') gotPut(m);
   else if (m.t === 'clipfiles') gotClipFiles(m);
-  else if (m.t === 'clip' && typeof m.s === 'string' && m.s.length <= CLIP_MAX) gotClip(m.s);
+  else if (m.t === 'clip' && typeof m.s === 'string' && m.s.length <= CLIP_MAX) gotClip(m.s, m.first === 1);
   else if (m.t === 'strings') gotStrings(m);
   else if (m.t === 'bye') disconnect(tr('호스트에서 연결을 종료했습니다.'));
   else if (m.t === 'renew') {

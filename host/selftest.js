@@ -1115,7 +1115,8 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
     {
       const { clipboard } = require('electron');
       const text = String((await Promise.resolve().then(() => clipboard.readText()).catch(() => '')) || ''); // a promise since Electron 44
-      if (text && text.length <= 60000 && !input.clipboardPrivate()) check('text on the host\'s clipboard reaches the client', s.clipRx, s.clipRx ? 'received' : 'not received');
+      // ... marked as what was there when the session began (`first`: a phone does not write that one)
+      if (text && text.length <= 60000 && !input.clipboardPrivate()) check('text on the host\'s clipboard reaches the client, marked as there before the session', s.clipRx && s.clipFirst, s.clipRx ? (s.clipFirst ? 'received, marked' : 'received, not marked') : 'not received');
       else info(`clipboard host->client: ${s.clipRx ? 'received' : 'not checked (the clipboard holds no text)'}`);
     }
 
@@ -1662,6 +1663,32 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         && same(r.full, ['kd:MetaLeft', 'kd:KeyD', 'ku:KeyD', 'ku:MetaLeft']) && same(r.altSpace, ['kd:AltLeft', 'reset']) && same(r.clip, ['copied here']) && r.sameKept
         && same(masked, ['AltLeft', 'mask', 'AltLeft-up']),
         `window ${r.window} | fullscreen ${r.full} | Alt+Space in a window ${r.altSpace} | clipboard ${JSON.stringify(r.clip)}${r.sameKept ? '' : ', the same text written again'} | reset ${masked}`);
+      // A phone's clipboard (2026-12-03: Android said "복사했어요" when the keyboard first came up): the host's text from
+      // before the session is never written there, text that came without the focus is not kept for a later focus,
+      // text copied on the host while the page has the focus is; a computer's browser keeps both for its focus.
+      const pc = await js(`(async () => {
+        const docs = liveViews().map((v) => v.win.document), clips = liveViews().map((v) => v.win.navigator.clipboard);
+        let focus = true; const wrote = [], out = {};
+        docs.forEach((d) => { d.hasFocus = () => focus; });
+        clips.forEach((c) => { c.writeText = (t) => { wrote.push(t); return Promise.resolve(); }; });
+        const keepLast = lastClip;
+        if (shell && shell.clipWrite) return { app: true }; // the client app writes at once, not this page
+        try {
+          window.__rd.touchClip = true; lastClip = 'old'; pendingClip = null;
+          gotClip('before the session', true); out.before = wrote.slice(); out.beforeKnown = lastClip === 'before the session';
+          focus = false; gotClip('copied away'); out.away = pendingClip; flushClip(mainView.win); await new Promise((r) => setTimeout(r, 50)); out.afterFocus = wrote.slice();
+          focus = true; gotClip('copied here'); await new Promise((r) => setTimeout(r, 50)); out.here = wrote.slice(); out.hereKnown = lastClip === 'copied here';
+          window.__rd.touchClip = false; focus = false; lastClip = 'old'; pendingClip = null;
+          gotClip('the host had it', true); out.pcKept = pendingClip;
+        } finally {
+          docs.forEach((d) => { delete d.hasFocus; }); clips.forEach((c) => { delete c.writeText; });
+          lastClip = keepLast; pendingClip = null; window.__rd.touchClip = false;
+        }
+        return out;
+      })()`);
+      check('a phone\'s clipboard: the host\'s text from before the session is not written (Android says "copied" for every write), nor kept for a later focus; text copied on the host while the page has the focus is; a computer keeps it for its focus',
+        pc && same(pc.before, []) && pc.beforeKnown && pc.away === null && same(pc.afterFocus, []) && same(pc.here, ['copied here']) && pc.hereKnown && pc.pcKept === 'the host had it',
+        JSON.stringify(pc));
       // The Korean keys (2026-11-25: 한/영 never reached a Linux host from a Windows client): a dedicated 한/영 key
       // gives a page only its release on Windows (its scan code F2 is the release of 0x72), which was thrown away as
       // a release without its press. Each press goes whole (press and release), once, whatever events come.

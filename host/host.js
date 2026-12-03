@@ -975,7 +975,8 @@ function startChannelTasks(s, dc) {
         if (!first) tx({ t: 'clipfiles', seq: r.seq, n: r.files.n, dirs: r.files.dirs, bytes: r.files.bytes, names: r.files.names });
       } else {
         const t = r.text;
-        if (t && t !== s.clip && t.length <= CLIP_MAX) { s.clip = t; tx({ t: 'clip', s: t }); }
+        // `first`: what was on the clipboard when the session began, not copied during it (a phone does not write that one)
+        if (t && t !== s.clip && t.length <= CLIP_MAX) { s.clip = t; tx(first ? { t: 'clip', s: t, first: 1 } : { t: 'clip', s: t }); }
       }
       first = false;
     }, 500));
