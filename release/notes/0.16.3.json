@@ -1,0 +1,8 @@
+{
+  "ko": [
+    "휴대폰(Android 앱)으로 접속한 뒤 처음 키보드를 열 때 \"복사했어요\" 알림이 뜨던 문제를 고쳤습니다. 접속할 때 호스트 PC 클립보드에 이미 있던 글자를, 화면 페이지가 다음에 포커스를 받을 때(키보드가 올라올 때) 휴대폰 클립보드에 썼기 때문입니다. Android는 클립보드에 쓸 때마다 이 알림을 보여 줍니다. 이제 휴대폰은 접속 전부터 있던 글자를 쓰지 않고, 접속 중에 호스트에서 복사한 글자만 화면을 보고 있을 때 받습니다"
+  ],
+  "en": [
+    "Connecting from a phone (the Android app) no longer shows \"Copied\" the first time the keyboard opens. The page wrote the text that was already on the host's clipboard when the session began into the phone's clipboard at its next focus, which came with the keyboard, and Android confirms every clipboard write. A phone now leaves that text out and takes only text copied on the host during the session, while the page is in front"
+  ]
+}
