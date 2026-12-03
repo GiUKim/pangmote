@@ -2091,13 +2091,16 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
           const pick = (h, lan) => { const r = pickCodec(h, lan); return r.codec + '/' + r.codecFrom; };
           const rep = (rtt) => new Map([['t', { type: 'transport', selectedCandidatePairId: 'p' }], ['p', { currentRoundTripTime: rtt, localCandidateId: 'l', remoteCandidateId: 'r' }],
             ['l', { candidateType: 'host', address: ${JSON.stringify(['10', '0', '0', '5'].join('.'))} }], ['r', { candidateType: 'prflx' }]]);
-          const walk = (rtts) => { const s = { lanKey: '', lanGuess: '', codecFrom: 'phone' }, at = []; for (const r of rtts) { lanFollowUp(s, rep(r), {}); at.push(s.path || '-'); } return at.join(','); };
+          const walk = (rtts, route) => { const s = { lanKey: '', lanGuess: '', codecFrom: 'phone', route: route || {} }, at = []; for (const r of rtts) { lanFollowUp(s, rep(r), {}); at.push(s.path || '-'); } return at.join(','); };
           return { forced: pickCodec({}, false).codecFrom === 'config', lan: pick({ prefer: 'H264' }, true), away: pick({ prefer: 'H264' }, false), chosen: pick({ codec: 'VP9', prefer: 'H264' }, true), odd: pick({ prefer: 'VP8' }, false).split('/')[1],
-            slowThenQuick: walk([0.03, 0.02, 0.004]), slow: walk([0.03, 0.03, 0.03, 0.002]), quick: walk([0.003]) };
+            // 25 ms: typical same Wi-Fi (was 'far' at the old 8 ms cap). 80–90 ms: late; three of those -> wan. A hello
+            // through this host's LAN relay counts as the network whatever the RTT.
+            wifi: walk([0.025]), slowThenQuick: walk([0.08, 0.09, 0.02]), slow: walk([0.08, 0.08, 0.08, 0.02]), quick: walk([0.003]),
+            viaLan: walk([0.2], { relay: 'lan' }) };
         })()`);
-        check('a phone\'s own H.264 is taken after the same-network mode (on the host\'s Wi-Fi: that mode), a codec the person chose still first; a late-answering path on the network is read again before it counts as away',
+        check('a phone\'s own H.264 is taken after the same-network mode (on the host\'s Wi-Fi: that mode), a codec the person chose still first; a late-answering path on the network is read again before it counts as away; same Wi-Fi RTT counts as the network',
           ph.forced || (ph.lan === 'H264/lan' && ph.away === 'H264/phone' && ph.chosen === 'VP9/client' && ph.odd === 'auto'
-            && ph.slowThenQuick === '-,-,lan' && ph.slow === '-,-,wan,wan' && ph.quick === 'lan'), JSON.stringify(ph));
+            && ph.wifi === 'lan' && ph.slowThenQuick === '-,-,lan' && ph.slow === '-,-,wan,wan' && ph.quick === 'lan' && ph.viaLan === 'lan'), JSON.stringify(ph));
         await l1.close();
         // An address nobody answers on: the public relay, a moment later.
         const dead = http.createServer();

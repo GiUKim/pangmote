@@ -849,16 +849,17 @@ the client app instead).
       at the PC on its Wi-Fi got the mode from its third connection; now from its first with the token. The very first
       session keeps the codec chosen with its offer (no reconnect for that), while its picture already goes the direct way
       on the network (WebRTC's own choice of path). A path on the network's
-      addresses that answers late (`lanPath` 'far': a phone's radio now and then) counts as away only after three readings
-      (6 s), one quick answer meanwhile making it the network's. Checked by the self-test (`pickCodec` and `lanFollowUp`
-      with a stand-in session; the QR check: the phone back with its token is expected on the network its pairing ran
-      on); not yet with a real phone on a real Wi-Fi.
-    - Once connected, every stats reading until it is known: `lanPath` reads the pair in use. This host's end must be one of
-      its own private addresses (candidate type 'host'), the client's no TURN server, the round trip 8 ms at most (three readings
-      when only that is missing). The
-      client's address often hides behind an mDNS name, so this side and the time decide. A path on the network is
-      remembered (and the addresses told, above), a 'seen' guess that was wrong is forgotten, and a session that guessed
-      wrong keeps its codec until it is made anew (no reconnect only for that).
+      addresses that answers late (`lanPath` 'far': a phone's radio now and then, above 50 ms and at most 150 ms) counts as
+      away only after three readings (6 s), one quick answer meanwhile making it the network's. Checked by the self-test
+      (`pickCodec` and `lanFollowUp` with a stand-in session; the QR check: the phone back with its token is expected on
+      the network its pairing ran on); not yet with a real phone on a real Wi-Fi.
+    - Once connected, every stats reading until it is known: `lanPath` reads the pair in use. This host's end must be a
+      host candidate on a private address, one of the LAN card's listed IPs, or the hello came through this host's LAN
+      relay; the client's end no TURN; the round trip 50 ms at most (Wi-Fi included; was 8 ms until the 2026-12-03 review,
+      which never counted a phone on the same Wi-Fi as the network). Three readings when only the time is missing (up to
+      150 ms). The client's address often hides behind an mDNS name, so this side and the time decide. A path on the
+      network is remembered (and the addresses told, above), a 'seen' guess that was wrong is forgotten, and a session
+      that guessed wrong keeps its codec until it is made anew (no reconnect only for that).
     - A software H.264 encoder (`powerEfficientEncoder` false or OpenH264 in `encoderImplementation`, both hidden by
       Chromium unless the page captures through the browser) or the processor limiting it for 10 s ends the mode for the
       host page's life (`lanNoHw`). GitHub's Windows runner has no graphics card: there the self-test's session in this
@@ -1103,7 +1104,8 @@ the client app instead).
     at sign-in). Probes there: the click and a key reached the overview's search; 51 pictures a second while the pointer
     moved; a stream opened, closed and opened again four times. Not built yet: the pointer's shape (the client shows its
     own), the clipboard (Mutter's Selection* calls pass file descriptors), drags and dropped files, the sound, the lock
-    screen (GNOME ends remote desktop sessions when it locks), scales other than 1, KDE. Not tried: a real GNOME Wayland
+    screen (GNOME ends remote desktop sessions when it locks), KDE. Layout coordinates are physical (logical × scale) so
+    scale ≠ 1 hit-testing matches the picture (2026-12-03 review; not yet tried on a real HiDPI panel). Not tried: a real GNOME Wayland
     desktop with a graphics card (DMA-BUF), several monitors, a real client controlling it end to end.
 - **`ELECTRON_RUN_AS_NODE`**: terminals inside VS Code / Cursor set it, and Electron then runs as plain
   Node and crashes with `Cannot read properties of undefined (reading 'requestSingleInstanceLock')` or

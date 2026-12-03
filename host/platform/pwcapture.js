@@ -149,16 +149,22 @@ function openNode1(node, rect) {
   }
   if (!ensureLoop()) return -1;
   const c = { node, w: rect.w | 0, h: rect.h | 0, stream: null, busy: false, closed: false, lastBuf: null, fresh: false, gen: 0, parkBuf: null, drain: 0 };
-  f.pw_thread_loop_lock(loop);
+  let opened = false;
   try {
-    c.stream = f.pw_stream_new(core, 'pangmote-monitor', null);
-    if (!c.stream) return fail('pw_stream_new failed');
-    const AUTOCONNECT = 1 << 0, MAP_BUFFERS = 1 << 2, INPUT = 0;
-    const r = f.pw_stream_connect(c.stream, INPUT, node, AUTOCONNECT | MAP_BUFFERS, [formatPod(c.w, c.h)], 1);
-    if (r < 0) { f.pw_stream_destroy(c.stream); c.stream = null; return fail('pw_stream_connect failed: ' + r); }
-  } finally { f.pw_thread_loop_unlock(loop); }
-  caps[h] = c; live++;
-  return h;
+    f.pw_thread_loop_lock(loop);
+    try {
+      c.stream = f.pw_stream_new(core, 'pangmote-monitor', null);
+      if (!c.stream) return fail('pw_stream_new failed');
+      const AUTOCONNECT = 1 << 0, MAP_BUFFERS = 1 << 2, INPUT = 0;
+      const r = f.pw_stream_connect(c.stream, INPUT, node, AUTOCONNECT | MAP_BUFFERS, [formatPod(c.w, c.h)], 1);
+      if (r < 0) { f.pw_stream_destroy(c.stream); c.stream = null; return fail('pw_stream_connect failed: ' + r); }
+    } finally { f.pw_thread_loop_unlock(loop); }
+    caps[h] = c; live++; opened = true;
+    return h;
+  } finally {
+    // A failed open after ensureLoop left PipeWire's thread running for the page's life (live stayed 0).
+    if (!opened && live === 0) teardownLoop();
+  }
 }
 
 // The newest picture waiting, copied to buf: 1, or 0 when none; -3 a size other than asked; -4 the stream failed.

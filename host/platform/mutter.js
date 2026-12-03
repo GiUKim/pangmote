@@ -7,8 +7,8 @@
 //
 // One remote desktop session per host session: start() records every monitor (RecordMonitor by its connector, from
 // DisplayConfig) and waits for their PipeWire streams' node ids, which the host page reads the pictures from
-// (platform/pwcapture.js); the input goes through the same session (Notify*). Monitor coordinates: Mutter's layout,
-// in which a monitor of scale 1 has physical pixels (other scales: not tried).
+// (platform/pwcapture.js); the input goes through the same session (Notify*). Monitor coordinates: Mutter's layout
+// scaled to physical pixels (logical x,y × scale; mode w,h are already physical), so hit-testing matches the picture.
 'use strict';
 const dbus = require('../dbus');
 
@@ -30,7 +30,7 @@ async function available() {
   } catch { return false; }
 }
 
-// The monitors as Mutter lays them out: [{ connector, x, y, w, h, scale, primary }] (w, h: the current mode).
+// The monitors as Mutter lays them out: [{ connector, x, y, w, h, scale, primary }] (physical pixels).
 async function layout() {
   const c = await bus();
   const [, monitors, logical] = await c.call(DC, '/org/gnome/Mutter/DisplayConfig', DC, 'GetCurrentState');
@@ -41,12 +41,21 @@ async function layout() {
   }
   const out = [];
   for (const [x, y, scale, , primary, specs] of logical) {
+    const s = Number(scale) > 0 ? Number(scale) : 1;
     for (const spec of specs) {
       const m = modeOf.get(spec[0]);
-      if (m) out.push({ connector: spec[0], x, y, w: m.w, h: m.h, scale, primary: !!primary });
+      // Logical x,y × scale -> physical, matching mode w,h and the PipeWire picture (scale ≠ 1 was untested and mixed
+      // the two: hit-testing and NotifyPointerMotionAbsolute used logical offsets against physical sizes).
+      if (m) out.push({ connector: spec[0], x: Math.round(x * s), y: Math.round(y * s), w: m.w, h: m.h, scale: s, primary: !!primary });
     }
   }
   return out;
+}
+
+async function removeMatches(c, rules) {
+  for (const r of rules || []) {
+    try { await c.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'RemoveMatch', 's', [r]); } catch {}
+  }
 }
 
 // A remote desktop session with a screen cast of every monitor. opts.cursor: 'hidden' (default: the client draws
@@ -55,50 +64,64 @@ async function start(opts = {}) {
   const c = await bus();
   const mons = opts.monitors || (await layout());
   if (!mons.length) throw new Error('no monitors in Mutter\'s layout');
-  const [rdPath] = await c.call(RD, '/org/gnome/Mutter/RemoteDesktop', RD, 'CreateSession');
-  const [sessionId] = await c.call(RD, rdPath, 'org.freedesktop.DBus.Properties', 'Get', 'ss', [RD + '.Session', 'SessionId']);
-  const [scPath] = await c.call(SC, '/org/gnome/Mutter/ScreenCast', SC, 'CreateSession', 'a{sv}', [{ 'remote-desktop-session-id': ['s', sessionId] }]);
-  const cursorMode = { hidden: 0, embedded: 1, metadata: 2 }[opts.cursor || 'hidden'];
-  const streams = [];
-  for (const m of mons) {
-    const [path] = await c.call(SC, scPath, SC + '.Session', 'RecordMonitor', 'sa{sv}', [m.connector, { 'cursor-mode': ['u', cursorMode] }]);
-    streams.push({ ...m, path, node: 0 });
-  }
-  const rules = [
-    `type='signal',interface='${SC}.Stream',member='PipeWireStreamAdded'`,
-    `type='signal',interface='${RD}.Session',member='Closed',path='${rdPath}'`,
-  ];
-  for (const r of rules) await c.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'AddMatch', 's', [r]);
-  const s = { rdPath, scPath, streams, closed: false, onClosed: null };
-  let resolveAll;
-  const allIn = new Promise((r) => (resolveAll = r));
-  const off = c.signal((msg) => {
-    if (msg.member === 'PipeWireStreamAdded') {
-      const st = streams.find((x) => x.path === msg.path);
-      if (st) { st.node = msg.args[0]; if (streams.every((x) => x.node)) resolveAll(); }
-    } else if (msg.member === 'Closed' && msg.path === rdPath) {
-      s.closed = true;
-      if (s.onClosed) s.onClosed();
+  let rdPath = '', scPath = '', rules = [], off = () => {}, resolveAll = () => {};
+  try {
+    [rdPath] = await c.call(RD, '/org/gnome/Mutter/RemoteDesktop', RD, 'CreateSession');
+    const [sessionId] = await c.call(RD, rdPath, 'org.freedesktop.DBus.Properties', 'Get', 'ss', [RD + '.Session', 'SessionId']);
+    [scPath] = await c.call(SC, '/org/gnome/Mutter/ScreenCast', SC, 'CreateSession', 'a{sv}', [{ 'remote-desktop-session-id': ['s', sessionId] }]);
+    const cursorMode = { hidden: 0, embedded: 1, metadata: 2 }[opts.cursor || 'hidden'];
+    const streams = [];
+    for (const m of mons) {
+      const [path] = await c.call(SC, scPath, SC + '.Session', 'RecordMonitor', 'sa{sv}', [m.connector, { 'cursor-mode': ['u', cursorMode] }]);
+      streams.push({ ...m, path, node: 0 });
     }
-  });
-  await c.call(RD, rdPath, RD + '.Session', 'Start');
-  const ok = await Promise.race([allIn.then(() => true), new Promise((r) => setTimeout(() => r(false), opts.timeoutMs || 5000))]);
-  if (!ok) { off(); await stopSession(c, rdPath).catch(() => {}); throw new Error('Mutter gave no PipeWire stream for ' + streams.filter((x) => !x.node).map((x) => x.connector).join(', ')); }
-  // The input: one-way calls (no answer is waited for: a move must not wait for the compositor).
-  const send = (member, sig, args) => { if (!s.closed && !c.closed) c.call(RD, rdPath, RD + '.Session', member, sig, args, { noReply: true }).catch(() => {}); };
-  const where = (px, py) => streams.find((x) => px >= x.x && py >= x.y && px < x.x + x.w && py < x.y + x.h)
-    || streams.reduce((best, x) => { const d = Math.hypot(Math.max(x.x - px, 0, px - (x.x + x.w - 1)), Math.max(x.y - py, 0, py - (x.y + x.h - 1))); return !best || d < best.d ? { x, d } : best; }, null).x;
-  Object.assign(s, {
-    // A point of the layout: on the stream of the monitor it is on (the nearest one at the edge).
-    move(px, py) { const st = where(px, py); send('NotifyPointerMotionAbsolute', 'sdd', [st.path, Math.min(Math.max(px - st.x, 0), st.w - 1), Math.min(Math.max(py - st.y, 0), st.h - 1)]); },
-    button(b, down) { const code = BTN[b]; if (code) send('NotifyPointerButton', 'ib', [code, !!down]); },
-    // steps: whole notches (positive: down / right), axis 0 vertical, 1 horizontal.
-    wheel(axis, steps) { if (steps) send('NotifyPointerAxisDiscrete', 'ui', [axis, steps]); },
-    key(evdev, down) { send('NotifyKeyboardKeycode', 'ub', [evdev, !!down]); },
-    keysym(sym, down) { send('NotifyKeyboardKeysym', 'ub', [sym, !!down]); },
-    async stop() { off(); s.closed = true; await stopSession(c, rdPath).catch(() => {}); },
-  });
-  return s;
+    rules = [
+      `type='signal',interface='${SC}.Stream',member='PipeWireStreamAdded'`,
+      `type='signal',interface='${RD}.Session',member='Closed',path='${rdPath}'`,
+    ];
+    for (const r of rules) await c.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'AddMatch', 's', [r]);
+    const s = { rdPath, scPath, streams, closed: false, onClosed: null, rules };
+    const allIn = new Promise((r) => (resolveAll = r));
+    off = c.signal((msg) => {
+      if (msg.member === 'PipeWireStreamAdded') {
+        const st = streams.find((x) => x.path === msg.path);
+        if (st) { st.node = msg.args[0]; if (streams.every((x) => x.node)) resolveAll(); }
+      } else if (msg.member === 'Closed' && msg.path === rdPath) {
+        s.closed = true;
+        if (s.onClosed) s.onClosed();
+      }
+    });
+    await c.call(RD, rdPath, RD + '.Session', 'Start');
+    const ok = await Promise.race([allIn.then(() => true), new Promise((r) => setTimeout(() => r(false), opts.timeoutMs || 5000))]);
+    if (!ok) throw new Error('Mutter gave no PipeWire stream for ' + streams.filter((x) => !x.node).map((x) => x.connector).join(', '));
+    // The input: one-way calls (no answer is waited for: a move must not wait for the compositor).
+    const send = (member, sig, args) => { if (!s.closed && !c.closed) c.call(RD, rdPath, RD + '.Session', member, sig, args, { noReply: true }).catch(() => {}); };
+    const where = (px, py) => streams.find((x) => px >= x.x && py >= x.y && px < x.x + x.w && py < x.y + x.h)
+      || streams.reduce((best, x) => { const d = Math.hypot(Math.max(x.x - px, 0, px - (x.x + x.w - 1)), Math.max(x.y - py, 0, py - (x.y + x.h - 1))); return !best || d < best.d ? { x, d } : best; }, null).x;
+    Object.assign(s, {
+      // A point of the layout: on the stream of the monitor it is on (the nearest one at the edge).
+      move(px, py) { const st = where(px, py); send('NotifyPointerMotionAbsolute', 'sdd', [st.path, Math.min(Math.max(px - st.x, 0), st.w - 1), Math.min(Math.max(py - st.y, 0), st.h - 1)]); },
+      button(b, down) { const code = BTN[b]; if (code) send('NotifyPointerButton', 'ib', [code, !!down]); },
+      // steps: whole notches (positive: down / right), axis 0 vertical, 1 horizontal.
+      wheel(axis, steps) { if (steps) send('NotifyPointerAxisDiscrete', 'ui', [axis, steps]); },
+      key(evdev, down) { send('NotifyKeyboardKeycode', 'ub', [evdev, !!down]); },
+      keysym(sym, down) { send('NotifyKeyboardKeysym', 'ub', [sym, !!down]); },
+      async stop() {
+        off();
+        s.closed = true;
+        await removeMatches(c, s.rules);
+        await stopSession(c, rdPath).catch(() => {});
+      },
+    });
+    return s;
+  } catch (e) {
+    // Any failure after CreateSession left Mutter's "screen is shared" sessions alive (and AddMatch rules on the
+    // long-lived bus): tear them down before the error reaches the caller.
+    try { off(); } catch {}
+    await removeMatches(c, rules);
+    if (rdPath) await stopSession(c, rdPath).catch(() => {});
+    throw e;
+  }
 }
 function stopSession(c, rdPath) { return c.call(RD, rdPath, RD + '.Session', 'Stop'); }
 
