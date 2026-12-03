@@ -852,7 +852,14 @@ the client app instead).
       addresses that answers late (`lanPath` 'far': a phone's radio now and then) counts as away only after three readings
       (6 s), one quick answer meanwhile making it the network's. Checked by the self-test (`pickCodec` and `lanFollowUp`
       with a stand-in session; the QR check: the phone back with its token is expected on the network its pairing ran
-      on); not yet with a real phone on a real Wi-Fi.
+      on). With a real phone on a real Wi-Fi (2026-12-03): the user's Z Flip6 on the company Wi-Fi, in the same /18 as
+      the wired Windows host (NVIDIA). Its first connection, the QR pairing, was read as the network at the first stats
+      reading, 1 s after connecting (6 ms), and logged so. Its codec was AV1 (auto): this phone says it decodes AV1
+      power-efficiently, so it asks for nothing. The next connection was predicted ('seen') and sent as H.264 from
+      NVIDIA's encoder; the phone's 진단 showed 8 ms average, 18 ms max, a buffer of 1 ms and no loss. That next
+      connection was the page coming back by itself on its QR code, after the app had gone to the background (the
+      session ended 'failed'). The host's log therefore named it "QR로 추가하는 휴대폰", not the device just paired:
+      a small thing to fix.
     - Once connected, every stats reading until it is known: `lanPath` reads the pair in use. This host's end must be one of
       its own private addresses (candidate type 'host'), the client's no TURN server, the round trip 8 ms at most (three readings
       when only that is missing). The
@@ -866,8 +873,9 @@ the client app instead).
       candidate" excludes only TURN and hosts with a public address. PR #8 raised the limit to 50 ms (and counted any
       of the host's own listed addresses), so that a phone on the host's Wi-Fi would count. Turned down: most
       connections within a country answer in under 50 ms, so home-to-office sessions would have been taken for the
-      network, sent as H.264 from the graphics card, and the client app would have learned the office's addresses. Whether
-      a phone on Wi-Fi answers above 8 ms during a session is not measured. If it does, the better sign is the same public
+      network, sent as H.264 from the graphics card, and the client app would have learned the office's addresses. A
+      phone on Wi-Fi was measured once (above): inside 8 ms, with little to spare. One reading at or under it decides,
+      and three over it in a row turn it away. Should a busier Wi-Fi stay over 8 ms for those first 6 s, the better sign is the same public
       address in the host's own srflx candidate and the client's (from its answer: behind the same router), with the
       round trip kept for the rest. Even 8 ms can let a fast internet path in the same city through.
     - A software H.264 encoder (`powerEfficientEncoder` false or OpenH264 in `encoderImplementation`, both hidden by
