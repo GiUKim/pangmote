@@ -54,6 +54,49 @@ $('logCopy').onclick = async () => {
   clearTimeout(b.timer);
   b.timer = setTimeout(() => { b.textContent = t(b.dataset.i18nSrc || '복사'); b.classList.remove('done'); }, 1500);
 };
+// ---- the problem report (main.js problemReport, host/report.js) ---------------------------------------------
+// The 문제 보고서 button on the log card, the tray's item and the client's 진단 (a 'report' message) all make it; main adds
+// what it knows to what this page says of itself here (in English, like the rest: it is for whoever helps).
+function reportPage() {
+  const L = [`status: ${$('status').textContent}${$('stats').textContent ? ' · ' + $('stats').textContent : ''}`];
+  if ($('relayNote').style.display !== 'none') L.push(`relay note: ${$('relayTitle').textContent} ${$('relayText').textContent}`);
+  L.push(`relays: public ${chans.main ? (relayUp.main ? 'open' : 'connecting') : 'not used'}, this network's ${chans.lan ? (relayUp.lan ? 'open' : 'connecting') : 'not used'}; routes ${routes.size}`);
+  const s = session;
+  if (s) {
+    const h = s.lastHs || {};
+    L.push(`session: via ${s.route.kind}${s.route.relay === 'lan' ? ' (this network)' : ''}, ${s.connectedAt ? `connected ${Math.round((Date.now() - s.connectedAt) / 1000)} s` : 'not connected yet'}, connection ${s.pc ? s.pc.connectionState : '?'}, monitors ${s.sources ? s.sources.length : '?'}`);
+    L.push(`  codec ${h.codec || '?'} (${s.codecFrom || '?'}), encoder ${h.enc || '?'}, capture ${s.native ? 'native' + (s.gpu ? ' on the graphics card' : '') : 'engine: ' + (s.capWhy || '?')}, RTT ${h.rtt != null ? h.rtt + ' ms' : '?'}, bitrate ${h.targetMbps != null ? h.targetMbps : '?'} of ${h.availMbps != null ? h.availMbps : '?'} Mbps`);
+    if (h.mons) L.push('  per monitor: ' + Object.entries(h.mons).map(([i, m]) => `${+i + 1}: ${m.cap != null ? m.cap : '?'}->${m.enc} fps ${m.res} limit ${m.limit}`).join('; '));
+  } else L.push('session: none');
+  if (lastEnd) L.push(`last session ended ${Math.round((Date.now() - lastEnd.at) / 1000)} s ago: ${lastEnd.why}${lastEnd.dur != null ? `, after ${lastEnd.dur} s` : ''}`);
+  L.push(`lock: ${lockReason() || 'none'}${screenGone.paused.size ? `, capture paused on ${screenGone.paused.size} monitor(s)` : ''}; the helper says secure ${assist.secure}, locked ${assist.locked}, input ${assist.input}${assist.trouble ? ', could not reach it: ' + assist.trouble : ''}`);
+  return L;
+}
+let lastEnd = null; // the last session's end, for the report
+let reportBusy = null;
+const makeReport = () => (reportBusy = reportBusy || Promise.resolve().then(() => api.report(reportPage()))
+  .catch((e) => `Pangmote problem report (host)\n(could not be made: ${e && e.message})\n`).finally(() => { reportBusy = null; }));
+let reportShown = '';
+async function openReport() {
+  $('report').style.display = 'flex';
+  $('reportMsg').textContent = '';
+  $('reportText').value = t('보고서를 만드는 중…');
+  const text = String(await makeReport());
+  if ($('report').style.display === 'none') return;
+  reportShown = text;
+  $('reportText').value = text;
+  $('reportText').scrollTop = 0;
+}
+const reportSay = (s) => { $('reportMsg').textContent = s; clearTimeout(reportSay.timer); reportSay.timer = setTimeout(() => { $('reportMsg').textContent = ''; }, 4000); };
+$('reportBtn').onclick = openReport;
+$('reportAgain').onclick = openReport;
+$('reportClose').onclick = () => { $('report').style.display = 'none'; };
+// A variable, like copyLog: the self-test stands in for the clipboard.
+let copyReport = (text) => api.copyReport(text);
+$('reportCopy').onclick = async () => { const ok = !!reportShown && (await Promise.resolve(copyReport(reportShown)).catch(() => false)); reportSay(ok ? t('복사됨') : t('복사하지 못했습니다')); };
+$('reportSave').onclick = async () => { const name = reportShown && (await Promise.resolve(api.saveReport(reportShown)).catch(() => null)); if (name) reportSay(t('저장했습니다: {0}', name)); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('report').style.display !== 'none') $('report').style.display = 'none'; });
+if (api.onReportOpen) api.onReportOpen(openReport);
 // The status line: its Korean source and arguments are kept, so that it is said again in a new language.
 let statusNow = null;
 function status(text, cls, ...args) { statusNow = [text, cls, args]; $('status').textContent = t(text, ...args); $('dot').className = 'dot ' + cls; }
@@ -218,10 +261,13 @@ function sendLock(force) {
   // assist service then shows (live). The client says so instead of "the lock screen cannot be seen", which made nobody
   // click. Only with the service (it says locked) and while the capturer reads the screen.
   const seen = why === 'lock' && !live && assist.locked && !assist.secure && !screenGone.paused.size;
-  const key = why + (live ? (assist.input ? '+live+input:' : '+live:') + ds.join(',') : seen ? '+seen' : '');
+  // aid: the assist service is installed, but this host cannot reach its helper (assistTrouble): the client says that,
+  // not "install it", over the lock screen it cannot show.
+  const aid = why === 'lock' && !live && !seen && assist.trouble ? assist.trouble : '';
+  const key = why + (live ? (assist.input ? '+live+input:' : '+live:') + ds.join(',') : seen ? '+seen' : '') + (aid ? '+aid:' + aid : '');
   if (!force && screenGone.sentFor === s && screenGone.sent === key) return;
   screenGone.sentFor = s; screenGone.sent = key;
-  const msg = why ? { t: 'lock', on: true, why, live, input: live && assist.input, d: live ? ds[0] : undefined, ds: live ? ds : undefined, seen: seen || undefined } : { t: 'lock', on: false };
+  const msg = why ? { t: 'lock', on: true, why, live, input: live && assist.input, d: live ? ds[0] : undefined, ds: live ? ds : undefined, seen: seen || undefined, aid: aid || undefined } : { t: 'lock', on: false };
   try { dc.send(JSON.stringify(msg)); } catch {}
 }
 function screenPaused(i, on) {
@@ -247,7 +293,7 @@ setInterval(() => {
 // password as at the keyboard. UAC prompts are shown only.
 // mons: monitor index -> { last: the last picture, left: repeats still to send, at: when it last went }.
 // held: frames of the capturer kept out of a video that has the secure desktop's picture (see nativeChannel).
-const assist = { secure: false, locked: false, input: false, mons: new Map(), timer: 0, held: 0 };
+const assist = { secure: false, locked: false, input: false, trouble: '', mons: new Map(), timer: 0, held: 0 }; // trouble: see assistTrouble
 const ASSIST_REPEATS = 30, ASSIST_REPEAT_MS = 33; // a still picture brought to full quality (cf. REPEATS in preload.js)
 // How often a still picture goes again once it is sharp (config keepAlive; 0: never), so that the client never
 // asks for a key frame: see the keep-alive in preload.js. Here for the lock screen's pictures, a typed
@@ -286,6 +332,15 @@ function assistState(m) {
   if (was !== assist.secure) {
     log(!assist.secure ? t('보안 화면이 닫혔습니다') : assist.locked ? t('잠금 화면: 클라이언트에 보이고, 원격에서 비밀번호를 입력할 수 있습니다') : t('보안 화면(UAC 등): 클라이언트에 보이기만 합니다'));
   }
+  sendLock();
+}
+// The service is installed but its helper cannot be reached from this host (assist.js trouble: a code, '' once it can).
+// The client then says so over a locked screen instead of the text for a PC without the service (sendLock's `aid`).
+function assistTrouble(m) {
+  const why = typeof m.why === 'string' ? m.why.slice(0, 20) : '';
+  if (why === (assist.trouble || '')) return;
+  assist.trouble = why;
+  if (why) log(t('잠금 화면 도우미에 연결하지 못했습니다 ({0}). 자세한 내용은 문제 보고서에 있습니다.', why));
   sendLock();
 }
 function assistFrame(m) {
@@ -328,7 +383,7 @@ function assistRepeat() {
 }
 // Only during a session: main.js lets go of the service when one ends, and what is still on its way from that
 // connection then must not bring back what teardown forgot.
-if (api.assist) api.assist.onMessage((m) => { if (!session) return; if (m.t === 'state') assistState(m); else if (m.t === 'frame') assistFrame(m); });
+if (api.assist) api.assist.onMessage((m) => { if (!session) return; if (m.t === 'state') assistState(m); else if (m.t === 'frame') assistFrame(m); else if (m.t === 'trouble') assistTrouble(m); });
 
 // ---- native capture (optional) -----------------------------------------------------
 // The preload script runs the native capturer and sends each monitor's frames over a message
@@ -437,6 +492,8 @@ function teardown(reason, silent) {
   // desktop (found in a review, 2026-11-20).
   assistForget();
   assist.secure = assist.locked = assist.input = false;
+  assist.trouble = '';
+  lastEnd = { at: Date.now(), why: reason, dur: s.connectedAt ? Math.round((Date.now() - s.connectedAt) / 1000) : null };
   if (s.native && nativePort) nativePort.postMessage({ t: 'close' });
   for (const t of s.timers) clearInterval(t);
   clearTimeout(s.dropTimer);
@@ -757,6 +814,17 @@ function onClientMessage(s, dc, data) {
     caretQuery(s);
   } else if (m.t === 'sas') {
     if (api.assist) api.assist.sas(); // Ctrl+Alt+Del for a lock screen that asks for it (the helper refuses it elsewhere)
+  } else if (m.t === 'report') {
+    // The client's 진단 asks for this host's problem report (nothing in it lets anyone in: see host/report.js). One
+    // every 3 s; in pieces of 30000 characters (a data channel message has a limit in bytes, and the log is Korean).
+    const now = performance.now();
+    if (s.reportAt && now - s.reportAt < 3000) return;
+    s.reportAt = now;
+    makeReport().then((text) => {
+      if (session !== s || dc.readyState !== 'open') return;
+      const n = Math.max(1, Math.ceil(text.length / 30000));
+      for (let i = 0; i < n; i++) dc.send(JSON.stringify({ t: 'report', i, n, text: text.slice(i * 30000, (i + 1) * 30000) }));
+    }).catch(() => {});
   } else if (m.t === 'clipget') {
     clipGet(s, Number(m.seq));
   } else if (m.t === 'pair') {

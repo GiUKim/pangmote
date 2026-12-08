@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const input = require('./input');
 const assist = require('./assist'); // Windows: the lock screen through the assist service (see assist.js)
+const report = require('./report'); // the problem report (see report.js and problemReport below)
 const appsync = require('./appsync'); // the installed app's two faces kept one app (see appsync.js)
 const autostart = require('./autostart'); // the installed app at sign-in: the host when it is on, else the start screen (see autostart.js)
 const comeback = require('./comeback'); // whether a restart Windows plans brings this host back (ARSO)
@@ -1093,6 +1094,60 @@ let sessionLive = false;
 let sessionEndedAt = 0;
 const remoteNow = () => sessionLive || Date.now() - sessionEndedAt < 3000;
 
+// ---- the problem report (host/report.js) ---------------------------------------------------------------
+// In English, for whoever helps: versions, the system, the settings that matter (never the key, the relay's or a TURN
+// server's address, names), the lock screen helper's view, restarts, the last measurements and host.log's tail.
+// `page`: what the host page says of itself (host.js reportPage).
+function problemReport(page) {
+  const now = new Date(), off = -now.getTimezoneOffset(), two = (n) => String(Math.floor(n)).padStart(2, '0');
+  const ud = (name) => path.join(app.getPath('userData'), name);
+  const yn = (v) => (v ? 'on' : 'off');
+  const version = (APP && APP.version) || require('./package.json').version;
+  const osi = hostOs();
+  const head = [
+    'Pangmote problem report (host)',
+    `made ${now.toISOString()} (local time UTC${off >= 0 ? '+' : '-'}${two(Math.abs(off) / 60)}:${two(Math.abs(off) % 60)})`,
+    `Pangmote ${version}, ${APP ? `the installed app (shell ${APP.shell}, base ${APP.base}, code ${APP.source || '?'}${APP.rolledBack ? ', rolled back' : ''})` : 'a source folder'}${ISOLATED ? ', an isolated run' : ''}`,
+    `Electron ${process.versions.electron}, Chromium ${process.versions.chrome}, Node ${process.versions.node}`,
+    `${osi.name} (${os.release()}, ${process.arch}), ${os.cpus().length} logical processors, ${Math.round(os.totalmem() / 2 ** 30)} GB, language ${LANG}, host up ${Math.round(process.uptime() / 60)} min`,
+  ];
+  const host = [];
+  try {
+    host.push('displays: ' + screen.getAllDisplays().map((d) => `${Math.round(d.size.width * d.scaleFactor)}x${Math.round(d.size.height * d.scaleFactor)} @${d.scaleFactor}${d.id === screen.getPrimaryDisplay().id ? ' (primary)' : ''}${d.rotation ? ` rotated ${d.rotation}` : ''}`).join(', '));
+  } catch (e) { host.push('displays: ' + e.message); }
+  host.push(`remote session: ${sessionLive ? 'on now' : 'none'}${sessionEndedAt ? `, the last ended ${Math.round((Date.now() - sessionEndedAt) / 1000)} s ago` : ''}`);
+  if (cfg) {
+    const turn = (cfg.iceServers || []).some((s) => [].concat(s && s.urls).some((u) => /^turns?:/.test(String(u))));
+    host.push(`relay: ${cfg.server === DEFAULTS.server ? 'the default (ntfy.sh)' : 'another relay'}, TURN ${turn ? 'set' : 'none'}; same network: ${yn(cfg.lanRelay)}${cfg.lanRelay ? `, only ${yn(cfg.lanOnly)}, port ${lanPortOf()}, ${lan ? 'listening' : 'not listening' + (lanWhy ? ' (' + lanWhy + ')' : '')}` : ''}, mode ${cfg.lanMode}`);
+    host.push(`codec ${cfg.codec}, capture ${cfg.capture}, ${cfg.mbpsPer1080p} Mbps per 1080p (at most ${cfg.maxTotalMbps}), ${cfg.maxFps} fps, refine ${cfg.refine}, keep-alive ${cfg.keepAlive} ms, sound ${yn(cfg.audio)}, clipboard ${yn(cfg.clipboard)}, hide cursor ${yn(cfg.hideHostCursor)}`);
+    host.push(`new devices confirmed: ${yn(cfg.confirmNew)}, authenticator app: ${yn(cfg.otpEnc)}, devices registered: ${devices ? devices.list().length : '?'}${devices && devices.note() ? ' (' + devices.note() + ')' : ''}`);
+    if (cfg.viewOnly) host.push('view-only: ' + cfg.viewOnly);
+  }
+  if (cfgIssue) host.push('config file: ' + cfgIssue);
+  if (APP && !ISOLATED) { try { host.push('at sign-in: ' + JSON.stringify(autostart.status(langFile().get()))); } catch {} }
+  if (process.platform === 'linux') host.push(`session type ${process.env.XDG_SESSION_TYPE || '?'}, desktop ${process.env.XDG_CURRENT_DESKTOP || '?'}`);
+  const sections = [['This host', host], ['The host window', page && page.length ? page : '(not loaded)']];
+  const ad = assist.diag();
+  if (ad) {
+    const st = ad.status;
+    sections.push(['Lock screen helper (Windows assist service)', [
+      `service: ${st.state}${st.state !== 'none' ? `, ${st.current ? 'the program this app brings' : 'another program than this app brings (update it from the host window)'} at ${ad.installedAt}` : ''}`,
+      `this host: ${ad.who || '?'}`,
+      `during a session: ${ad.sessionOn ? (ad.connected ? 'connected to the helper' : 'not connected to the helper') : 'no session now'}; screen ${ad.screen.secure ? (ad.screen.locked ? 'lock screen' : 'secure desktop') : 'desktop'}`,
+      `last problem: ${ad.last ? `${ad.last.code} at ${ad.last.at}: ${ad.last.why}${ad.last.cleared ? ` (connected again at ${ad.last.cleared})` : ''}` : 'none seen since the host started'}`,
+    ]]);
+    if (ad.logFile) sections.push(['assist.log (the service, last 40 lines)', report.tail(ad.logFile, 40)]);
+  }
+  sections.push(['watchdog.log (restarts after a crash, last 15)', report.tail(ud('watchdog.log'), 15)]);
+  sections.push(['diag.log (the last 3 measurements)', report.tail(ud('diag.log'), 3, 64 * 1024)]);
+  let lines = report.tail(ud('host.log'), 400, 120 * 1024);
+  if (lines.length < 150) lines = [...report.tail(ud('host.old.log'), 150 - lines.length, 40 * 1024), ...lines];
+  sections.push([`host.log (last ${lines.length} lines)`, lines]);
+  let user = '';
+  try { user = os.userInfo().username; } catch {}
+  return report.make(head, sections, { secrets: [cfg && cfg.key], home: os.homedir(), user, pc: os.hostname(), win: process.platform === 'win32' });
+}
+
 // ---- this host's own relay for the PCs of its network (lanrelay.js; the user's go-ahead 2026-11-30) ----------
 // A closed network (no internet) cannot reach the public relay. Turned on in the host window ("같은 망에서 접속"),
 // this host takes the handshake's messages itself on a TCP port (lanPort), for the topics its page names (lan-topics)
@@ -1413,6 +1468,7 @@ function trayMenu() {
     APP && APP.update ? { label: t('업데이트 확인'), click: () => { showWindow(); APP.update.check().then(askUpdate); } } : { label: t('다시 시작 (업데이트 적용)'), click: () => restart('the tray (a source folder)') },
     // Pangmote at sign-in (host/autostart.js), the installed app only: this PC's setting, the start screen's too.
     ...(APP && !ISOLATED && (process.platform === 'win32' || process.platform === 'linux') ? [{ label: t('PC를 켜면 자동 실행'), type: 'checkbox', checked: autostart.status(langFile().get()).on, click: (m) => atLogin({ autoStart: !!m.checked }) }] : []),
+    { label: t('문제 보고서'), click: () => { showWindow(); if (win && !win.isDestroyed()) win.webContents.send('report-open'); } },
     { type: 'separator' },
     { label: t('종료'), click: () => { quitAs('quit', 'the tray'); hostOff(); quitting = true; app.quit(); } },
   ]);
@@ -1674,6 +1730,26 @@ else {
     ipcMain.handle('copy-log', async (_e, text) => {
       if (typeof text !== 'string' || !text || text.length > 20000) return false;
       try { await clipboard.writeText(text); return true; } catch (e) { console.error('copy log', e.message); return false; }
+    });
+    // The problem report (host/report.js): built from what this host knows and what its page says of itself (`page`,
+    // lines), scrubbed of anything that lets anyone in or names the person, and shown in the host window before it is
+    // copied or saved; the client's 진단 asks for it too ('report' in host.js). Nothing sends it anywhere by itself.
+    ipcMain.handle('report', async (_e, page) => {
+      try { return problemReport(Array.isArray(page) ? page.map((x) => String(x).slice(0, 2000)).slice(0, 80) : []); }
+      catch (e) { console.error('[host] problem report: ' + ((e && e.stack) || e)); return `Pangmote problem report (host)\n(could not be made: ${e && e.message})\n`; }
+    });
+    ipcMain.handle('report-copy', async (_e, text) => {
+      if (typeof text !== 'string' || !text || text.length > report.MAX + 1000) return false;
+      try { await clipboard.writeText(text); return true; } catch (e) { console.error('report copy', e.message); return false; }
+    });
+    ipcMain.handle('report-save', async (_e, text) => {
+      if (ISOLATED || typeof text !== 'string' || !text || text.length > report.MAX + 1000) return null;
+      const d = new Date(), two = (n) => String(n).padStart(2, '0');
+      const name = `pangmote-report-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.txt`;
+      const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), name), filters: [{ name: 'Text', extensions: ['txt'] }] });
+      if (r.canceled || !r.filePath) return null;
+      fs.writeFileSync(r.filePath, (process.platform === 'win32' ? '﻿' + text.replace(/\r?\n/g, '\r\n') : text));
+      return path.basename(r.filePath);
     });
     async function copySecret(text) {
       if (keyOnClip) clearTimeout(keyOnClip.timer);

@@ -34,6 +34,7 @@
   #askMsg { color: #e0b341; min-height: 1.4em; margin-top: 6px; }
   #diag textarea { width: 100%; height: 260px; box-sizing: border-box; background: #0e1014; color: #cfd6df; border: 1px solid #3a4350; border-radius: 6px; font: 12px/1.5 Consolas, monospace; padding: 8px; resize: vertical; }
   .box { width: min(460px, 90vw); background: #1d2229; border: 1px solid #2c333d; border-radius: 10px; padding: 22px; }
+  .sublink { color: #8fb4ff; font-size: 13px; text-decoration: none; } .sublink:hover { text-decoration: underline; }
   #panel input[type=password] { width: 100%; box-sizing: border-box; font: 14px Consolas, monospace; padding: 8px; border-radius: 6px; border: 1px solid #3a4350; background: #0e1014; color: #fff; margin: 8px 0; }
   .box button { background: #2b6cff; padding: 8px 18px; }
   #msg { color: #e0b341; min-height: 1.5em; margin-top: 8px; }
@@ -152,6 +153,7 @@
 <div id="diag"><div class="box" style="width:min(640px,92vw)">
   <h3 style="margin:0 0 8px" data-i18n>진단</h3>
   <textarea id="diagText" readonly spellcheck="false"></textarea>
+  <p style="margin:6px 0 0"><small data-i18n>문제가 있을 때 이 내용을 복사해 개발자에게 보내 주세요. 연결되어 있으면 호스트의 보고서도 함께 들어갑니다. 접속 키, 기기 토큰, PC 이름은 들어가지 않습니다.</small></p>
   <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <button id="diagCopy" data-i18n>복사</button>
     <button id="diagRefresh" style="background:#343c48" data-i18n>새로 고침</button>
@@ -215,6 +217,7 @@
   <input id="key" type="password" placeholder="접속 키 또는 1회용 코드" autocomplete="off" spellcheck="false" data-i18n-placeholder>
   <div style="margin-top:12px"><button id="go" data-i18n>접속</button></div>
   <div id="msg"></div>
+  <div style="margin-top:14px"><a href="#" id="panelReport" class="sublink" data-i18n>연결이 안 되나요? 문제 보고서</a></div>
 </div></div>
 
 <script>/*__SIGNAL_JS__*/</script>
@@ -2908,6 +2911,10 @@ let hostLockLive = null;
 // The host is locked, but its lock screen's picture is in the video (on the ordinary desktop: Windows after a restart that
 // signed in by itself): a click or a key brings the password box (host.js sendLock `seen`). A bar says so, no cover.
 let hostLockSeen = false;
+// The host has the lock screen support (the assist service) installed, but cannot reach its helper (host.js sendLock
+// `aid`, a code): that is said instead of the text for a host without it, which told the person to install it.
+let hostLockAid = '';
+const LOCK_AID_TEXT = ['호스트 PC가 잠겨 있습니다', '호스트에 잠금 화면 도우미가 설치되어 있지만 연결되지 않아 잠금 화면을 보여 줄 수 없습니다. 지금은 호스트 PC 앞에서 잠금을 풀어야 합니다. 원인은 툴바의 진단에 있는 호스트 보고서에서 볼 수 있습니다.'];
 const LOCK_TEXT = { // said through tr() where shown
   lock: ['호스트 PC가 잠겨 있습니다', '잠금 화면은 원격으로 보이지도 조작되지도 않습니다. 호스트 PC 앞에서 잠금을 풀면 화면이 이어집니다. (Windows 호스트는 호스트 창에서 "잠금 화면에서도 원격 조종"을 설치하면 원격에서 풀 수 있습니다.)'],
   secure: ['지금은 호스트 화면을 볼 수 없습니다', '권한 확인 창(UAC)이나 잠금 화면 같은 보안 화면은 원격으로 보이지도 조작되지도 않습니다. 호스트 PC 앞에서 직접 응답해야 합니다.'],
@@ -2922,7 +2929,7 @@ function showLock() {
     // screen stays visible and can be typed into.
     const onLive = !!live && selList(view.sel).some((i) => live.ds.includes(i));
     const seen = !live && hostLock === 'lock' && hostLockSeen;
-    const text = onLive || seen ? null : live ? liveLockText(live) : LOCK_TEXT[hostLock] ? LOCK_TEXT[hostLock].map((s) => tr(s)) : null;
+    const text = onLive || seen ? null : live ? liveLockText(live) : hostLock === 'lock' && hostLockAid ? LOCK_AID_TEXT.map((s) => tr(s)) : LOCK_TEXT[hostLock] ? LOCK_TEXT[hostLock].map((s) => tr(s)) : null;
     let el = view.lockEl;
     if (el || text) {
       if (!el) {
@@ -3075,7 +3082,14 @@ function tryAgain(why) {
 }
 // What the client app keeps about each try to connect (its connect.log, from 0.9.5; the page must not rely on
 // it): the steps and their times, which kind of credential, never a key, token, sid or relay topic.
-const connNote = (step, extra) => { if (shell && typeof shell.connLog === 'function') Promise.resolve(shell.connLog(step + (extra ? ' ' + extra : ''))).catch(() => {}); };
+// The page keeps the last 40 too (connTrail), with the time of day, for the problem report in 진단.
+const connTrail = [];
+const connNote = (step, extra) => {
+  const d = new Date(), two = (n) => String(n).padStart(2, '0');
+  connTrail.push(`${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')} ${step}${extra ? ' ' + extra : ''}`);
+  if (connTrail.length > 40) connTrail.shift();
+  if (shell && typeof shell.connLog === 'function') Promise.resolve(shell.connLog(step + (extra ? ' ' + extra : ''))).catch(() => {});
+};
 // Why a connection could not be made, from what each side's NAT does (signal.js natOf; the host's comes in its offer):
 // a network that answers no STUN server, or one that gives each destination a port of its own (symmetric), needs a
 // relay (TURN) or another network; otherwise the networks or a firewall between them did not let the packets through.
@@ -3148,7 +3162,7 @@ function forgetSession() {
   tellList(false);
   hostDrag = false; hostDragWhat = null; held = 0; lastAt = null; outPending = 0;
   if (ghostAt) ghost(false);
-  hostLockLive = null; window.__rd.lockLive = null; hostLockSeen = false; window.__rd.lockSeen = false;
+  hostLockLive = null; window.__rd.lockLive = null; hostLockSeen = false; window.__rd.lockSeen = false; hostLockAid = ''; window.__rd.lockAid = '';
   if (hostLock) { hostLock = ''; window.__rd.lock = ''; showLock(); } // the next session says how the screen is
   if (hostElev) gotElev({ on: false }); // likewise a window running as administrator in front
   clipSeqSeen = null; // the next session starts from the clipboard as it is then (the host's text counts)
@@ -3212,6 +3226,7 @@ function onHostMessage(data) {
     applyCursor();
   }
   else if (m.t === 'hs') { hostStat = m; window.__rd.host = m; }
+  else if (m.t === 'report') gotHostReport(m);
   else if (m.t === 'drag') {
     hostDrag = !!m.on;
     hostDragWhat = m.on ? (m.what && typeof m.what === 'object' ? m.what : hostDragWhat) : null;
@@ -3225,6 +3240,8 @@ function onHostMessage(data) {
     const ds = Array.isArray(m.ds) ? m.ds.filter((i) => Number.isInteger(i) && monitors[i]) : [];
     hostLockLive = m.on && m.live && Number.isInteger(m.d) && monitors[m.d] ? { d: m.d, ds: ds.includes(m.d) ? ds : [m.d, ...ds], input: !!m.input } : null;
     hostLockSeen = hostLock === 'lock' && !hostLockLive && !!m.seen;
+    hostLockAid = hostLock === 'lock' && !hostLockLive && typeof m.aid === 'string' ? m.aid.slice(0, 20) : '';
+    window.__rd.lockAid = hostLockAid;
     window.__rd.lock = hostLock;
     window.__rd.lockLive = hostLockLive;
     window.__rd.lockSeen = hostLockSeen;
@@ -3505,7 +3522,7 @@ function relabel() {
   if (DEVICE) { $('keyHint').textContent = tr('이 PC는 호스트에 기기로 등록되어 있어 키 없이 접속합니다.'); $('go').textContent = tr('다시 연결'); }
   if (arr.open) { arrBuild(); arrPaint(arr.A); }
   for (const v of liveViews()) if (v.peek && v.peek.shown && v.peek.el) fillPeek(v, v.peek.el);
-  if ($('diag').style.display === 'flex') $('diagText').value = buildReport();
+  refreshDiag();
 }
 function langChanged(l) {
   useLang(l);
@@ -3551,8 +3568,9 @@ $('codec').onchange = () => {
   store.set('mr_codec', codec || null);
   if (want && ever) { $('diag').style.display = 'none'; overlay(tr('코덱을 바꿔 다시 연결합니다…')); samples.length = 0; begin(); }
 };
-$('diagBtn').onclick = () => { $('diagText').value = buildReport(); $('diag').style.display = 'flex'; };
-$('diagRefresh').onclick = () => { $('diagText').value = buildReport(); };
+$('diagBtn').onclick = openDiag;
+$('panelReport').onclick = (e) => { e.preventDefault(); openDiag(); };
+$('diagRefresh').onclick = () => { askHostReport(); $('diagText').value = buildReport(); };
 $('diagClose').onclick = () => { $('diag').style.display = 'none'; if (mainView.panes[0]) mainView.panes[0].video.focus(); };
 $('diagCopy').onclick = async () => {
   try { await navigator.clipboard.writeText($('diagText').value); $('diagCopy').textContent = tr('복사됨'); }
@@ -3649,11 +3667,50 @@ setInterval(async () => {
   last = { pc: my, bytes, t: now, jb, jbn };
 }, 2000);
 
-// Plain-text summary of the last ~90 seconds, for finding out why it feels slow. Written to be sent to whoever helps:
-// in Korean, else in English (its texts are in host/i18n/page-report.json, which has English only).
+// The host's problem report (host/report.js), asked for when 진단 opens or is refreshed while connected: { text, wait }.
+const hostRep = { text: '', wait: false, parts: null, timer: 0 };
+function askHostReport() {
+  if (!dc || dc.readyState !== 'open') return;
+  hostRep.wait = true; hostRep.parts = null;
+  clearTimeout(hostRep.timer);
+  hostRep.timer = setTimeout(() => { if (!hostRep.wait) return; hostRep.wait = false; hostRep.text = tr('(호스트 보고서를 받지 못했습니다)'); refreshDiag(); }, 15000);
+  send({ t: 'report' });
+}
+function gotHostReport(m) {
+  if (!hostRep.wait || typeof m.text !== 'string' || !Number.isInteger(m.n) || m.n < 1 || m.n > 20 || !Number.isInteger(m.i) || m.i < 0 || m.i >= m.n) return;
+  if (!hostRep.parts || hostRep.parts.length !== m.n) hostRep.parts = new Array(m.n).fill(null);
+  hostRep.parts[m.i] = m.text;
+  if (hostRep.parts.some((x) => x === null)) return;
+  hostRep.text = hostRep.parts.join(''); hostRep.parts = null; hostRep.wait = false;
+  clearTimeout(hostRep.timer);
+  window.__rd.hostReport = hostRep.text.length;
+  refreshDiag();
+}
+const refreshDiag = () => { if ($('diag').style.display === 'flex') { const el = $('diagText'), top = el.scrollTop; el.value = buildReport(); el.scrollTop = top; } };
+function openDiag() {
+  askHostReport();
+  $('diagText').value = buildReport();
+  $('diag').style.display = 'flex';
+}
+// What 진단 shows and copies, written to be sent to whoever helps: in Korean, else in English (its texts are in
+// host/i18n/page-report.json, which has English only). This PC and the connection's steps always (a connection that
+// failed is when it is needed most), a summary of the last ~90 seconds once connected, and the host's own report.
 function buildReport() {
+  const L = [tr('Pangmote 진단 — {0}', new Date().toLocaleString(LANG))];
+  L.push(tr('이 PC: {0} · 브라우저 {1} · 클라이언트 앱 {2} · 페이지 서명 {3}', (clientOs && clientOs.name) || '?', (navigator.userAgent.match(/(Edg|Chrome)\/[\d.]+/g) || ['?']).pop(),
+    shell ? tr('예') : tr('아니오'), boot && typeof boot.signed === 'boolean' ? (boot.signed ? tr('예') : tr('아니오')) : '?'));
+  const perf = perfReport();
+  if (perf) L.push(...perf);
+  else L.push(dc && dc.readyState === 'open' ? tr('아직 측정값이 부족합니다. 접속하고 10초쯤 사용한 뒤 "새로 고침"을 눌러 주세요.') : tr('지금은 호스트에 연결되어 있지 않습니다.') + ($('msg').textContent ? ' ' + $('msg').textContent : ''));
+  L.push('', tr('연결 단계 (최근 {0}개)', connTrail.length), ...(connTrail.length ? connTrail : ['-']));
+  if (hostRep.wait) L.push('', tr('호스트 보고서를 받는 중…'));
+  else if (hostRep.text) L.push('', hostRep.text);
+  return L.join('\n');
+}
+// The measurements of the last ~90 seconds; null before there are enough.
+function perfReport() {
   const n = samples.length;
-  if (n < 3) return tr('아직 측정값이 부족합니다. 접속하고 10초쯤 사용한 뒤 "새로 고침"을 눌러 주세요.');
+  if (n < 3) return null;
   const a = samples[0], b = samples[n - 1];
   const num = (list) => list.filter((x) => typeof x === 'number' && isFinite(x));
   const avg = (list) => { const v = num(list); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; };
@@ -3662,7 +3719,6 @@ function buildReport() {
   const c = samples.find((x) => x.conn === b.conn);
   const pk = (b.lost - c.lost) + (b.recv - c.recv);
   const L = [];
-  L.push(tr('Pangmote 진단 — {0}', new Date().toLocaleString(LANG)));
   L.push(tr('구간: 최근 {0}초', Math.round((b.t - a.t) / 1000)));
   L.push(tr('브라우저: {0} · 이 화면 {1}x{2} 배율 {3}', (navigator.userAgent.match(/(Edg|Chrome)\/[\d.]+/g) || ['?']).pop(), screen.width, screen.height, window.devicePixelRatio));
   L.push(tr('창: {0}', liveViews().map((v) => `[${label(v.sel)} ${v.fit} ${v.root.clientWidth}x${v.root.clientHeight}${v.win.document.fullscreenElement ? ' ' + tr('전체화면') : ''}]`).join(' ')));
@@ -3685,7 +3741,7 @@ function buildReport() {
   L.push(tr('엔진의 화면 멈춤 집계: {0}회 ({1}초; 호스트 화면이 그대로라 프레임이 없던 시간도 셉니다)', b.freezes - c.freezes, (b.freezeDur - c.freezeDur).toFixed(1)));
   L.push(tr('수신 버퍼 지연: 평균 {0} ms, 최대 {1} ms', Math.round(avg(samples.map((x) => x.buf))), Math.round(Math.max(0, ...num(samples.map((x) => x.buf))))));
   L.push(tr('화질 모드: {0} · 호스트 커서 숨김: {1}', mode, offerInfo.cursorHidden ? tr('예') : tr('아니오')));
-  return L.join('\n');
+  return L;
 }
 
 // ---- boot ----------------------------------------------------------------------------

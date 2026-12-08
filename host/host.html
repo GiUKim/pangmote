@@ -49,9 +49,15 @@
   #otpSetup ol { margin: 6px 0; padding-left: 20px; color: #c5ccd6; }
   #log { font: 12px/1.45 Consolas, monospace; white-space: pre-wrap; max-height: 230px; overflow: auto; color: #aab2bd; }
   #logCard { position: relative; }
-  #logCopy { position: absolute; top: 8px; right: 36px; margin: 0; opacity: 0; pointer-events: none; transition: opacity .12s; box-shadow: 0 0 0 4px #1d2229; }
+  #logBox { position: relative; margin-top: 6px; }
+  #logCopy { position: absolute; top: 0; right: 22px; margin: 0; opacity: 0; pointer-events: none; transition: opacity .12s; box-shadow: 0 0 0 4px #1d2229; }
   #logCard:hover #logCopy, #logCopy:focus-visible, #logCopy.done { opacity: 1; pointer-events: auto; }
   small { color: #8b94a1; }
+  /* The problem report (host.js openReport): the whole text, read before it is copied or saved. */
+  #report { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(10, 12, 15, .82); }
+  #report .box { box-sizing: border-box; width: min(780px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 8px; background: #1d2229; border: 1px solid #3a4350; border-radius: 10px; padding: 14px 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, .6); }
+  #reportText { flex: 1 1 auto; min-height: 200px; height: 52vh; resize: vertical; box-sizing: border-box; font: 12px/1.45 Consolas, monospace; white-space: pre; overflow: auto; background: #0e1014; color: #c5ccd6; border: 1px solid #2c333d; border-radius: 6px; padding: 8px; }
+  #reportMsg { color: #7fe3a0; }
   /* The language (host/i18n.js): a globe and the languages in their own names, found in any language. */
   .lang { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 400; color: #8b94a1; }
   .lang select { font: inherit; font-size: 12px; background: #343c48; color: #fff; border: 0; border-radius: 6px; padding: 2px 4px; cursor: pointer; }
@@ -150,7 +156,16 @@
     </div>
     <div id="accessList" style="display:none"></div>
   </div>
-  <div class="card" id="logCard"><button id="logCopy" class="sub mini" title="로그 전체를 클립보드에 복사합니다" data-i18n-title data-i18n>복사</button><div id="log"></div></div>
+  <div class="card" id="logCard">
+    <div class="row"><b data-i18n>로그</b><span style="flex:1"></span><button id="reportBtn" class="sub mini" title="문제가 있을 때 개발자에게 보낼 보고서를 만듭니다 (접속 키 등 비밀은 들어가지 않습니다)" data-i18n-title data-i18n>문제 보고서</button></div>
+    <div id="logBox"><button id="logCopy" class="sub mini" title="로그 전체를 클립보드에 복사합니다" data-i18n-title data-i18n>복사</button><div id="log"></div></div>
+  </div>
+  <div id="report" style="display:none" role="dialog" aria-modal="true" aria-labelledby="reportTitle"><div class="box">
+    <div class="row"><b id="reportTitle" data-i18n>문제 보고서</b><span style="flex:1"></span><small id="reportMsg"></small></div>
+    <small data-i18n>문제가 생겼을 때 이 내용을 개발자에게 보내 주시면 원인을 찾는 데 도움이 됩니다. 접속 키, 기기 토큰, 1회용 코드, PC 이름, 사용자 이름은 빼고 만들었습니다. 보내기 전에 한 번 읽어 보세요. 이 창은 아무 데도 보내지 않습니다.</small>
+    <textarea id="reportText" readonly spellcheck="false"></textarea>
+    <div class="row"><button id="reportCopy" data-i18n>복사</button><button id="reportSave" class="sub" data-i18n>파일로 저장</button><button id="reportAgain" class="sub" data-i18n>새로 고침</button><span style="flex:1"></span><button id="reportClose" class="sub" data-i18n>닫기</button></div>
+  </div></div>
   <script src="signal.js"></script>
   <script src="qr.js"></script>
   <script src="i18n.js"></script>

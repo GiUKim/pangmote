@@ -54,6 +54,8 @@ jobs:
         run: node release/ci-run.js node release/test-watchdog.js
       - name: Connections that come back on themselves (a PC to itself, two PCs controlling each other)
         run: node release/ci-run.js node release/test-cycle.js
+      - name: The problem report (the log's tail, no key, token, code, name or full address in it, its size)
+        run: node release/ci-run.js node release/test-report.js
       - name: The host's own relay for its network (its topics only, who may come, limits, keepalive, a busy port)
         run: node release/ci-run.js node release/test-lanrelay.js
       - name: The signaling channel (chunks within ntfy's limit, the client page as one attachment, older chunks, NAT kinds)

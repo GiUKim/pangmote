@@ -52,13 +52,21 @@ let w = null;
 function win() {
   if (w) return w;
   const koffi = require('koffi');
-  const k32 = koffi.load('kernel32.dll'), adv = koffi.load('advapi32.dll');
+  const k32 = koffi.load('kernel32.dll'), adv = koffi.load('advapi32.dll'), wts = koffi.load('wtsapi32.dll');
   const OVERLAPPED = koffi.struct({ Internal: 'uintptr_t', InternalHigh: 'uintptr_t', Offset: 'uint32', OffsetHigh: 'uint32', hEvent: 'intptr_t' });
   const SERVICE_STATUS = koffi.struct({ type: 'uint32', state: 'uint32', accepted: 'uint32', exitCode: 'uint32', specific: 'uint32', checkPoint: 'uint32', waitHint: 'uint32' });
   const u32out = koffi.out(koffi.pointer('uint32'));
   w = {
     koffi, OVERLAPPED,
     CreateFileW: k32.func('CreateFileW', 'intptr_t', ['str16', 'uint32', 'uint32', 'intptr_t', 'uint32', 'uint32', 'intptr_t']),
+    // Called right after a failed CreateFileW: koffi calls nothing of Windows' in between (checked: 2 for a missing pipe).
+    GetLastError: k32.func('GetLastError', 'uint32', []),
+    WTSGetActiveConsoleSessionId: k32.func('WTSGetActiveConsoleSessionId', 'uint32', []),
+    OpenProcessToken: adv.func('OpenProcessToken', 'bool', ['intptr_t', 'uint32', koffi.out(koffi.pointer('intptr_t'))]),
+    GetTokenInformation: adv.func('GetTokenInformation', 'bool', ['intptr_t', 'int', 'void *', 'uint32', u32out]),
+    GetUserNameW: adv.func('GetUserNameW', 'bool', ['void *', koffi.inout(koffi.pointer('uint32'))]),
+    WTSQuerySessionInformationW: wts.func('WTSQuerySessionInformationW', 'bool', ['intptr_t', 'uint32', 'int', koffi.out(koffi.pointer('void *')), u32out]),
+    WTSFreeMemory: wts.func('WTSFreeMemory', 'void', ['void *']),
     CloseHandle: k32.func('CloseHandle', 'bool', ['intptr_t']),
     CreateEventW: k32.func('CreateEventW', 'intptr_t', ['intptr_t', 'bool', 'bool', 'intptr_t']),
     ResetEvent: k32.func('ResetEvent', 'bool', ['intptr_t']),
@@ -82,10 +90,13 @@ function win() {
 // a write wait for the read under way on another thread.
 const STATUS_PENDING = 0x103, WAIT_TIMEOUT = 0x102, CHUNK = 256 * 1024;
 class Pipe {
+  // Pipe.lastError: Windows' error of the last open that failed (2: no such pipe, 5: its access list keeps this
+  // host out, 231: every instance busy), for the log and the problem report.
   static open(name) {
     const k = win();
     const h = k.CreateFileW(name, 0xc0000000 /* GENERIC_READ|WRITE */, 0, 0, 3 /* OPEN_EXISTING */, 0x40000000 /* OVERLAPPED */, 0);
-    return h === -1 || h === 0 ? null : new Pipe(h);
+    if (h === -1 || h === 0) { Pipe.lastError = k.GetLastError(); return null; }
+    return new Pipe(h);
   }
   constructor(h) {
     const k = win();
@@ -271,9 +282,27 @@ function stop() {
   if (c.data) c.data.close();
   if (c.control) c.control.close();
 }
-function again(c, why) {
+// Why the helper could not be reached, kept for the problem report (diag) and told to the page once per change
+// ({ t: 'trouble', why }: a code, '' once connected), so that a client looking at a locked PC learns that the service
+// is there but not reaching this host, instead of the text for a PC without it.
+//   service: the control pipe did not answer, or is not the service's; protocol: an older service; nohelper: no data
+//   pipe (no helper in the console session); denied: the data pipe's access list keeps this host out (it lets in the
+//   user signed in at the console); busy: another program has the helper; session: the helper is in another session
+//   than this host (signed in through Remote Desktop, or another user at the console); helper: it went away or spoke
+//   wrongly.
+let last = null;
+const OPEN_WHY = { 2: 'no such pipe', 5: 'access denied', 231: 'all pipe instances are busy' };
+function trouble(c, code, why) {
+  last = code ? { at: new Date().toISOString(), code, why } : last && { ...last, cleared: new Date().toISOString() };
+  if (c.trouble === code) return;
+  c.trouble = code;
+  if (code === 'denied' || code === 'session') { const who = whoAmI(); if (who) log('this host: ' + whoText(who)); }
+  c.send({ t: 'trouble', why: code });
+}
+function again(c, why, code = 'helper') {
   if (conn !== c) return;
   log(why);
+  trouble(c, code, why);
   if (c.data) { c.data.close(); c.data = null; }
   if (c.control) { c.control.close(); c.control = null; }
   setState(c, { secure: false, locked: false, input: false });
@@ -289,8 +318,8 @@ async function connect(c) {
   if (state !== 'running') return; // not installed (or stopped): the host works as before, the client is told about locks only
   if (ownSession < 0) { const id = [0]; ownSession = win().ProcessIdToSessionId(process.pid, id) ? id[0] : -2; }
   const control = Pipe.open(T.control);
-  if (!control) return again(c, 'the service did not answer');
-  if (control.serverSession() !== (T.controlSession === 'own' ? ownSession : T.controlSession)) { control.close(); return again(c, 'the control pipe is not the service\'s (not session 0): not used'); }
+  if (!control) return again(c, `the service did not answer (open error ${Pipe.lastError}${OPEN_WHY[Pipe.lastError] ? ': ' + OPEN_WHY[Pipe.lastError] : ''})`, 'service');
+  if (control.serverSession() !== (T.controlSession === 'own' ? ownSession : T.controlSession)) { control.close(); return again(c, 'the control pipe is not the service\'s (not session 0): not used', 'service'); }
   c.control = control;
   const reply = await new Promise((done) => {
     let got = Buffer.alloc(0), late = 0;
@@ -302,8 +331,8 @@ async function connect(c) {
     if (!control.write(Buffer.from('S'))) { clearTimeout(t); done(null); }
   });
   if (conn !== c) return;
-  if (!reply || reply.toString('latin1', 0, 2) !== 'ok') return again(c, 'the service gave no answer');
-  if (reply[2] !== PROTOCOL) return again(c, `the service speaks protocol ${reply[2]}, this host ${PROTOCOL}: install it again from this version`);
+  if (!reply || reply.toString('latin1', 0, 2) !== 'ok') return again(c, 'the service gave no answer', 'service');
+  if (reply[2] !== PROTOCOL) return again(c, `the service speaks protocol ${reply[2]}, this host ${PROTOCOL}: install it again from this version`, 'protocol');
   const monitors = reply.length >= 4 && reply[3] === CAP_MONITORS;
   // The helper makes the data pipe once it runs in this session: a second or so.
   let data = null;
@@ -312,10 +341,15 @@ async function connect(c) {
     if (!data) await new Promise((r) => setTimeout(r, 250));
   }
   if (conn !== c) { if (data) data.close(); return; }
-  if (!data) return again(c, 'the helper did not start');
-  if (data.serverSession() !== ownSession) { data.close(); return again(c, 'the data pipe is not the helper\'s in this session: not used'); }
+  if (!data) {
+    const e = Pipe.lastError;
+    return again(c, `the helper did not start (open error ${e}${OPEN_WHY[e] ? ': ' + OPEN_WHY[e] : ''})`, e === 5 ? 'denied' : e === 231 ? 'busy' : 'nohelper');
+  }
+  const there = data.serverSession();
+  if (there !== ownSession) { data.close(); return again(c, `the data pipe is not the helper's in this session (its session ${there}, this host's ${ownSession}): not used`, 'session'); }
   c.data = data;
   c.backoff = 0;
+  trouble(c, '', '');
   // Every monitor's picture, where the helper can (see CAP_MONITORS); before anything else is read.
   if (monitors && !data.write(Buffer.from('V'))) { data.close(); return again(c, 'could not write to the helper'); }
   log('connected to the assist service' + (monitors ? ' (every monitor)' : ' (the primary monitor)'));
@@ -407,4 +441,46 @@ function sas() {
 }
 const state = () => (conn ? { ...conn.state } : { secure: false, locked: false, input: false });
 
-module.exports = { supported, status, install, uninstall, offer, start, stop, sas, state, installedPath, BUNDLED, PROTOCOL, _test: T };
+// ---- for the problem report ----------------------------------------------------------------------
+// Where this host runs, as the helper's pipe sees it: the helper lives in the console session and its data pipe lets
+// in SYSTEM and the user signed in there. Names are compared, never reported. -> null where there is no such thing.
+function sessionUser(id) {
+  const k = win(), p = [null], n = [0];
+  if (!k.WTSQuerySessionInformationW(0, id, 5 /* WTSUserName */, p, n) || !p[0]) return '';
+  try { return String(k.koffi.decode(p[0], 'char16_t', -1) || ''); } finally { k.WTSFreeMemory(p[0]); }
+}
+function whoAmI() {
+  if (!supported) return null;
+  try {
+    const k = win(), id = [0];
+    const session = k.ProcessIdToSessionId(process.pid, id) ? id[0] : -1;
+    const consoleId = k.WTSGetActiveConsoleSessionId();
+    let elevated = null;
+    const tok = [0];
+    if (k.OpenProcessToken(-1, 0x0008 /* TOKEN_QUERY */, tok)) {
+      try { const b = Buffer.alloc(4), n = [0]; if (k.GetTokenInformation(tok[0], 20 /* TokenElevation */, b, 4, n)) elevated = b.readUInt32LE(0) !== 0; } finally { k.CloseHandle(tok[0]); }
+    }
+    const buf = Buffer.alloc(520), size = [260];
+    const me = k.GetUserNameW(buf, size) && size[0] > 1 ? buf.toString('utf16le', 0, (size[0] - 1) * 2) : '';
+    const atConsole = consoleId === 0xffffffff ? '' : sessionUser(consoleId);
+    return { session, console: consoleId === 0xffffffff ? -1 : consoleId, elevated, consoleSignedIn: !!atConsole,
+      sameUser: me && atConsole ? me.toLowerCase() === atConsole.toLowerCase() : null };
+  } catch (e) { return { error: e.message }; }
+}
+const yn = (v) => (v == null ? 'unknown' : v ? 'yes' : 'no');
+function whoText(w) {
+  if (w.error) return 'could not tell (' + w.error + ')';
+  return `session ${w.session}, console session ${w.console < 0 ? 'none' : w.console}${w.session === w.console ? ' (the same)' : ''}, elevated ${yn(w.elevated)}, ` +
+    `someone signed in at the console ${yn(w.consoleSignedIn)}, the same user as this host ${yn(w.sameUser)}`;
+}
+// The service's own log, next to its program (Program Files: readable by every user; it holds no secret).
+const logFile = () => path.join(path.dirname(installedPath()), 'assist.log');
+// Everything this module knows that could tell why the lock screen does not reach the client.
+function diag() {
+  if (!supported) return null;
+  const st = status(), w = whoAmI();
+  return { status: st, installedAt: st.state !== 'none' ? installedPath() : '', who: w ? whoText(w) : '', connected: !!(conn && conn.data),
+    sessionOn: !!conn, screen: state(), last, logFile: st.state !== 'none' ? logFile() : '' };
+}
+
+module.exports = { supported, status, install, uninstall, offer, start, stop, sas, state, diag, installedPath, BUNDLED, PROTOCOL, _test: T };

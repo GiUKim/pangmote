@@ -24,5 +24,10 @@
 "수신 버퍼 지연: 평균 {0} ms, 최대 {1} ms": {"en":"Receive buffer delay: avg {0} ms, max {1} ms"},
 "화질 모드: {0} · 호스트 커서 숨김: {1}": {"en":"Quality mode: {0} · host cursor hidden: {1}"},
 "예": {"en":"yes"},
-"아니오": {"en":"no"}
+"아니오": {"en":"no"},
+"(호스트 보고서를 받지 못했습니다)": {"en":"(the host's report did not come)"},
+"이 PC: {0} · 브라우저 {1} · 클라이언트 앱 {2} · 페이지 서명 {3}": {"en":"This PC: {0} · browser {1} · client app {2} · page signed {3}"},
+"지금은 호스트에 연결되어 있지 않습니다.": {"en":"Not connected to the host now."},
+"연결 단계 (최근 {0}개)": {"en":"Connection steps (the last {0})"},
+"호스트 보고서를 받는 중…": {"en":"Getting the host's report…"}
 }

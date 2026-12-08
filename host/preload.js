@@ -59,6 +59,11 @@ contextBridge.exposeInMainWorld('hostApi', {
   onDisplaysChanged: (fn) => ipcRenderer.on('displays-changed', () => fn()),
   copyKey: () => ipcRenderer.invoke('copy-key'),
   copyLog: (text) => ipcRenderer.invoke('copy-log', text),
+  // The problem report (main.js problemReport): made with what the page says of itself, copied, saved; the tray opens it.
+  report: (page) => ipcRenderer.invoke('report', page),
+  copyReport: (text) => ipcRenderer.invoke('report-copy', text),
+  saveReport: (text) => ipcRenderer.invoke('report-save', text),
+  onReportOpen: (fn) => ipcRenderer.on('report-open', () => fn()),
   regenKey: () => ipcRenderer.invoke('regen-key'),
   // Client apps with a token of their own (host/devices.js) and what came to this host (host/accesslog.js).
   devices: {

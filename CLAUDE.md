@@ -460,6 +460,44 @@ the client app instead).
   not natively, quits and who quit, the input guard's interventions, uncaught exceptions (logged instead of
   Electron's dialog, which nobody can close on a PC reached only remotely). Nothing it prints holds the key
   (`--show-key` keeps no log). Read it with `diag.log` when something went wrong.
+- **The problem report** (2026-12-08; the user's go-ahead for "문제 보고서", after a Windows 11 host with the assist
+  service installed whose lock screen the client could not reach, and nothing on either side said why). One text in
+  English made by `main.js problemReport` with `host/report.js`: the versions (app, shell, Electron, Chromium, Node), the
+  system and displays, the settings that matter (the relay default or not, TURN, same network, codec, capture, the
+  gate, the number of devices), the host window's own view (`reportPage` in host.js: status, relays, the session's route,
+  codec, capture, RTT, how the last session ended, the lock), the lock screen helper's (below), and the tails of
+  assist.log (40 lines), watchdog.log (15), diag.log (3) and host.log (the rest; a report over 200 K characters is cut
+  from the start of its last sections). Opened from the log card's 문제 보고서 and the tray, and asked for by the client's
+  진단 (`report` on `input`, at most every 3 s per session; the answer in pieces of 30000 characters, since the
+  channel's limit is in bytes and the log holds Korean). A dialog shows all of it before 복사 or 파일로 저장 (Downloads;
+  not in an isolated run). Nothing sends it anywhere: the person reads it and sends it.
+  - No secret and no name in it: host.log holds none (above), and `report.scrub` also takes out the access key itself,
+    any run of 24 or more letters and digits with both in it (keys, tokens, relay topics, hashes, mDNS names), one-time
+    codes in either case, the home folder in its three spellings, the account's and the computer's names (without case
+    on Windows), e-mail addresses, and all but the first two parts of IPv4 addresses (the first part of IPv6 ones).
+    Versions, times, file:line and loopback stay. `release/test-report.js` (21).
+  - The client's 진단: always this PC, its browser, whether it is the client app and whether the page is signed, the
+    measurements once there are enough, the last 40 steps of connecting (`connTrail`: connect.log's steps with the time
+    of day, kept in the page too, so browsers have them), and, while connected, the host's report. The start panel links
+    to it ("연결이 안 되나요? 문제 보고서"), since a connection that fails is when it is needed most.
+  - The lock screen helper's side (`assist.diag`, Windows): installed or not and whether it is this app's program, and
+    this host's place (`whoAmI`: its session and the console's, elevated or not, someone signed in at the console and
+    whether that is this host's user, from `ProcessIdToSessionId`, `WTSGetActiveConsoleSessionId`, the token's
+    elevation, `GetUserNameW` and `WTSQuerySessionInformationW`), and the last problem with its time. Each problem is
+    a code (`trouble` to the page): `service` (the control pipe not there, i.e. the service not running, or not the
+    service's), `protocol`, `nohelper` (the helper's pipe not there: open error 2, the helper did not start), `denied`
+    (error 5: its DACL lets in SYSTEM and the console's user only, so this host runs as another user or the helper
+    serves another session), `busy` (231: another host holds it), `session` (the pipe is the helper's of another
+    session), `helper` (it stopped answering); '' once connected. Before, a host that could not reach the helper only
+    tried again with a line in host.log, and its client showed the text for a PC without the service, which told the
+    person to install it. Now host.log and the host window's log name it (and this host's place on `denied` and
+    `session`), and the `lock` message carries `aid` (the code) while the screen is locked, the helper out of reach and
+    its picture not seen: the client says the helper is installed but cannot be reached, to unlock at the PC for now,
+    and that the cause is in the host's report under 진단.
+  - Checked by the self-test: the dialog (the head, the version, the session, host.log's tail; no key, home folder,
+    account or computer name; 복사 with a stand-in for the clipboard; Escape), the client's 진단 (the steps, the host's
+    report over the session's channel, no key, the panel's link), and `aid` acted out (the client's text over the lock,
+    the host's log line, gone with the lock). Not tried: the Windows 11 host it was made for, saving a file (a dialog).
 - **koffi ends Node-mode helpers with 0xC0000409.** The cursor guard (`cursor-guard.js`, a Node-mode
   process with koffi) ended that way four times on 2026-11-16, always after it had put the cursors back
   (Windows' crash reports: 33 modules, `koffi.node+0x72bed`), and so did second host instances and two
@@ -2043,7 +2081,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows` (`test-assist.js`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters), `test-app.js --packaged`), `Linux X11` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb, `test-app.js --packaged`) and the `performance
@@ -2173,6 +2211,7 @@ Run from `host/` with Electron's env var cleared.
 | `electron . --selftest --capture-gpu` | The whole self-test with every session's images handed over on the graphics card (the GPU hand-over that same-network mode uses on Windows): every monitor, renegotiations, the lock screen's pictures |
 | `electron . --localtest --no-client --lan [--lan-only] [--lan-port=N]` | A local trial whose own relay for the network is open on every address (TCP 7264 unless given): a client on another PC of the network connects with the trial's loader plus `lan=<this PC>` in its preset. `--lan-only` leaves the trial's relay out, as a closed network would. It opens a port to the network: on the person's PC only when they agreed |
 | `node release/test-dbus.js` | GNOME on Wayland without GNOME: `host/dbus.js` (signatures, the wire format both ways, a call, an error, a signal) against a fake session bus of its own, `platform/mutter.js`'s session as the host starts it (layout, every monitor recorded, the nodes) and what each input sends, and `platform/wayland.js`. A second |
+| `node release/test-report.js` | The problem report (`host/report.js`) in plain Node: the log's tail, what `scrub` takes out (keys, tokens, topics, one-time codes, the home folder, names, e-mail and the ends of addresses) and what it leaves (versions, times, file:line, loopback), the report kept under its size. A second |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
 | `node release/test-signal.js` | The signaling channel (`host/signal.js`) in plain Node against a relay of its own that keeps long bodies as attachments as ntfy.sh does: chunks within 4096 bytes, the client page as one attachment and the receiver fetching only the relay's own file address, a relay that keeps no files, chunks of 3000 characters from older senders, a 429; and `natOf` on made-up candidates. A second |
 | `node release/test-watchdog.js` | The host's watchdog (`host/watchdog.js`) in plain Node with a fake host that starts it as `main.js` does: a quit on purpose, an end without a word, `abort()`, an older host's marker, the limit of 3 restarts in 30 minutes. Half a minute |
@@ -2240,6 +2279,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `native/winassist.cpp`, `host/bin/winassist.exe` (+ `.json`) | The Windows assist service and its in-session LocalSystem helper: the lock screen's pictures and the typed password (see "Lock screen / UAC"). Committed like the DLLs; installed into `%ProgramFiles%\Pangmote` by the host window's card (as `PangmoteAssist`; it removes a `MyRemoteAssist` of 0.9.x) |
 | `host/assist.js` | The host's side of that service (main process): installed/current/running, install and remove (elevated), and during a session the overlapped pipe client with its server-session checks, the input sink while locked, frames to the page |
 | `native/shellops.cpp`, `host/bin/shellops.dll` (+ `.json`) | `so_drop`: drops files onto whatever is under the pointer as a real drag-and-drop (see Gotchas). Committed like `capture.dll` |
+| `host/report.js`, `release/test-report.js` | The problem report: the tails of the logs, the text scrubbed of keys, tokens, codes, names and full addresses, kept under its size; its test, plain Node (see "The problem report") |
 | `host/cycle.js`, `release/test-cycle.js` | Whether a hello comes back on itself (`self`: this PC's own client app; `loop`: the client app of a PC this PC's client app controls), from the hello's `from`, this start's id and the client app's `live.json`; its test, plain Node. See "Connections that come back on themselves" |
 | `host/lanrelay.js`, `release/test-lanrelay.js` | The host's own relay for the PCs of its network (closed networks): the host's topics only, who may come, limits; its test, plain Node. See "The host's own relay for its network" |
 | `host/firewall.js` | Windows Firewall read (never changed) for the card "같은 망에서 접속": per network profile, per adapter |
@@ -2391,7 +2431,9 @@ Data channel `input` (JSON text):
 | client -> host | `dragq` | The pointer just left every client window with a button held: the host checks for a drag-and-drop every 15 ms for 1.2 s and sends `drag` the moment one starts |
 | both | `clip` | Clipboard text, at most 60000 chars (see "The clipboard is shared both ways"). From the host with `first: 1` (2026-12-03) when it is what was on its clipboard as the session began: a phone does not write that one |
 | client -> host | `text` | `s`: characters typed on a phone's keyboard, at most 400 at a time; the host types them as characters (Windows `KEYEVENTF_UNICODE`; X11 keycodes lent to their keysyms, typed over time with later input held back), whatever its layout and input method |
-| host -> client | `lock` | `on`, `why`: `lock` (the host's session is locked) or `secure` (a UAC prompt or another secure desktop has the screen). Sent when a session starts and when it changes; the client says so over the picture. With the assist service (Windows) also `live` (the secure desktop's picture is in monitor `d`'s video) and `input` (typing reaches it: the lock screen only); the window showing `d` then shows a bar instead of the cover |
+| host -> client | `lock` | `on`, `why`: `lock` (the host's session is locked) or `secure` (a UAC prompt or another secure desktop has the screen). Sent when a session starts and when it changes; the client says so over the picture. With the assist service (Windows) also `live` (the secure desktop's picture is in monitor `d`'s video) and `input` (typing reaches it: the lock screen only); the window showing `d` then shows a bar instead of the cover. `aid` (2026-12-08): the service is installed but this host cannot reach its helper (a code, see "The problem report"); the cover then says so instead of the text for a PC without it |
+| client -> host | `report` | (2026-12-08) The 진단 dialog opened or refreshed while connected: the host makes its problem report (at most every 3 s) |
+| host -> client | `report` | `i`, `n`, `text`: piece `i` of `n` (at most 20) of the host's problem report, 30000 characters each; the client puts them together and shows them after its own part |
 | client -> host | `sas` | Ctrl+Alt+Del for the host's lock screen (the bar's button; the client PC keeps that key combination itself). The helper honours it only while the session is locked, and only where `SoftwareSASGeneration` allows services to generate it |
 | host -> client | `cur` | Current host cursor: `c` = CSS cursor name, or `img` (PNG data URL) with hotspot `hx`,`hy` for an app-specific cursor. The host page asks main about 30 times a second and passes the cursor it has, so the picture is copied over IPC only when it changes |
 | host -> client | `hs` | Host-side statistics every 2 s (codec and `from`, whose choice it was: `client` (the 진단 dialog, kept in the client's localStorage `mr_codec`), `config` or `auto`; encoder, bitrate, per-monitor capture/encode fps and limiting factor) for the client's diagnostics report; the host's diagnostics log gets the same |

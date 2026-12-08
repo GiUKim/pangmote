@@ -501,6 +501,59 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       check('the host window\'s log has a copy button that shows while the pointer is on the log, hands over everything the log shows and says whether that worked', Object.values(r).every(Boolean), JSON.stringify(r));
     }
 
+    // The problem report (host.js openReport, main.js problemReport, host/report.js): the log card's 문제 보고서 opens it in
+    // a dialog, with the versions, the system, this host window's view of the session and the tail of host.log, and
+    // nothing that lets anyone in or says who the person is; 복사 hands over what is shown (a stand-in for the
+    // clipboard), Escape closes it. The client's 진단 then asks for the same over the session's channel and shows it
+    // after its own part, which has the steps of the connection.
+    {
+      const { out, text } = await hostWin.webContents.executeJavaScript(`(async () => {
+        const out = {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)), box = document.getElementById('report'), ta = document.getElementById('reportText');
+        out.hiddenAtRest = box.style.display === 'none';
+        document.getElementById('reportBtn').click();
+        out.opens = box.style.display === 'flex';
+        for (let i = 0; i < 100 && !/^Pangmote problem report/.test(ta.value); i++) await wait(100);
+        const text = ta.value;
+        let got = null;
+        const real = copyReport;
+        copyReport = (x) => { got = x; return Promise.resolve(true); };
+        document.getElementById('reportCopy').click(); await wait(50);
+        out.copiesWhatIsShown = got === text && document.getElementById('reportMsg').textContent === t('복사됨');
+        copyReport = real;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        out.escapeCloses = box.style.display === 'none';
+        return { out, text };
+      })()`);
+      const low = text.toLowerCase(), who = os.userInfo().username, pc = os.hostname();
+      const leaks = {
+        key: text.includes(cfg.key),
+        home: low.includes(os.homedir().toLowerCase()) || low.includes(os.homedir().replace(/\\/g, '/').toLowerCase()),
+        user: who.length >= 4 && low.includes(who.toLowerCase()),
+        pc: pc.length >= 3 && low.includes(pc.toLowerCase()),
+      };
+      const has = {
+        head: text.startsWith('Pangmote problem report (host)'),
+        version: text.includes('Pangmote ' + require('./package.json').version),
+        electron: text.includes('Electron ' + process.versions.electron),
+        thisHost: text.includes('\n== This host ==\n'),
+        session: /\n== The host window ==\n[\s\S]*session: via key/.test(text),
+        hostLog: /\n== host\.log \(last \d+ lines\) ==\n/.test(text),
+      };
+      check('the host window\'s 문제 보고서 shows a report with the versions, the session and the tail of host.log, with no key, home folder, account or computer name in it; 복사 hands it over, Escape closes it',
+        Object.values(out).every(Boolean) && Object.values(has).every(Boolean) && !Object.values(leaks).some(Boolean), JSON.stringify({ out, has, leaks, length: text.length }));
+      const c = await js(`(async () => {
+        openDiag();
+        for (let i = 0; i < 150 && !window.__rd.hostReport; i++) await new Promise((r) => setTimeout(r, 100));
+        const v = document.getElementById('diagText').value;
+        document.getElementById('diagClose').click();
+        return { v, n: window.__rd.hostReport || 0, link: !!document.getElementById('panelReport') };
+      })()`);
+      const steps = /\n연결 단계 \(최근 \d+개\)\n[\s\S]*request key[\s\S]*connected \+\d+ ms/.test(c.v);
+      check('the client\'s 진단 has the steps of the connection and, while connected, the host\'s report (over the session\'s channel), with no key; the start panel links to it',
+        steps && c.n > 0 && c.v.includes('Pangmote problem report (host)') && !c.v.includes(cfg.key) && c.link,
+        JSON.stringify({ steps, hostReport: c.n, link: c.link, start: c.v.slice(0, 160) }));
+    }
+
     // --soak=<minutes>: a long session instead of the rest, to find what grows (no input injected).
     // The client keeps switching monitors and going to the overview and back, and every minute the
     // host drops the session so that the client connects again. Memory of every process and the two
@@ -1280,6 +1333,21 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       }
       check('the client says when the host screen is locked or behind a secure prompt, and when it is back', on && shown && off && gone && !/not (shown|cleared)/.test(secure),
         `lock ${on && shown ? 'shown' : 'not shown'}, ${off && gone ? 'cleared' : 'not cleared'}; ${secure}`);
+    }
+    // The lock screen helper installed but out of this host's reach (assist.js 'trouble', e.g. its pipe refusing this
+    // host: open error 5): over a locked screen the client says so and to unlock at the PC, not the text for a PC
+    // without the helper; gone with the lock. Acted out with what main passes on.
+    {
+      await hostWin.webContents.executeJavaScript(`assistTrouble({ why: 'denied' }); 1`);
+      hostWin.webContents.send('host-lock', true);
+      const [on, s1] = await until((x) => x.lock === 'lock' && x.lockAid === 'denied', 6);
+      const text = await js(`mainView.lockEl && mainView.lockEl.style.display === 'flex' ? mainView.lockEl.textContent : ''`);
+      hostWin.webContents.send('host-lock', false);
+      await hostWin.webContents.executeJavaScript(`assistTrouble({ why: '' }); 1`);
+      const [off] = await until((x) => x.lock === '' && !x.lockAid, 6);
+      const logged = await hostWin.webContents.executeJavaScript(`document.getElementById('log').textContent.includes('잠금 화면 도우미에 연결하지 못했습니다 (denied)')`);
+      check('the lock screen helper installed but out of reach: over a locked screen the client says so (and to unlock at the PC), the host window\'s log names why; gone with the lock',
+        on && /도우미가 설치되어 있지만/.test(text) && logged && off, JSON.stringify({ on, aid: s1 && s1.lockAid, text: text.slice(0, 80), logged, off }));
     }
     // The lock screen through the Windows assist service on every monitor (a service of 2026-11-18 on): the
     // helper's picture of each monitor, by its place, goes into that monitor's video, and the client shows the
