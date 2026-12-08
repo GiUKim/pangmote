@@ -554,6 +554,86 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         JSON.stringify({ steps, hostReport: c.n, link: c.link, start: c.v.slice(0, 160) }));
     }
 
+    // The host PC restarted from the client (the 작업 menu, host/restart.js). restart.T stands in for the Win32 call in
+    // an isolated run (main.js), so nothing restarts: what it was given is read here. The view-only client sends
+    // nothing (and shows no menu); lifted for the check, it asks what a restart would do, a refusal comes back to it,
+    // and a restart under way tells it first, leaves the page's own key as the pass for after the restart (read once by
+    // the host page) and writes the access log.
+    {
+      const R = require('./restart');
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const hjs = (code) => hostWin.webContents.executeJavaScript(code);
+      const t0 = Date.now();
+      R.T.calls.length = 0;
+      const ro = await js(`(async () => {
+        const hidden = document.getElementById('actBtn').style.display === 'none';
+        send({ t: 'restart', force: true });
+        await new Promise((r) => setTimeout(r, 400));
+        return hidden;
+      })()`);
+      const roSent = R.T.calls.length;
+      const d = await js(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        READONLY = false;
+        try {
+          window.__rd.restartInfo = null;
+          openRestart();
+          const out = { open: document.getElementById('restartDlg').style.display === 'flex', force: document.getElementById('restartForce').checked };
+          for (let i = 0; i < 60 && !window.__rd.restartInfo; i++) await wait(100);
+          out.info = window.__rd.restartInfo;
+          out.lines = document.getElementById('restartInfo').children.length;
+          out.go = !document.getElementById('restartGo').disabled;
+          out.keysStay = actOpen();
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          out.closed = document.getElementById('restartDlg').style.display === 'none' && !actOpen();
+          return out;
+        } finally { READONLY = true; }
+      })()`);
+      const win = process.platform === 'win32';
+      const infoOk = d.info && (win ? d.info.can === true && ['on', 'user', 'policy', 'managed', ''].includes(d.info.arso) && d.info.autostart === 'none' && d.info.code === false && d.go && d.lines >= 4
+        : d.info.can === false && !d.go && d.lines === 1);
+      // Refused (another user signed in): the client is told and stops waiting; no pass is left.
+      R.T.initiate = () => 1191;
+      const f = await js(`(async () => {
+        READONLY = false;
+        try {
+          window.__rd.restartFail = undefined;
+          send({ t: 'restart', force: false });
+          for (let i = 0; i < 60 && window.__rd.restartFail === undefined; i++) await new Promise((r) => setTimeout(r, 100));
+          return { why: window.__rd.restartFail, waiting: !!window.__rd.restarting || restarting !== 0, cover: document.getElementById('ov').style.display };
+        } finally { READONLY = true; }
+      })()`);
+      const failCall = R.T.calls[0];
+      const noPassAfterFail = await hjs('hostApi.restartPass()');
+      // Under way: the client is told first and waits (the cover says so); the forced flags; the pass holds the page's key.
+      R.T.initiate = () => 0;
+      const pk = await hjs('session && session.pk || ""');
+      const u = await js(`(async () => {
+        READONLY = false;
+        try {
+          send({ t: 'restart', force: true });
+          for (let i = 0; i < 60 && !window.__rd.restarting; i++) await new Promise((r) => setTimeout(r, 100));
+          return { waiting: !!window.__rd.restarting && restartWait(), cover: document.getElementById('ov').textContent };
+        } finally { READONLY = true; }
+      })()`);
+      for (let i = 0; i < 30 && R.T.calls.length < 2; i++) await wait(100);
+      const okCall = R.T.calls[1];
+      const pass = await hjs('hostApi.restartPass()');
+      const again = await hjs('hostApi.restartPass()');
+      await wait(200);
+      const acc = accessLog.read(50).filter((e) => e.t >= t0 && e.ev === 'restart');
+      const logged = await hjs(`document.getElementById('log').textContent.includes('클라이언트의 요청으로 이 PC를 다시 시작합니다')`);
+      // The page stops waiting (no restart happened here); the next restart in this session would be refused anyway.
+      await js(`restarting = 0; window.__rd.restarting = false; overlay(''); 1`);
+      check('the host PC restarted from the client: a view-only client sends nothing and has no menu; asked first, the client shows what a restart would do; a refusal comes back (others); under way, the client is told and waits, the call gets the ARSO flags (forced), the page\'s key is the pass for after it (read once), the access log has both',
+        ro && roSent === 0 && d.open && d.force && infoOk && d.keysStay && d.closed
+        && f.why === 'others' && !f.waiting && failCall && failCall.flags === R.flagsFor(false) && noPassAfterFail === ''
+        && u.waiting && /다시 시작하는 중/.test(u.cover) && okCall && okCall.flags === R.flagsFor(true) && okCall.code === 0
+        && pk && pass === pk && again === '' && logged
+        && acc.length === 2 && acc.some((e) => e.how === 'ask' && e.why === 'others') && acc.some((e) => e.how === 'force' && !e.why),
+        JSON.stringify({ ro, roSent, d: { ...d, info: d.info }, f, failCall, noPassAfterFail, u, okCall, pk: !!pk, pass: pass === pk, again, logged, acc: acc.map((e) => [e.how, e.why]) }));
+    }
+
     // --soak=<minutes>: a long session instead of the rest, to find what grows (no input injected).
     // The client keeps switching monitors and going to the overview and back, and every minute the
     // host drops the session so that the client connects again. Memory of every process and the two

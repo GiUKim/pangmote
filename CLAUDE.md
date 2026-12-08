@@ -1911,6 +1911,32 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
     "click or press a key for the password box" instead of the cover (`hostLockSeen`). Checked by the self-test (acted
     out: the bar, then the live bar, then nothing). Not tried: the new bar end to end (the VMs run the 0.14.0 package),
     a real Windows Update restart, a domain PC.
+  - **The host PC restarted from the client** (`host/restart.js`; the user's go-ahead 2026-12-08, the second of three steps
+    after the problem report). The toolbar's `작업 ▾` (`actBtn`, a menu: Windows hosts, not a view-only page) has
+    "호스트 PC 다시 시작…": the page asks the host what a restart would do (`restartq` -> `restartinfo`, `restart.plan`:
+    ARSO from `comeback.arso`, whether the host starts at sign-in, the lock screen helper's state, a one-time code route)
+    and shows it line by line in a dialog (`restartDlg`, what comes back by itself and what keeps the PC away), with
+    "열린 프로그램을 기다리지 않고 닫기" ticked by default: without it a program with unsaved work holds the restart up on a
+    screen only someone at the PC can answer, and Windows refuses while another user is signed in (1191, `others`).
+    `restart` -> the host says `restarting` first (the restart may close the page before it could), then main
+    (`restart-pc`, only while a session is live) calls `InitiateShutdownW` with `SHUTDOWN_RESTART | RESTARTAPPS | ARSO`
+    (`FORCE_SELF | FORCE_OTHERS` with the box), after enabling `SeShutdownPrivilege` (the call seen in both test VMs on
+    2026-12-01, above). A refusal comes back as `restartfail` with `why` (`others`, `already`, `denied`, `os`, `failed`
+    and the code). The access log gets `restart` (`how` `force`/`ask`, `why` when refused) at once, in main.
+    The client waits for the host: while `restarting`, `lost()` tries again every 5 s for 10 minutes (`RESTART_WAIT`,
+    instead of giving up after `MAX_RETRY`) and says how long it has been; the connection that comes back says so and
+    ends the wait. The gate after a restart: allowed pages (`allowedPks`) live in the host page's memory, so a key client
+    would wait for 허용 at a PC nobody is at. So the page's own key (`s.pk`, key routes only: a one-time code's page is
+    never let past the key's gate) is written to `restart-pass.json` in the host's profile before the call (removed again
+    when it fails), and the host page reads it once at its start (`restartPass`, at most 15 minutes old) and allows that
+    page (`allowPk`) with a line in its log. Devices with a token are never asked anyway; a one-time code ends with the
+    host, which the dialog says. `restartq` and `restart` are among what a view-only page never sends. An isolated run
+    never restarts anything: `restart.T.initiate` stands in (main.js) and records the flags. Checked by
+    `release/test-restart.js` (23: flags, errors, `plan`, the pass written before and taken away, read once, expired or
+    broken) and the self-test (the view-only page sends nothing; lifted, the dialog with the host's answer, Escape;
+    a refusal acted out with 1191; a restart under way: the client told and waiting, the forced flags, the pass the
+    session's key, read once, both in the access log). Not tried yet: the whole way with a real restart (the test VMs
+    have the call, not this code), a PC with another user signed in, a program that holds the restart up.
 - **The shell replaced by a newer package** (`host/shellswap.js`, 0.7.0; the user's go-ahead 2026-11-16,
   after an app unpacked from the 0.4.2 package kept showing its old first-start dialog: without this every
   PC needs its package unpacked again by hand for a new Electron or shell, and a PC reached only through
@@ -2081,7 +2107,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-restart.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows` (`test-assist.js`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters), `test-app.js --packaged`), `Linux X11` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb, `test-app.js --packaged`) and the `performance
@@ -2212,6 +2238,7 @@ Run from `host/` with Electron's env var cleared.
 | `electron . --localtest --no-client --lan [--lan-only] [--lan-port=N]` | A local trial whose own relay for the network is open on every address (TCP 7264 unless given): a client on another PC of the network connects with the trial's loader plus `lan=<this PC>` in its preset. `--lan-only` leaves the trial's relay out, as a closed network would. It opens a port to the network: on the person's PC only when they agreed |
 | `node release/test-dbus.js` | GNOME on Wayland without GNOME: `host/dbus.js` (signatures, the wire format both ways, a call, an error, a signal) against a fake session bus of its own, `platform/mutter.js`'s session as the host starts it (layout, every monitor recorded, the nodes) and what each input sends, and `platform/wayland.js`. A second |
 | `node release/test-report.js` | The problem report (`host/report.js`) in plain Node: the log's tail, what `scrub` takes out (keys, tokens, topics, one-time codes, the home folder, names, e-mail and the ends of addresses) and what it leaves (versions, times, file:line, loopback), the report kept under its size. A second |
+| `node release/test-restart.js` | The host PC restarted from the client (`host/restart.js`) in plain Node with a stand-in for the Win32 call: the ARSO flags with and without force, the Win32 errors as the client reads them, what the person is told before (`plan`), the pass for after the restart (written before the call, taken away when it fails, read once, expired, broken, too long). Restarts nothing. A second |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
 | `node release/test-signal.js` | The signaling channel (`host/signal.js`) in plain Node against a relay of its own that keeps long bodies as attachments as ntfy.sh does: chunks within 4096 bytes, the client page as one attachment and the receiver fetching only the relay's own file address, a relay that keeps no files, chunks of 3000 characters from older senders, a 429; and `natOf` on made-up candidates. A second |
 | `node release/test-watchdog.js` | The host's watchdog (`host/watchdog.js`) in plain Node with a fake host that starts it as `main.js` does: a quit on purpose, an end without a word, `abort()`, an older host's marker, the limit of 3 restarts in 30 minutes. Half a minute |
@@ -2280,6 +2307,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/assist.js` | The host's side of that service (main process): installed/current/running, install and remove (elevated), and during a session the overlapped pipe client with its server-session checks, the input sink while locked, frames to the page |
 | `native/shellops.cpp`, `host/bin/shellops.dll` (+ `.json`) | `so_drop`: drops files onto whatever is under the pointer as a real drag-and-drop (see Gotchas). Committed like `capture.dll` |
 | `host/report.js`, `release/test-report.js` | The problem report: the tails of the logs, the text scrubbed of keys, tokens, codes, names and full addresses, kept under its size; its test, plain Node (see "The problem report") |
+| `host/restart.js`, `release/test-restart.js` | The host PC restarted from the client the way Windows Update does it (ARSO: signed in and locked after it), what the client is told before, the pass that lets the asking page back in once without 허용; its test, plain Node (see "The host PC restarted from the client") |
 | `host/cycle.js`, `release/test-cycle.js` | Whether a hello comes back on itself (`self`: this PC's own client app; `loop`: the client app of a PC this PC's client app controls), from the hello's `from`, this start's id and the client app's `live.json`; its test, plain Node. See "Connections that come back on themselves" |
 | `host/lanrelay.js`, `release/test-lanrelay.js` | The host's own relay for the PCs of its network (closed networks): the host's topics only, who may come, limits; its test, plain Node. See "The host's own relay for its network" |
 | `host/firewall.js` | Windows Firewall read (never changed) for the card "같은 망에서 접속": per network profile, per adapter |
@@ -2434,6 +2462,11 @@ Data channel `input` (JSON text):
 | host -> client | `lock` | `on`, `why`: `lock` (the host's session is locked) or `secure` (a UAC prompt or another secure desktop has the screen). Sent when a session starts and when it changes; the client says so over the picture. With the assist service (Windows) also `live` (the secure desktop's picture is in monitor `d`'s video) and `input` (typing reaches it: the lock screen only); the window showing `d` then shows a bar instead of the cover. `aid` (2026-12-08): the service is installed but this host cannot reach its helper (a code, see "The problem report"); the cover then says so instead of the text for a PC without it |
 | client -> host | `report` | (2026-12-08) The 진단 dialog opened or refreshed while connected: the host makes its problem report (at most every 3 s) |
 | host -> client | `report` | `i`, `n`, `text`: piece `i` of `n` (at most 20) of the host's problem report, 30000 characters each; the client puts them together and shows them after its own part |
+| client -> host | `restartq` | (2026-12-08) The 작업 menu's "호스트 PC 다시 시작…": what would a restart do? Not sent by a view-only page |
+| host -> client | `restartinfo` | The answer (`restart.plan`): `can` (Windows hosts only), `arso` (`on`, `user`, `policy`, `managed`, '' unknown), `autostart` (`on`, `off`, `none`: not the installed app), `unlock` (the lock screen helper: `on`, `none`, `stopped`, `old`), `code` (this session is on a one-time code, which ends with the host) |
+| client -> host | `restart` | Restart the host PC now: `force` (programs and other users' sessions closed without asking). Only during a session; not sent by a view-only page |
+| host -> client | `restarting` | Sent before the call: the client keeps trying to connect for 10 minutes and says so |
+| host -> client | `restartfail` | Windows refused: `why` (`others`: another user signed in, `already`, `denied`, `os`, `failed`) and `code` (the Win32 error) |
 | client -> host | `sas` | Ctrl+Alt+Del for the host's lock screen (the bar's button; the client PC keeps that key combination itself). The helper honours it only while the session is locked, and only where `SoftwareSASGeneration` allows services to generate it |
 | host -> client | `cur` | Current host cursor: `c` = CSS cursor name, or `img` (PNG data URL) with hotspot `hx`,`hy` for an app-specific cursor. The host page asks main about 30 times a second and passes the cursor it has, so the picture is copied over IPC only when it changes |
 | host -> client | `hs` | Host-side statistics every 2 s (codec and `from`, whose choice it was: `client` (the 진단 dialog, kept in the client's localStorage `mr_codec`), `config` or `auto`; encoder, bitrate, per-monitor capture/encode fps and limiting factor) for the client's diagnostics report; the host's diagnostics log gets the same |

@@ -9,6 +9,7 @@ const report = require('./report'); // the problem report (see report.js and pro
 const appsync = require('./appsync'); // the installed app's two faces kept one app (see appsync.js)
 const autostart = require('./autostart'); // the installed app at sign-in: the host when it is on, else the start screen (see autostart.js)
 const comeback = require('./comeback'); // whether a restart Windows plans brings this host back (ARSO)
+const pcRestart = require('./restart'); // the host PC restarted from the client, signing in by itself after (ARSO)
 const shellswap = require('./shellswap'); // the installed app's shell replaced by a newer package (see shellswap.js)
 const Devices = require('./devices'); // client apps with a token of their own instead of the access key (see devices.js)
 const AccessLog = require('./accesslog'); // what came to this host, kept on this PC (see accesslog.js)
@@ -1707,6 +1708,26 @@ else {
     // an isolated run). The Settings page where ARSO is turned on opens on this PC's screen (not elevated).
     ipcMain.handle('comeback', async () => ({ arso: await comeback.arso().catch(() => ''), autostart: APP && !ISOLATED ? !!autostart.status(langFile().get()).on : null }));
     ipcMain.handle('open-signin-settings', () => (process.platform === 'win32' ? shell.openExternal('ms-settings:signinoptions').then(() => true, () => false) : false));
+    // The host PC restarted from the client (host/restart.js): what a restart would do (asked by the client before it
+    // asks the person), and the restart, only while a session is on. An isolated run never restarts anything:
+    // pcRestart.T stands in and records the call (the self-test reads it).
+    if (ISOLATED) pcRestart.T.initiate = () => 0;
+    const passFile = () => path.join(app.getPath('userData'), 'restart-pass.json');
+    ipcMain.handle('restart-plan', async (e, route) => {
+      const st = process.platform === 'win32' ? await Promise.resolve(assist.status()).catch(() => null) : null;
+      return pcRestart.plan({ platform: process.platform, arso: process.platform === 'win32' ? await comeback.arso().catch(() => '') : '',
+        autostart: APP && !ISOLATED ? !!autostart.status(langFile().get()).on : null, assist: st && st.supported ? st : null, route: String(route || '') });
+    });
+    ipcMain.handle('restart-pc', (e, o) => {
+      o = o || {};
+      if (!sessionLive) return { ok: false, why: 'nosession', code: 0 };
+      const r = pcRestart.start({ force: !!o.force, pass: { file: passFile(), pk: typeof o.pk === 'string' ? o.pk : '' } });
+      console.log(`[host] restart of this PC asked from the client (${o.force ? 'programs closed by force' : 'programs asked'}): ${r.ok ? 'under way' : `refused: ${r.why} (${r.code})`}`);
+      // In the access log at once, here (the restart is under way: the page may not get to say it).
+      try { accessLog.add({ ev: 'restart', via: o.via, dev: o.dev, name: o.name, relay: o.relay, how: o.force ? 'force' : 'ask', why: r.ok ? '' : r.why }); } catch {}
+      return r;
+    });
+    ipcMain.handle('restart-pass', () => pcRestart.passTake(passFile()));
     // Updates of the installed app (see updateInfo above). A required update restarts the host by
     // itself: not in the middle of a remote session (the shell waits for it to end, half an hour at most).
     ipcMain.handle('update-status', updateInfo);

@@ -786,6 +786,23 @@ function capture(src, withAudio, refine) {
   return navigator.mediaDevices.getUserMedia({ audio: withAudio ? { mandatory: { chromeMediaSource: 'desktop' } } : false, video });
 }
 
+// The client's 작업 menu: this PC restarted, signing in by itself after (restart.js; main's 'restart-pc', only during a
+// session). The client is told first (the restart may close this page before it could say so), then the call; a
+// refusal follows at once. Once at a time.
+async function restartPc(s, dc, force) {
+  if (s.restarting) return;
+  s.restarting = true;
+  const say = (o) => { try { if (session === s && dc.readyState === 'open') dc.send(JSON.stringify(o)); } catch {} };
+  say({ t: 'restarting' });
+  log(t('클라이언트의 요청으로 이 PC를 다시 시작합니다 ({0})', whoText(s.who)));
+  const r = await Promise.resolve(api.restartPc({ force, pk: s.route.kind === 'key' ? s.pk : '', via: s.route.kind, dev: s.route.id, name: s.who, relay: s.route.relay })).catch(() => null);
+  if (r && r.ok) return;
+  s.restarting = false;
+  const why = (r && r.why) || 'failed';
+  log(t('이 PC를 다시 시작하지 못했습니다 ({0})', why + (r && r.code ? ' ' + r.code : '')));
+  say({ t: 'restartfail', why, code: (r && r.code) || 0 });
+}
+
 function onClientMessage(s, dc, data) {
   if (session !== s || typeof data !== 'string') return;
   let m;
@@ -825,6 +842,11 @@ function onClientMessage(s, dc, data) {
       const n = Math.max(1, Math.ceil(text.length / 30000));
       for (let i = 0; i < n; i++) dc.send(JSON.stringify({ t: 'report', i, n, text: text.slice(i * 30000, (i + 1) * 30000) }));
     }).catch(() => {});
+  } else if (m.t === 'restartq') {
+    // What a restart of this PC would do (restart.js plan), asked by the client before it asks the person.
+    api.restartPlan(s.route.kind).then((p) => { if (session === s && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'restartinfo', ...p })); }).catch(() => {});
+  } else if (m.t === 'restart') {
+    restartPc(s, dc, !!m.force);
   } else if (m.t === 'clipget') {
     clipGet(s, Number(m.seq));
   } else if (m.t === 'pair') {
@@ -1147,6 +1169,7 @@ async function startSession(hello, route) {
     sid: hello.sid, started: performance.now(), streams: [], timers: [], dropTimer: 0, videoSenders: [], clip: null, native: null,
     mode: hello.mode === 'smooth' ? 'smooth' : 'sharp', encQueue: Promise.resolve(),
     route, pair: pairWish(hello, route), filesIn: 0, filesOut: 0, connectedAt: 0, bind: hello.bind || null, allowed: hello.allowed || '',
+    pk: hello.bind && typeof hello.pk === 'string' ? hello.pk : '', // its own key, signed (for a restart's pass: restart.js)
   });
   s.who = whoOf(route, s.pair);
   log(t('접속 요청 수신 ({0}) — 화면 캡처 시작', whoText(s.who)) + (route.relay === 'lan' ? ' · ' + t('같은 망') : ''));
@@ -1513,6 +1536,9 @@ const allowPk = (pk) => {
   for (const [k, until] of allowedPks) if (until < performance.now()) allowedPks.delete(k);
   if (pk && allowedPks.size < 50) allowedPks.set(pk, performance.now() + ALLOWED_FOR);
 };
+// A page that restarted this PC from afar may come back within 15 minutes without 허용 (restart.js pass): nobody
+// may be at the PC to press it. Read once, when this page starts after the restart.
+if (api.restartPass) api.restartPass().then((pk) => { if (pk) { allowPk(pk); log(t('원격으로 다시 시작한 뒤 켜졌습니다. 다시 시작을 요청한 클라이언트는 15분 안에 허용 없이 다시 접속할 수 있습니다')); } }).catch(() => {});
 const unb64 = (s) => { try { return Uint8Array.from(atob(String(s)), (c) => c.charCodeAt(0)); } catch { return null; } };
 async function importPk(s) {
   const raw = typeof s === 'string' && s.length < 200 ? unb64(s) : null;
@@ -2156,7 +2182,9 @@ function renameDevice(d, el) {
 }
 // "접속 기록": what came to this host, the newest first (main.js keeps it in access.log, 90 days).
 // (Words of their own, not the buttons' '허용'/'거부' or the tray's '종료': a translation reads them as what happened.)
-const ACCESS_WHAT = { connect: '접속', end: '접속 종료', denied: '거부됨', paired: '기기 등록', asked: '허용 요청', approved: '허용됨' };
+const ACCESS_WHAT = { connect: '접속', end: '접속 종료', denied: '거부됨', paired: '기기 등록', asked: '허용 요청', approved: '허용됨', restart: '원격으로 PC 다시 시작' };
+// A restart from the client (restart.js): how programs were closed, or what refused it.
+const RESTART_WHY = { force: '프로그램을 기다리지 않고 닫음', ask: '프로그램에 물어봄', others: '다른 사용자가 로그인해 있어 거부됨', already: '이미 다시 시작하거나 종료하는 중', denied: '권한이 없어 거부됨', failed: '다시 시작하지 못함' };
 const ACCESS_WHY = { blocked: '차단된 기기', refused: '거부함', timeout: '2분 안에 허용하지 않음', busy: '요청이 겹치거나 너무 잦음', locked: '코드를 여러 번 틀림', self: '이 PC 자신에 접속', loop: '서로를 조종' };
 // ---- the card "같은 망에서 접속": this host's own relay for the PCs of its network (main.js lanSet) -------------------
 // Off by default. On, this PC takes the handshake's messages itself on a TCP port: PCs of a network without the
@@ -2244,6 +2272,7 @@ async function renderAccess() {
     }
     if (e.ev === 'denied') parts.push(ACCESS_WHY[e.why] ? t(ACCESS_WHY[e.why]) : e.why || '');
     if (e.ev === 'approved') parts.push(GATE_HOW[e.how] ? t(GATE_HOW[e.how]) : e.how || '');
+    if (e.ev === 'restart' && (RESTART_WHY[e.why] || RESTART_WHY[e.how])) parts.push(t(RESTART_WHY[e.why] || RESTART_WHY[e.how]));
     const line = document.createElement('div');
     line.textContent = parts.filter(Boolean).join(' · ');
     box.append(line);

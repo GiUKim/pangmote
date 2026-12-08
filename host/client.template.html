@@ -26,8 +26,16 @@
   button.on { background: #2b6cff; }
   #stats { margin-left: auto; color: #8b94a1; font-size: 12px; }
   #ov { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10, 12, 15, .72); font-size: 17px; z-index: 3; }
-  #panel, #help, #diag { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #14171c; z-index: 5; }
-  #help, #diag { display: none; background: rgba(10, 12, 15, .8); z-index: 7; }
+  #panel, #help, #diag, #restartDlg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #14171c; z-index: 5; }
+  #help, #diag, #restartDlg { display: none; background: rgba(10, 12, 15, .8); z-index: 7; }
+  #restartInfo div { display: flex; gap: 8px; margin: 5px 0; line-height: 1.45; }
+  #restartInfo b { flex: none; width: 1.2em; text-align: center; }
+  #restartInfo .ok b { color: #7fe3a0; } #restartInfo .warn b { color: #e0b341; } #restartInfo .bad b { color: #ff7a6b; }
+  #actMenu { position: fixed; display: none; z-index: 9; min-width: 230px; padding: 4px; background: #1d2229; border: 1px solid #3a4350; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .55); }
+  #actMenu button { display: flex; width: 100%; gap: 18px; justify-content: space-between; align-items: center; text-align: left; background: transparent; padding: 6px 10px; border-radius: 5px; }
+  #actMenu button:hover, #actMenu button:focus-visible { background: #2b3340; outline: none; }
+  #actMenu small { color: #8b94a1; font-size: 12px; white-space: nowrap; }
+  #actMenu hr { border: 0; border-top: 1px solid #2c333d; margin: 4px 2px; }
   #ask { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10, 12, 15, .86); z-index: 8; }
   #ask .code { font: 600 30px/1.2 Consolas, monospace; letter-spacing: .2em; color: #fff; margin: 6px 0 2px; }
   #ask input { font: 18px Consolas, monospace; width: 9em; padding: 6px 8px; border-radius: 6px; border: 1px solid #3a4350; background: #0e1014; color: #fff; letter-spacing: .1em; }
@@ -111,6 +119,7 @@
   <button id="spread" class="deskOnly" title="이 PC의 모니터마다 호스트 모니터를 하나씩, 좌우 순서를 맞춰 펼칩니다" data-i18n-title data-i18n>모니터에 펼치기</button>
   <button id="arrBtn" class="deskOnly" title="어느 호스트 모니터를 이 PC의 어느 모니터에 띄울지 끌어다 놓아 정합니다" data-i18n-title data-i18n>모니터 배치</button>
   <button id="fs" title="전체화면에서는 Alt+Tab, Win 키 등도 원격으로 전달됩니다" data-i18n-title data-i18n>전체화면</button>
+  <button id="actBtn" style="display:none" aria-haspopup="menu" title="호스트 PC 다시 시작 같은 작업" data-i18n-title data-i18n>작업 ▾</button>
   <select id="fit" class="deskOnly" title="이 창의 표시 방식" data-i18n-title>
     <option value="fit" data-i18n>화면에 맞춤</option>
     <option value="1:1" data-i18n>원본 크기 (1:1)</option>
@@ -168,6 +177,16 @@
       </select></span>
   </div>
   <p style="margin:8px 0 0"><small data-i18n>코덱을 바꾸면 즉시 다시 연결합니다. 끊김이 있을 때 다른 코덱과 비교해 보세요. "최고 화질"은 화면이 바뀐 순간부터 원본과 구별하기 어렵지만 수십 Mbps를 쓰므로, 양쪽 회선이 모두 빠를 때만 좋습니다. 느린 회선에서는 오히려 끊깁니다.</small></p>
+</div></div>
+<div id="actMenu" role="menu"></div>
+<div id="restartDlg"><div class="box" style="width:min(540px,92vw)">
+  <h3 style="margin:0 0 10px" data-i18n>호스트 PC 다시 시작</h3>
+  <div id="restartInfo"></div>
+  <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input id="restartForce" type="checkbox" checked style="margin-top:3px"> <span><span data-i18n>열린 프로그램을 기다리지 않고 닫기 (저장하지 않은 내용은 사라집니다)</span><br><small data-i18n>끄면 저장하지 않은 작업이 있는 프로그램이 다시 시작을 막을 수 있고, 그때는 호스트 PC 앞에서 답해야 합니다.</small></span></label>
+  <div style="margin-top:14px;display:flex;gap:8px">
+    <button id="restartGo" style="background:#c0392b" data-i18n>다시 시작</button>
+    <button id="restartCancel" style="background:#343c48" data-i18n>취소</button>
+  </div>
 </div></div>
 <div id="arr"><div id="arrBox">
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:4px">
@@ -273,12 +292,17 @@ I18N.apply(document, tr);
 // (the self-test's picture of the phone layout).
 const TOUCH = matchMedia('(pointer: coarse)').matches || hash.has('touch');
 if (TOUCH) document.documentElement.classList.add('touch');
-const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin']);
+const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'restartq', 'restart']);
 const CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help']);
 const HINT = 'Ctrl+Alt+←/→ 모니터 전환 · ↑ 전체 보기 · ↓ 원본 크기 · Enter 전체화면 끝내기'; // tr(HINT) where shown
 
 let keys = null, pc = null, dc = null, chan = null, sid = null;
 let want = false, ever = false, retry = 0, retryTimer = 0, helloTimer = 0;
+// The host PC restarting at this page's request (the 작업 menu, host/restart.js): when it said so (performance.now()), 0 when not;
+// meanwhile lost() keeps trying for RESTART_WAIT instead of giving up after MAX_RETRY.
+const RESTART_WAIT = 10 * 60 * 1000, RESTART_RETRY = 5000;
+let restarting = 0;
+const restartWait = () => !!restarting && performance.now() - restarting < RESTART_WAIT;
 // A client app that connects with this PC's own token from the host (boot.device: { id, secret, server },
 // given to it once when it connected with the key) instead of the key: see "Devices" in CLAUDE.md.
 const DEVICE = boot && boot.device && typeof boot.device.secret === 'string' ? boot.device : null;
@@ -2200,7 +2224,7 @@ const koreanKey = (ev) => (ev.key === 'HangulMode' || (!MAC && ev.code === 'Lang
 function attachKeys(view) {
   const win = view.win, doc = win.document;
   // (The language button and its list are this page's own controls too: their arrows and Enter stay here.)
-  const local = () => { const a = doc.activeElement, tag = a && a.tagName; return !dc || (view.isMain && arr.open) || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || !!(a && a.closest && a.closest('.mrLangBtn, .mrLangList')); };
+  const local = () => { const a = doc.activeElement, tag = a && a.tagName; return !dc || (view.isMain && (arr.open || actOpen())) || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || !!(a && a.closest && a.closest('.mrLangBtn, .mrLangList')); };
   const sentDown = new Set(); // keys whose press went to the host: their release goes there too, whatever happens meanwhile
   const koreanDown = new Set(); // Korean keys whose press came here (and went to the host as a whole key): their release stays here
   // A paste shortcut is held back until the browser's paste event has given us
@@ -3186,6 +3210,7 @@ function cleanupPc() {
 // Full stop: back to the key panel.
 function disconnect(text) {
   want = false;
+  restarting = 0; window.__rd.restarting = false;
   cleanupPc();
   for (const v of liveViews()) if (!v.isMain) v.win.close();
   monitors = [];
@@ -3203,7 +3228,13 @@ function lost(text) {
   if (!want) return;
   connNote('lost', text);
   cleanupPc();
-  if (ever && retry < MAX_RETRY) {
+  if (ever && restartWait()) {
+    retry++;
+    resends = 0;
+    overlay(tr('호스트 PC를 다시 시작하는 중입니다… {0}초 지났습니다. 다시 켜지면 저절로 연결합니다.', Math.round((performance.now() - restarting) / 1000)));
+    window.__rd.state = 'reconnecting';
+    retryTimer = setTimeout(begin, RESTART_RETRY);
+  } else if (ever && retry < MAX_RETRY) {
     retry++;
     resends = 0; // each reconnect may try once more itself (see tryAgain)
     overlay(tr('연결이 끊겼습니다. 다시 연결하는 중… ({0}/{1})', retry, MAX_RETRY));
@@ -3227,6 +3258,9 @@ function onHostMessage(data) {
   }
   else if (m.t === 'hs') { hostStat = m; window.__rd.host = m; }
   else if (m.t === 'report') gotHostReport(m);
+  else if (m.t === 'restartinfo') restartInfo(m);
+  else if (m.t === 'restarting') restartBegan();
+  else if (m.t === 'restartfail') restartFailed(m);
   else if (m.t === 'drag') {
     hostDrag = !!m.on;
     hostDragWhat = m.on ? (m.what && typeof m.what === 'object' ? m.what : hostDragWhat) : null;
@@ -3351,6 +3385,7 @@ async function onOffer(m) {
   offerInfo = { codec: m.codec, cursorHidden: !!m.cursorHidden, nat: NATS.includes(m.nat) ? m.nat : '', os: m.os && typeof m.os === 'object' ? { os: String(m.os.os || ''), name: String(m.os.name || '').slice(0, 60), pc: String(m.os.pc || '').slice(0, 60) } : null,
     instance: typeof m.instance === 'string' ? m.instance.slice(0, 64) : '' };
   if (arr.open) paintOs();
+  actShow();
 
   my.ontrack = (e) => {
     if (e.track.kind === 'audio') { $('audio').srcObject = new MediaStream([e.track]); window.__rd.audio = true; return; }
@@ -3386,6 +3421,7 @@ async function onOffer(m) {
       connNote('connected', sinceHello());
       $('panel').style.display = 'none';
       overlay('');
+      if (restarting && !first) { restarting = 0; window.__rd.restarting = false; setTimeout(() => toast(mainView, tr('호스트 PC가 다시 시작되어 다시 연결했습니다'), 5000), 300); }
       window.__rd.state = 'connected';
       window.__rd.monitors = monitors.length;
       tellList(true);
@@ -3569,6 +3605,116 @@ $('codec').onchange = () => {
   if (want && ever) { $('diag').style.display = 'none'; overlay(tr('코덱을 바꿔 다시 연결합니다…')); samples.length = 0; begin(); }
 };
 $('diagBtn').onclick = openDiag;
+// ---- the 작업 menu: the host PC restarted from here (host/restart.js) -------------------------------------------
+// Windows hosts only: Windows signs the person in by itself after the restart and locks the session (ARSO), the host
+// starts at sign-in and waits behind the lock, and this page keeps trying meanwhile (RESTART_WAIT) and connects again;
+// the lock screen helper unlocks it. Before the restart the host says what will happen (restartinfo), and the person
+// decides. Not for a view-only page.
+const isWinHost = () => !!(offerInfo.os && offerInfo.os.os === 'windows');
+const actOpen = () => $('actMenu').style.display === 'block' || $('restartDlg').style.display === 'flex';
+function actShow() { $('actBtn').style.display = !READONLY && isWinHost() ? '' : 'none'; }
+function actItems() {
+  const items = [];
+  if (isWinHost()) items.push({ label: tr('호스트 PC 다시 시작…'), run: openRestart });
+  return items;
+}
+function actMenu(show) {
+  const menu = $('actMenu');
+  if (!show) { menu.style.display = 'none'; return; }
+  menu.textContent = '';
+  for (const it of actItems()) {
+    if (it.sep) { menu.append(document.createElement('hr')); continue; }
+    const b = document.createElement('button');
+    b.setAttribute('role', 'menuitem');
+    const name = document.createElement('span');
+    name.textContent = it.label;
+    b.append(name);
+    if (it.hint) { const h = document.createElement('small'); h.textContent = it.hint; b.append(h); }
+    b.onclick = (e) => { e.stopPropagation(); actMenu(false); it.run(); };
+    menu.append(b);
+  }
+  menu.style.display = 'block';
+  const r = $('actBtn').getBoundingClientRect(), w = menu.offsetWidth;
+  menu.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.left)) + 'px';
+  menu.style.top = Math.round(r.bottom + 4) + 'px';
+}
+$('actBtn').onclick = (e) => { e.stopPropagation(); actMenu($('actMenu').style.display !== 'block'); };
+document.addEventListener('pointerdown', (e) => { if ($('actMenu').style.display === 'block' && !$('actMenu').contains(e.target) && e.target !== $('actBtn')) actMenu(false); }, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('restartDlg').style.display === 'flex') { e.preventDefault(); e.stopImmediatePropagation(); restartClose(); }
+  else if ($('actMenu').style.display === 'block') { e.preventDefault(); e.stopImmediatePropagation(); actMenu(false); }
+}, true);
+window.addEventListener('blur', () => actMenu(false));
+
+let restartAsk = 0;
+function openRestart() {
+  $('restartDlg').style.display = 'flex';
+  $('restartGo').disabled = true;
+  restartInfoShow([['', tr('호스트에 확인하는 중…')]]);
+  clearTimeout(restartAsk);
+  restartAsk = setTimeout(() => restartInfoShow([['bad', tr('호스트가 답하지 않습니다. 잠시 뒤 다시 해 보세요.')]]), 8000);
+  send({ t: 'restartq' });
+  $('restartForce').focus();
+}
+function restartClose() { clearTimeout(restartAsk); $('restartDlg').style.display = 'none'; if (mainView.panes[0]) mainView.panes[0].video.focus(); }
+function restartInfoShow(lines) {
+  const box = $('restartInfo');
+  box.textContent = '';
+  for (const [kind, text] of lines) {
+    const row = document.createElement('div'), mark = document.createElement('b'), t = document.createElement('span');
+    row.className = kind;
+    mark.textContent = kind === 'ok' ? '✓' : kind === 'warn' ? '!' : kind === 'bad' ? '✗' : '';
+    t.textContent = text;
+    row.append(mark, t);
+    box.append(row);
+  }
+}
+// What the host said a restart would do (restart.js plan): what comes back by itself and what does not.
+function restartInfo(m) {
+  if ($('restartDlg').style.display !== 'flex') return;
+  clearTimeout(restartAsk);
+  window.__rd.restartInfo = m;
+  if (!m.can) { restartInfoShow([['bad', tr('이 호스트는 원격으로 다시 시작할 수 없습니다 (Windows 호스트만 됩니다).')]]); return; }
+  const L = [['', tr('다시 시작하면 연결이 끊기고, 호스트 PC가 다시 켜지면 이 창이 저절로 다시 연결합니다 (보통 1~3분).')]];
+  const ARSO = {
+    on: ['ok', tr('Windows가 다시 시작한 뒤 스스로 로그인하고 바로 잠급니다.')],
+    user: ['bad', tr('호스트 PC는 다시 시작한 뒤 스스로 로그인하지 않게 되어 있습니다 (Windows 설정 > 계정 > 로그인 옵션). 누군가 그 PC 앞에서 로그인할 때까지 접속할 수 없습니다.')],
+    policy: ['bad', tr('호스트 PC의 정책이 다시 시작 후의 자동 로그인을 막고 있습니다. 누군가 그 PC 앞에서 로그인할 때까지 접속할 수 없습니다.')],
+    managed: ['warn', tr('회사에서 관리하는 PC는 TPM, 보안 부팅, BitLocker가 갖춰져 있어야 다시 시작한 뒤 스스로 로그인합니다. 아니면 누군가 그 PC 앞에서 로그인할 때까지 접속할 수 없습니다.')],
+  };
+  L.push(ARSO[m.arso] || ['warn', tr('다시 시작한 뒤 Windows가 스스로 로그인하는지 확인하지 못했습니다.')]);
+  L.push(m.autostart === 'on' ? ['ok', tr('Pangmote가 로그인할 때 저절로 켜집니다.')]
+    : m.autostart === 'off' ? ['bad', tr('"PC를 켜면 자동 실행"이 꺼져 있어, 다시 시작한 뒤 Pangmote가 켜지지 않습니다. 호스트의 트레이 메뉴에서 켤 수 있습니다.')]
+    : ['bad', tr('이 호스트는 설치한 앱이 아니어서 로그인할 때 저절로 켜지지 않습니다. 다시 시작한 뒤에는 접속할 수 없습니다.')]);
+  L.push(m.unlock === 'on' ? ['ok', tr('잠금 화면 도우미가 있어, 잠긴 화면을 원격에서 비밀번호로 풀 수 있습니다.')]
+    : m.unlock === 'none' ? ['bad', tr('잠금 화면 도우미가 설치되어 있지 않아, 다시 시작한 뒤 잠긴 화면을 원격으로 풀 수 없습니다.')]
+    : ['warn', tr('잠금 화면 도우미가 멈춰 있거나 이 버전에 맞지 않아, 잠긴 화면을 원격으로 풀지 못할 수 있습니다.')]);
+  if (m.code) L.push(['bad', tr('1회용 코드로 접속해 있어, 다시 시작하면 코드가 사라져 이 창은 다시 연결할 수 없습니다.')]);
+  restartInfoShow(L);
+  $('restartGo').disabled = false;
+}
+$('restartGo').onclick = () => { if ($('restartGo').disabled) return; send({ t: 'restart', force: $('restartForce').checked }); restartClose(); };
+$('restartCancel').onclick = restartClose;
+// The host is about to restart: the page waits for it (lost() keeps trying meanwhile).
+function restartBegan() {
+  restarting = performance.now();
+  window.__rd.restarting = true;
+  overlay(tr('호스트 PC를 다시 시작하는 중입니다. 다시 켜지면 저절로 연결합니다.'));
+}
+const RESTART_FAIL = {
+  others: () => tr('호스트 PC에 다른 사용자도 로그인해 있어 다시 시작하지 못했습니다. "열린 프로그램을 기다리지 않고 닫기"를 켜면 그 사용자도 로그아웃됩니다.'),
+  already: () => tr('호스트 PC가 이미 다시 시작하거나 종료하는 중입니다.'),
+  denied: () => tr('호스트 PC를 다시 시작할 권한이 없습니다.'),
+  os: () => tr('이 호스트는 원격으로 다시 시작할 수 없습니다 (Windows 호스트만 됩니다).'),
+};
+function restartFailed(m) {
+  restarting = 0; window.__rd.restarting = false;
+  overlay('');
+  const why = typeof m.why === 'string' ? m.why : '';
+  window.__rd.restartFail = why;
+  toast(mainView, RESTART_FAIL[why] ? RESTART_FAIL[why]() : tr('호스트 PC를 다시 시작하지 못했습니다 (오류 {0}).', Number(m.code) || why || '?'), 8000);
+}
 $('panelReport').onclick = (e) => { e.preventDefault(); openDiag(); };
 $('diagRefresh').onclick = () => { askHostReport(); $('diagText').value = buildReport(); };
 $('diagClose').onclick = () => { $('diag').style.display = 'none'; if (mainView.panes[0]) mainView.panes[0].video.focus(); };

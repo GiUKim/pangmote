@@ -134,6 +134,10 @@ contextBridge.exposeInMainWorld('hostApi', {
   // Whether a restart Windows plans brings this host back (host/comeback.js): { arso, autostart }.
   comeback: () => ipcRenderer.invoke('comeback'),
   openSigninSettings: () => ipcRenderer.invoke('open-signin-settings'),
+  // The host PC restarted from the client (host/restart.js): what it would do, the restart, and the page's pass after it.
+  restartPlan: (route) => ipcRenderer.invoke('restart-plan', route),
+  restartPc: (o) => ipcRenderer.invoke('restart-pc', o),
+  restartPass: () => ipcRenderer.invoke('restart-pass'),
   nativeCapture: () => !!capturer(),
   nativeWhy: () => { capturer(); return libWhy; }, // why there is no native capturer ('' when there is one)
   nativeOpen: () => { const c = capturer(); return c && c.openCount ? c.openCount() : -1; }, // X11: capturers not let go yet (the self-test)
