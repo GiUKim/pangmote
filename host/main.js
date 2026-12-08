@@ -1669,6 +1669,12 @@ else {
     // The key onto this PC's clipboard: never passed on to a client (clip-read leaves that change out) and
     // taken off again after a minute.
     ipcMain.handle('copy-key', () => copySecret(cfg.key));
+    // The host window's log (its 복사 button): what it shows, which holds no secret (see host.log). Like any text on the
+    // clipboard it goes on to a connected client, which is what a person pressing it from the client wants.
+    ipcMain.handle('copy-log', async (_e, text) => {
+      if (typeof text !== 'string' || !text || text.length > 20000) return false;
+      try { await clipboard.writeText(text); return true; } catch (e) { console.error('copy log', e.message); return false; }
+    });
     async function copySecret(text) {
       if (keyOnClip) clearTimeout(keyOnClip.timer);
       keyOnClip = null;

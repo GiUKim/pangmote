@@ -48,6 +48,9 @@
   #otpSetup input { font: 16px Consolas, monospace; width: 7em; padding: 4px 6px; border-radius: 4px; border: 1px solid #3a4350; background: #0e1014; color: #fff; }
   #otpSetup ol { margin: 6px 0; padding-left: 20px; color: #c5ccd6; }
   #log { font: 12px/1.45 Consolas, monospace; white-space: pre-wrap; max-height: 230px; overflow: auto; color: #aab2bd; }
+  #logCard { position: relative; }
+  #logCopy { position: absolute; top: 8px; right: 36px; margin: 0; opacity: 0; pointer-events: none; transition: opacity .12s; box-shadow: 0 0 0 4px #1d2229; }
+  #logCard:hover #logCopy, #logCopy:focus-visible, #logCopy.done { opacity: 1; pointer-events: auto; }
   small { color: #8b94a1; }
   /* The language (host/i18n.js): a globe and the languages in their own names, found in any language. */
   .lang { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 400; color: #8b94a1; }
@@ -147,7 +150,7 @@
     </div>
     <div id="accessList" style="display:none"></div>
   </div>
-  <div class="card"><div id="log"></div></div>
+  <div class="card" id="logCard"><button id="logCopy" class="sub mini" title="로그 전체를 클립보드에 복사합니다" data-i18n-title data-i18n>복사</button><div id="log"></div></div>
   <script src="signal.js"></script>
   <script src="qr.js"></script>
   <script src="i18n.js"></script>

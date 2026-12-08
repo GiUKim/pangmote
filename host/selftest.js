@@ -475,6 +475,32 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       check('the host window shows an update on offer, lets it be put off, says when one is required or needs a new package, and checks when asked (its check-for-updates button); its "나가기" shows only where there is a start screen, never in an isolated run', Object.values(r).every(Boolean), JSON.stringify(r));
     }
 
+    // The log's 복사 button (host.js copyLog, with a stand-in for the clipboard): out of sight until the pointer is on the
+    // log card, it hands over everything the log shows and says whether that worked, then goes back.
+    {
+      const r = await hostWin.webContents.executeJavaScript(`(async () => {
+        const b = document.getElementById('logCopy'), out = {}, real = copyLog, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const look = () => getComputedStyle(b);
+        b.style.transition = 'none'; // the computed opacity without the fade
+        out.hiddenAtRest = look().opacity === '0' && look().pointerEvents === 'none';
+        out.shownOnHover = [...document.styleSheets].some((sh) => [...sh.cssRules].some((r) => (r.selectorText || '').includes('#logCard:hover #logCopy')));
+        let got = null;
+        copyLog = (text) => { got = text; return Promise.resolve(true); };
+        b.click(); await wait(50);
+        const all = document.getElementById('log').textContent;
+        out.copiedAll = all.length > 0 && got === all;
+        out.saysCopied = b.textContent === t('복사됨') && look().opacity === '1';
+        copyLog = () => Promise.resolve(false);
+        b.click(); await wait(50);
+        out.saysFailed = b.textContent === t('복사하지 못했습니다');
+        await wait(1700);
+        out.backAtRest = b.textContent === t('복사') && look().opacity === '0';
+        copyLog = real; b.style.transition = '';
+        return out;
+      })()`);
+      check('the host window\'s log has a copy button that shows while the pointer is on the log, hands over everything the log shows and says whether that worked', Object.values(r).every(Boolean), JSON.stringify(r));
+    }
+
     // --soak=<minutes>: a long session instead of the rest, to find what grows (no input injected).
     // The client keeps switching monitors and going to the overview and back, and every minute the
     // host drops the session so that the client connects again. Memory of every process and the two

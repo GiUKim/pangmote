@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld('hostApi', {
   hostLocked: () => ipcRenderer.invoke('host-locked'),
   onDisplaysChanged: (fn) => ipcRenderer.on('displays-changed', () => fn()),
   copyKey: () => ipcRenderer.invoke('copy-key'),
+  copyLog: (text) => ipcRenderer.invoke('copy-log', text),
   regenKey: () => ipcRenderer.invoke('regen-key'),
   // Client apps with a token of their own (host/devices.js) and what came to this host (host/accesslog.js).
   devices: {

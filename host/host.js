@@ -43,6 +43,17 @@ function log(s) {
   $('log').textContent = (line + '\n' + $('log').textContent).slice(0, 6000);
   api.log(s);
 }
+// The log's 복사 button (shown while the pointer is on the log card, host.html): all the log shows, newest first as shown.
+// copyLog is a variable so that the self-test can stand in for the clipboard.
+let copyLog = (text) => api.copyLog(text);
+$('logCopy').onclick = async () => {
+  const b = $('logCopy'), text = $('log').textContent;
+  const ok = !!text && (await Promise.resolve(copyLog(text)).catch(() => false));
+  b.textContent = ok ? t('복사됨') : t('복사하지 못했습니다');
+  b.classList.add('done'); // stays visible while it says so
+  clearTimeout(b.timer);
+  b.timer = setTimeout(() => { b.textContent = t(b.dataset.i18nSrc || '복사'); b.classList.remove('done'); }, 1500);
+};
 // The status line: its Korean source and arguments are kept, so that it is said again in a new language.
 let statusNow = null;
 function status(text, cls, ...args) { statusNow = [text, cls, args]; $('status').textContent = t(text, ...args); $('dot').className = 'dot ' + cls; }
