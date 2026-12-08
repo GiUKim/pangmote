@@ -1320,6 +1320,18 @@ the client app instead).
   host lets go of Alt or the Windows key in a `reset` (the client left with Alt+Tab while Alt was
   held), it first presses a key of no meaning (Windows: VK 0xE8; X11: an empty keycode; `maskKey`), or
   the lone release would open the program's menu bar or the Start menu.
+  **The keys this PC keeps, from the toolbar** (2026-12-08; the user's go-ahead, the third of three steps after the problem
+  report). In a window those shortcuts stay here, a Mac has no Windows key, and Ctrl+Alt+Del never reaches a page, so the
+  toolbar's `작업 ▾` (`actBtn`; a Windows or Linux host, not a view-only page) lists them (`ACT_KEYS` in the page) and
+  `pressAtHost` presses each combination and lets it go in reverse order, as `kd`/`ku` with the codes a keyboard here
+  would send (the IME note's button does the same). Windows: Ctrl+Shift+Esc, Win, Alt+Tab, Alt+F4, Win+D, Win+E, Win+R,
+  Win+Shift+S, PrtSc, and Ctrl+Alt+Del as the lock screen helper's `sas`, offered only while the host's lock screen takes
+  input (`hostLockLive.input`; Windows takes a SAS only there, and the helper refuses it elsewhere); Linux: Super, Alt+Tab,
+  Alt+F4, Ctrl+Alt+T, PrtSc. The restart of the host PC is in the same menu (see "The host PC restarted from the client").
+  While the menu or its dialog is open, keys stay in the page (`local()`). Checked by the self-test (traced: the order of
+  every press and release, the menu closing, Ctrl+Alt+Del greyed out and then sent as `sas` on a lock screen acted out, the
+  host's own set, hidden again for the view-only page). Not tried: a real Mac client, the menu over a fullscreen picture
+  with the peek bar gone (the menu stays until a click elsewhere).
 - **The menu at the top in fullscreen** (0.9.2; the user's wish, 2026-11-17). Fullscreen hides the bar and gives
   the picture the whole screen. `attachPeek` (every view, not on a phone): the pointer resting at the very top of
   the window (`clientY < 2`, still within `PEEK_STILL` 6 px: moving along the edge starts the time again) for
@@ -1912,7 +1924,7 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
     out: the bar, then the live bar, then nothing). Not tried: the new bar end to end (the VMs run the 0.14.0 package),
     a real Windows Update restart, a domain PC.
   - **The host PC restarted from the client** (`host/restart.js`; the user's go-ahead 2026-12-08, the second of three steps
-    after the problem report). The toolbar's `작업 ▾` (`actBtn`, a menu: Windows hosts, not a view-only page) has
+    after the problem report). The toolbar's `작업 ▾` (`actBtn`, a menu, also of the keys this PC keeps: see "Fullscreen is the host"; not a view-only page) has, for a Windows host,
     "호스트 PC 다시 시작…": the page asks the host what a restart would do (`restartq` -> `restartinfo`, `restart.plan`:
     ARSO from `comeback.arso`, whether the host starts at sign-in, the lock screen helper's state, a one-time code route)
     and shows it line by line in a dialog (`restartDlg`, what comes back by itself and what keeps the PC away), with

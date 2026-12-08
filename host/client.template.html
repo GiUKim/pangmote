@@ -36,6 +36,7 @@
   #actMenu button:hover, #actMenu button:focus-visible { background: #2b3340; outline: none; }
   #actMenu small { color: #8b94a1; font-size: 12px; white-space: nowrap; }
   #actMenu hr { border: 0; border-top: 1px solid #2c333d; margin: 4px 2px; }
+  #actMenu button:disabled { color: #6b7380; cursor: default; background: transparent; }
   #ask { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10, 12, 15, .86); z-index: 8; }
   #ask .code { font: 600 30px/1.2 Consolas, monospace; letter-spacing: .2em; color: #fff; margin: 6px 0 2px; }
   #ask input { font: 18px Consolas, monospace; width: 9em; padding: 6px 8px; border-radius: 6px; border: 1px solid #3a4350; background: #0e1014; color: #fff; letter-spacing: .1em; }
@@ -119,7 +120,7 @@
   <button id="spread" class="deskOnly" title="이 PC의 모니터마다 호스트 모니터를 하나씩, 좌우 순서를 맞춰 펼칩니다" data-i18n-title data-i18n>모니터에 펼치기</button>
   <button id="arrBtn" class="deskOnly" title="어느 호스트 모니터를 이 PC의 어느 모니터에 띄울지 끌어다 놓아 정합니다" data-i18n-title data-i18n>모니터 배치</button>
   <button id="fs" title="전체화면에서는 Alt+Tab, Win 키 등도 원격으로 전달됩니다" data-i18n-title data-i18n>전체화면</button>
-  <button id="actBtn" style="display:none" aria-haspopup="menu" title="호스트 PC 다시 시작 같은 작업" data-i18n-title data-i18n>작업 ▾</button>
+  <button id="actBtn" style="display:none" aria-haspopup="menu" title="이 PC가 가져가는 키를 호스트에 보내기, 호스트 PC 다시 시작" data-i18n-title data-i18n>작업 ▾</button>
   <select id="fit" class="deskOnly" title="이 창의 표시 방식" data-i18n-title>
     <option value="fit" data-i18n>화면에 맞춤</option>
     <option value="1:1" data-i18n>원본 크기 (1:1)</option>
@@ -3605,18 +3606,56 @@ $('codec').onchange = () => {
   if (want && ever) { $('diag').style.display = 'none'; overlay(tr('코덱을 바꿔 다시 연결합니다…')); samples.length = 0; begin(); }
 };
 $('diagBtn').onclick = openDiag;
-// ---- the 작업 menu: the host PC restarted from here (host/restart.js) -------------------------------------------
-// Windows hosts only: Windows signs the person in by itself after the restart and locks the session (ARSO), the host
-// starts at sign-in and waits behind the lock, and this page keeps trying meanwhile (RESTART_WAIT) and connects again;
-// the lock screen helper unlocks it. Before the restart the host says what will happen (restartinfo), and the person
-// decides. Not for a view-only page.
-const isWinHost = () => !!(offerInfo.os && offerInfo.os.os === 'windows');
+// ---- the 작업 menu: keys this PC keeps, and the host PC restarted from here (host/restart.js) ---------------------
+// The keys: in a window the system's shortcuts stay on this PC (systemKey: Win, Alt+Tab, Ctrl+Shift+Esc, ...), a Mac
+// has no Windows key, and Ctrl+Alt+Del never reaches a page at all; each is pressed and let go at the host from here.
+// Ctrl+Alt+Del goes as the lock screen helper's own (sas), which Windows takes only on the lock screen.
+// The restart (Windows hosts only): Windows signs the person in by itself after it and locks the session (ARSO), the
+// host starts at sign-in and waits behind the lock, and this page keeps trying meanwhile (RESTART_WAIT) and connects
+// again; the lock screen helper unlocks it. Before the restart the host says what will happen (restartinfo), and the
+// person decides. Not for a view-only page.
+const hostOs = () => (offerInfo.os && offerInfo.os.os) || '';
+const isWinHost = () => hostOs() === 'windows';
+const K = (code, key) => [code, key];
+const CTRL = K('ControlLeft', 'Control'), ALT = K('AltLeft', 'Alt'), SHIFT = K('ShiftLeft', 'Shift'), META = K('MetaLeft', 'Meta');
+const ACT_KEYS = {
+  windows: [
+    { combo: 'Ctrl+Shift+Esc', what: () => tr('작업 관리자'), keys: [CTRL, SHIFT, K('Escape', 'Escape')] },
+    { combo: 'Win', what: () => tr('시작 메뉴'), keys: [META] },
+    { combo: 'Alt+Tab', what: () => tr('창 전환'), keys: [ALT, K('Tab', 'Tab')] },
+    { combo: 'Alt+F4', what: () => tr('창 닫기'), keys: [ALT, K('F4', 'F4')] },
+    { combo: 'Win+D', what: () => tr('바탕 화면 보기'), keys: [META, K('KeyD', 'd')] },
+    { combo: 'Win+E', what: () => tr('파일 탐색기'), keys: [META, K('KeyE', 'e')] },
+    { combo: 'Win+R', what: () => tr('실행 창'), keys: [META, K('KeyR', 'r')] },
+    { combo: 'Win+Shift+S', what: () => tr('화면 일부 캡처'), keys: [META, SHIFT, K('KeyS', 's')] },
+    { combo: 'PrtSc', what: () => tr('화면 캡처'), keys: [K('PrintScreen', 'PrintScreen')] },
+  ],
+  linux: [
+    { combo: 'Super', what: () => tr('개요 / 시작 메뉴'), keys: [META] },
+    { combo: 'Alt+Tab', what: () => tr('창 전환'), keys: [ALT, K('Tab', 'Tab')] },
+    { combo: 'Alt+F4', what: () => tr('창 닫기'), keys: [ALT, K('F4', 'F4')] },
+    { combo: 'Ctrl+Alt+T', what: () => tr('터미널'), keys: [CTRL, ALT, K('KeyT', 't')] },
+    { combo: 'PrtSc', what: () => tr('화면 캡처'), keys: [K('PrintScreen', 'PrintScreen')] },
+  ],
+};
 const actOpen = () => $('actMenu').style.display === 'block' || $('restartDlg').style.display === 'flex';
-function actShow() { $('actBtn').style.display = !READONLY && isWinHost() ? '' : 'none'; }
+function actShow() { $('actBtn').style.display = !READONLY && ACT_KEYS[hostOs()] ? '' : 'none'; }
 function actItems() {
-  const items = [];
-  if (isWinHost()) items.push({ label: tr('호스트 PC 다시 시작…'), run: openRestart });
+  const items = [], os = hostOs();
+  if (os === 'windows') {
+    const live = !!(hostLockLive && hostLockLive.input);
+    items.push({ label: 'Ctrl+Alt+Del', hint: live ? tr('잠금 화면') : tr('잠금 화면에서만'), disabled: !live, run: () => { send({ t: 'sas' }); toast(mainView, tr('Ctrl+Alt+Del을 보냈습니다'), 1500); } });
+  }
+  for (const k of ACT_KEYS[os] || []) items.push({ label: k.combo, hint: k.what(), run: () => pressAtHost(k.keys) });
+  if (os === 'windows') items.push({ sep: true }, { label: tr('호스트 PC 다시 시작…'), run: openRestart });
   return items;
+}
+// A key combination pressed and let go at the host, as keys of this PC would be; the picture has the keys again after.
+function pressAtHost(keys) {
+  if (READONLY) return;
+  for (const [c, k] of keys) send({ t: 'kd', c, k });
+  for (const [c, k] of [...keys].reverse()) send({ t: 'ku', c, k });
+  if (mainView.panes[0]) mainView.panes[0].video.focus();
 }
 function actMenu(show) {
   const menu = $('actMenu');
@@ -3630,7 +3669,8 @@ function actMenu(show) {
     name.textContent = it.label;
     b.append(name);
     if (it.hint) { const h = document.createElement('small'); h.textContent = it.hint; b.append(h); }
-    b.onclick = (e) => { e.stopPropagation(); actMenu(false); it.run(); };
+    b.disabled = !!it.disabled;
+    b.onclick = (e) => { e.stopPropagation(); if (it.disabled) return; actMenu(false); it.run(); };
     menu.append(b);
   }
   menu.style.display = 'block';

@@ -634,6 +634,57 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         JSON.stringify({ ro, roSent, d: { ...d, info: d.info }, f, failCall, noPassAfterFail, u, okCall, pk: !!pk, pass: pass === pk, again, logged, acc: acc.map((e) => [e.how, e.why]) }));
     }
 
+    // The keys this PC keeps for itself, from the 작업 menu (traced: nothing is sent): each combination pressed and let
+    // go at the host in order, the menu closed after; Ctrl+Alt+Del only while the host's lock screen takes input (sas);
+    // the host's own set (Windows or Linux), the restart only for Windows.
+    {
+      const k = await js(`(async () => {
+        const ro0 = READONLY, live0 = hostLockLive;
+        READONLY = false; window.__rd.trace = [];
+        const btn = document.getElementById('actBtn'), menu = document.getElementById('actMenu');
+        const items = () => [...menu.querySelectorAll('button')];
+        const press = (label) => {
+          if (menu.style.display !== 'block') btn.click();
+          const b = items().find((x) => x.firstChild.textContent === label);
+          if (!b) return null;
+          window.__rd.trace = [];
+          b.click();
+          return window.__rd.trace.map((m) => m.t + (m.c ? ':' + m.c : '')).join(' ');
+        };
+        try {
+          actShow();
+          const out = { os: hostOs(), shown: btn.style.display !== 'none' };
+          btn.click();
+          out.open = menu.style.display === 'block';
+          out.labels = items().map((b) => b.firstChild.textContent);
+          out.restart = out.labels.includes(tr('호스트 PC 다시 시작…'));
+          if (hostOs() === 'windows') {
+            hostLockLive = null;
+            out.cadOff = { disabled: items()[0].disabled, sent: press('Ctrl+Alt+Del') };
+            out.combo = press('Ctrl+Shift+Esc');
+            out.closed = menu.style.display === 'none';
+            out.win = press('Win');
+            out.snip = press('Win+Shift+S');
+            hostLockLive = { d: 0, ds: [0], input: true };
+            out.cadOn = { disabled: (btn.click(), items()[0].disabled), sent: press('Ctrl+Alt+Del') };
+          } else if (hostOs() === 'linux') {
+            out.combo = press('Ctrl+Alt+T');
+            out.closed = menu.style.display === 'none';
+            out.win = press('Super');
+          }
+          return out;
+        } finally { hostLockLive = live0; window.__rd.trace = null; READONLY = ro0; actMenu(false); actShow(); }
+      })()`);
+      const hiddenAgain = await js(`document.getElementById('actBtn').style.display === 'none'`);
+      const win = process.platform === 'win32';
+      const keysOk = win
+        ? k.os === 'windows' && k.restart && k.cadOff.disabled && k.cadOff.sent === '' && k.combo === 'kd:ControlLeft kd:ShiftLeft kd:Escape ku:Escape ku:ShiftLeft ku:ControlLeft'
+          && k.win === 'kd:MetaLeft ku:MetaLeft' && k.snip === 'kd:MetaLeft kd:ShiftLeft kd:KeyS ku:KeyS ku:ShiftLeft ku:MetaLeft' && !k.cadOn.disabled && k.cadOn.sent === 'sas'
+        : k.os === 'linux' && !k.restart && k.combo === 'kd:ControlLeft kd:AltLeft kd:KeyT ku:KeyT ku:AltLeft ku:ControlLeft' && k.win === 'kd:MetaLeft ku:MetaLeft';
+      check('the 작업 menu\'s keys: each combination this PC keeps for itself is pressed and let go at the host in order, the menu closes; Ctrl+Alt+Del only on the host\'s lock screen (sas); the host\'s own set; hidden again for the view-only page',
+        k.shown && k.open && k.closed && keysOk && hiddenAgain, JSON.stringify({ ...k, hiddenAgain }));
+    }
+
     // --soak=<minutes>: a long session instead of the rest, to find what grows (no input injected).
     // The client keeps switching monitors and going to the overview and back, and every minute the
     // host drops the session so that the client connects again. Memory of every process and the two
