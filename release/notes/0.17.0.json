@@ -1,0 +1,16 @@
+{
+  "ko": [
+    "2026년 12월 16일부터 접속이 되지 않던 문제를 고쳤습니다. 접속을 이어 주던 공용 중계 서버(ntfy.sh)가 그날부터 웹 페이지에서 보내는 메시지를 모두 막았기 때문입니다. 이제 Pangmote 전용 중계 서버(relay.pangmote.com)를 씁니다. 화면과 입력은 전처럼 두 PC 사이를 직접 오가고, 중계 서버에는 암호화된 연결 신호만 지나갑니다. 호스트와 클라이언트 앱을 모두 이 버전으로 업데이트해야 합니다. 브라우저로 접속하던 분은 호스트 창의 \"클라이언트 파일 내보내기\"로 pangmote-client.html을 새로 만들어 쓰세요. 예전 파일로는 더 이상 접속할 수 없습니다",
+    "문제 보고서: 호스트 창 로그의 \"문제 보고서\"(트레이 메뉴에도 있음)로 버전, 설정, 최근 기록을 한 글로 모아 볼 수 있습니다. 접속 키, 토큰, 이름, 전체 IP 주소는 빠지고, 어디에도 저절로 보내지 않습니다. 클라이언트의 진단 창에도 접속 과정과 호스트의 보고서가 함께 나옵니다",
+    "툴바의 \"작업\" 메뉴: 창 모드에서는 이 PC가 먼저 가져가는 단축키(Ctrl+Shift+Esc, Windows 키, Alt+Tab, Alt+F4, Win+D 등)를 호스트로 보냅니다. 잠금 화면 도우미가 있으면 잠금 화면에 Ctrl+Alt+Del도 보낼 수 있습니다",
+    "호스트 PC 다시 시작(Windows 호스트): \"작업\" 메뉴에서 호스트 PC를 다시 시작할 수 있습니다. Windows 업데이트처럼 다시 시작한 뒤 스스로 로그인하고 잠긴 상태로 돌아오므로, Pangmote가 로그인할 때 켜지고 잠금 화면 도우미가 있으면 원격으로 잠금을 풀 수 있습니다. 시작하기 전에 무엇이 저절로 돌아오고 무엇이 막는지 보여 줍니다. 클라이언트는 10분 동안 다시 연결을 시도합니다",
+    "그 밖에: 호스트 창 로그에 복사 단추가 생겼고, GNOME Wayland 호스트에서 세션을 여는 도중 실패했을 때 화면 공유 세션이 남지 않습니다"
+  ],
+  "en": [
+    "Connecting works again. From 2026-12-16 the public relay that brought the two PCs together (ntfy.sh) refuses every message sent from a web page, so every connection failed. Pangmote now uses a relay of its own (relay.pangmote.com). The picture and input still go directly between the two PCs; only the encrypted connection messages pass through the relay. Update both the host and the client app to this version. If you connect from a browser, make a new pangmote-client.html with \"Export client file\" in the host window: an older file can no longer connect",
+    "Problem report: \"Problem report\" in the host window's log (and in the tray menu) gathers the versions, settings and recent logs into one text. Access keys, tokens, names and full IP addresses are left out, and nothing is sent anywhere by itself. The client's Diagnostics shows the steps of connecting and the host's report too",
+    "The toolbar's \"Actions\" menu: in a window it sends the host the shortcuts this PC keeps for itself (Ctrl+Shift+Esc, the Windows key, Alt+Tab, Alt+F4, Win+D and more), and Ctrl+Alt+Del to a lock screen when the lock screen helper is installed",
+    "Restart the host PC (Windows hosts), from the \"Actions\" menu. Like a Windows Update restart, the PC signs in by itself and comes back locked, so Pangmote starts at sign-in and the lock screen helper lets you unlock it remotely. Before it starts you see what comes back by itself and what would keep the PC away. The client keeps trying to reconnect for 10 minutes",
+    "Also: a copy button on the host window's log, and a GNOME Wayland host no longer leaves a screen-sharing session open when opening one fails half way"
+  ]
+}
