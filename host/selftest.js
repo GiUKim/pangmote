@@ -533,7 +533,8 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       };
       const has = {
         head: text.startsWith('Pangmote problem report (host)'),
-        version: text.includes('Pangmote ' + require('./package.json').version),
+        // The version main.js names: the installed app's (test-app.js --packaged runs this code as 9.9.9), else this folder's.
+        version: text.includes('Pangmote ' + ((global.__mrApp && global.__mrApp.version) || require('./package.json').version)),
         electron: text.includes('Electron ' + process.versions.electron),
         thisHost: text.includes('\n== This host ==\n'),
         session: /\n== The host window ==\n[\s\S]*session: via key/.test(text),
