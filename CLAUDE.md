@@ -2131,7 +2131,13 @@ Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하�
   its own (the bench is not disturbed by the tests), and a run takes as long as its longest job. Only the weekly `soak` still
   waits for the self-tests. Electron's download is not cached: npm's cache is, and the whole install step took 4 s on
   Linux and 9 s on Windows, which a restored cache of Electron's 110 MB would not beat. `release/build.js` asks for each of
-  the jobs by the start of its name (`CI_JOBS`): a job renamed or added there must be named there too. `codeql.yml` scans the JavaScript; `dependabot.yml`
+  the jobs by the start of its name (`CI_JOBS`): a job renamed or added there must be named there too.
+  The first run so (bbbcaf2): 9 min 22 s against 19 min 2 s for the commit before, every job started within 8 s of the
+  others; the longest were the packaged app on Windows (9:18) and Linux (8:18), then Windows' self-test (7:50), Linux's
+  (5:27), the bench (2:04 and 2:32), `checks` (1:24). Gradle's cache: the Android build step 53 s without it, 31 s with it
+  (restored in 3 s). Splitting the packaged app's two self-tests (built-in and as an update) would shorten the longest job
+  again; not done. GitHub keeps an anonymous answer of its API for up to 60 s: right after a re-run the gate can say
+  every job is missing (the check runs it was given were those of that moment); ask again a minute later. `codeql.yml` scans the JavaScript; `dependabot.yml`
   proposes Electron/koffi/action updates as pull requests that CI then tests. `sign.yml` (by hand only) has
   SignPath sign `Pangmote.exe` (see "Code signing" under the installed app); without the secret it only builds.
 - **The release gate:** `release/build.js` refuses to build from a commit whose CI has not passed on GitHub
