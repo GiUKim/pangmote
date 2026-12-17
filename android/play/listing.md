@@ -35,7 +35,7 @@ Pangmote는 다른 곳에 있는 내 PC를 휴대폰으로 조종하는 무료 �
 
 ■ 안전하게
 • 화면과 입력은 휴대폰과 PC 사이를 직접(P2P), 종단간 암호화되어 오갑니다.
-• 연결을 맺는 메시지는 공개 중계 서버를 거치지만 암호화되어 있어 중계 서버도 읽을 수 없습니다.
+• 연결을 맺는 메시지는 Pangmote 중계 서버를 거치지만 암호화되어 있어 중계 서버도 읽을 수 없습니다.
 • 회원 가입, 광고, 사용 기록 수집이 없습니다.
 • 휴대폰을 잃어버리면 PC의 호스트 창에서 그 휴대폰만 차단할 수 있습니다.
 
@@ -46,7 +46,13 @@ Pangmote는 다른 곳에 있는 내 PC를 휴대폰으로 조종하는 무료 �
 • 개인이 만든 오픈소스(MIT) 프로그램이며 보안 감사를 받지 않았습니다.
 ```
 
-**출시 노트** (0.2.2, versionCode 4)
+**출시 노트** (프로덕션 첫 버전: 0.2.2, versionCode 4. 내부 테스트에 올릴 때도 이것을 쓰면 승격할 때 그대로 따라갑니다)
+
+```
+첫 정식 버전입니다. 다른 곳에 있는 내 PC를 휴대폰으로 조종합니다. PC 호스트 창의 QR 코드로 PC를 추가하고, 트랙패드 방식으로 조종하며, PC의 입력칸을 누르면 키보드가 올라옵니다. 두 손가락을 옆으로 밀면 옆 모니터로 갑니다. PC의 Pangmote는 0.17.0 이상이어야 합니다(설치한 PC 앱은 스스로 업데이트합니다).
+```
+
+**출시 노트** (0.2.2를 비공개 테스트에 올릴 때, 기존 테스터용)
 
 ```
 다시 접속됩니다. 12월 16일부터 공용 중계 서버가 앱의 연결 신호를 막아 접속할 수 없었습니다. 이제 Pangmote 전용 중계 서버를 씁니다. PC의 Pangmote도 0.17.0 이상이어야 합니다(설치한 PC 앱은 스스로 업데이트합니다).
@@ -90,7 +96,7 @@ Pangmote is a free remote desktop: your phone controls your own PC somewhere els
 
 ■ Safe
 • The screen and your input go directly between the phone and the PC (peer to peer), end-to-end encrypted.
-• The messages that set up a connection pass a public relay, encrypted so that the relay cannot read them either.
+• The messages that set up a connection pass Pangmote's relay, encrypted so that the relay cannot read them either.
 • No account, no ads, no usage data collected.
 • Lost your phone? Block just that phone in the PC's host window.
 
@@ -101,7 +107,13 @@ Pangmote is a free remote desktop: your phone controls your own PC somewhere els
 • Open source (MIT), made by one person, not security audited.
 ```
 
-**Release notes** (0.2.2, versionCode 4)
+**Release notes** (first production release: 0.2.2, versionCode 4; use it for the internal test too, and promotion carries it over)
+
+```
+First release. Control your own PC elsewhere from your phone: add the PC with the QR code in its host window, control it in trackpad mode, and the keyboard comes up when you tap a text field on the PC. Move two fingers sideways for the monitor beside. The PC's Pangmote must be 0.17.0 or later (an installed PC app updates itself).
+```
+
+**Release notes** (0.2.2 for the closed test's testers)
 
 ```
 Connecting works again. From December 16 the public relay refused the app's connection messages. Pangmote now uses a relay of its own. The PC's Pangmote must be 0.17.0 or later (an installed PC app updates itself).
