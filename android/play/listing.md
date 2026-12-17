@@ -46,6 +46,12 @@ Pangmote는 다른 곳에 있는 내 PC를 휴대폰으로 조종하는 무료 �
 • 개인이 만든 오픈소스(MIT) 프로그램이며 보안 감사를 받지 않았습니다.
 ```
 
+**출시 노트** (0.2.2, versionCode 4)
+
+```
+다시 접속됩니다. 12월 16일부터 공용 중계 서버가 앱의 연결 신호를 막아 접속할 수 없었습니다. 이제 Pangmote 전용 중계 서버를 씁니다. PC의 Pangmote도 0.17.0 이상이어야 합니다(설치한 PC 앱은 스스로 업데이트합니다).
+```
+
 **출시 노트** (비공개 테스트 첫 버전)
 
 ```
@@ -93,6 +99,12 @@ Pangmote is a free remote desktop: your phone controls your own PC somewhere els
 • The PC must be on, with sleep turned off.
 • Use it with a work PC only where your company's security policy allows it.
 • Open source (MIT), made by one person, not security audited.
+```
+
+**Release notes** (0.2.2, versionCode 4)
+
+```
+Connecting works again. From December 16 the public relay refused the app's connection messages. Pangmote now uses a relay of its own. The PC's Pangmote must be 0.17.0 or later (an installed PC app updates itself).
 ```
 
 **Release notes** (first closed test)
