@@ -1,0 +1,36 @@
+# Pangmote relay (ntfy). Caddy in front terminates TLS for relay.pangmote.com.
+# Pangmote only seals and relays handshake messages here: every body is encrypted by the apps.
+base-url: "https://relay.pangmote.com"
+listen-http: "127.0.0.1:2586"
+behind-proxy: true
+
+# Messages are kept 3 h (as on ntfy.sh, a little shorter); Pangmote never asks for old ones.
+cache-file: "/var/cache/ntfy/cache.db"
+cache-duration: "3h"
+
+# Long handshake messages (the client page) go as one attachment.
+attachment-cache-dir: "/var/cache/ntfy/attachments"
+attachment-total-size-limit: "1G"
+attachment-file-size-limit: "2M"
+attachment-expiry-duration: "3h"
+
+keepalive-interval: "45s"
+message-size-limit: "4K"
+
+# No web app, no accounts.
+web-root: "disable"
+enable-signup: false
+enable-login: false
+enable-reservations: false
+
+# Limits per internet address. Offices put many PCs behind one address.
+visitor-subscription-limit: 300
+visitor-request-limit-burst: 300
+visitor-request-limit-replenish: "1s"
+visitor-message-daily-limit: 20000
+visitor-topic-creation-limit-burst: 300
+visitor-attachment-total-size-limit: "100M"
+visitor-attachment-daily-bandwidth-limit: "2G"
+
+# No client addresses in the log.
+log-level: "warn"

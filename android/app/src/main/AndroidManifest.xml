@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- The relay (ntfy.sh), STUN and the picture itself (WebRTC). -->
+    <!-- The relay (relay.pangmote.com), STUN and the picture itself (WebRTC). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The short vibration of a long press on the picture (the client page's navigator.vibrate). -->

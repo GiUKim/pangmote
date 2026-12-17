@@ -96,13 +96,17 @@ function fill(template, server, preset) {
 const build = (server, preset = '') => stripComments(fill('client.template.html', server, preset));
 const buildLoader = (server, preset = '') => fill('loader.template.html', server, preset);
 // The relay a host uses unless its config names another (main.js DEFAULTS): the page a release signs is the
-// one built for it (release/build.js; host/page.json in the bundle).
-const DEFAULT_SERVER = 'https://ntfy.sh';
-module.exports = { build, buildLoader, fillText, stripComments, DEFAULT_SERVER };
+// one built for it (release/build.js; host/page.json in the bundle). Pangmote's own ntfy server since
+// 2026-12-17 (relay/README.md): ntfy.sh refuses every message sent from a web page since 2026-12-16, and
+// every message of this program is sent from one (the pages, the loader, the host's page).
+const DEFAULT_SERVER = 'https://relay.pangmote.com';
+// The default until then. A host whose config.json names it uses DEFAULT_SERVER instead (main.js).
+const OLD_DEFAULT_SERVER = 'https://ntfy.sh';
+module.exports = { build, buildLoader, fillText, stripComments, DEFAULT_SERVER, OLD_DEFAULT_SERVER };
 
 if (require.main === module) {
   const out = path.join(__dirname, '..', 'pangmote-client.html');
-  fs.writeFileSync(out, buildLoader(process.argv[2] || 'https://ntfy.sh'));
+  fs.writeFileSync(out, buildLoader(process.argv[2] || DEFAULT_SERVER));
   console.log('wrote', out);
   // The web page on GitHub Pages (docs/index.html) uses the app's own translator and flag picker: a copy, which
   // release/ci-checks.js keeps equal to this one.

@@ -75,7 +75,7 @@ const ENGINE_TRIALS = 'WebRTC-ProbingScreenshareBwe/1.5,250,80,40,-60,3/WebRTC-F
   if (trials) app.commandLine.appendSwitch('force-fieldtrials', trials);
 }
 const DEFAULTS = {
-  server: 'https://ntfy.sh',
+  server: 'https://relay.pangmote.com', // build-client.js DEFAULT_SERVER (Pangmote's own ntfy server, relay/README.md)
   // Add a TURN entry here if direct P2P is blocked, e.g.
   // { "urls": "turn:host:3478", "username": "...", "credential": "..." }
   iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }],
@@ -788,6 +788,12 @@ async function loadConfig() {
     }
   }
   cfg = { ...DEFAULTS, ...saved };
+  // ntfy.sh, the default until 2026-12-17, takes no message from a web page any more, and this host sends
+  // from one: named in config.json, it would leave the host unreachable. The file itself stays as it is.
+  if (typeof cfg.server === 'string' && cfg.server.replace(/\/+$/, '') === builder.OLD_DEFAULT_SERVER) {
+    console.warn(`[host] config.json names ${builder.OLD_DEFAULT_SERVER}, which refuses messages from web pages since 2026-12-16: using ${DEFAULTS.server}`);
+    cfg.server = DEFAULTS.server;
+  }
   delete cfg.keyEnc;
   for (const k of ['otpEnc', 'otpRecovery', 'otpLast', 'firstFree']) delete cfg[k]; // main's own (savedCfg); the page gets none of them
   savedCfg = { ...saved };
@@ -1119,7 +1125,7 @@ function problemReport(page) {
   host.push(`remote session: ${sessionLive ? 'on now' : 'none'}${sessionEndedAt ? `, the last ended ${Math.round((Date.now() - sessionEndedAt) / 1000)} s ago` : ''}`);
   if (cfg) {
     const turn = (cfg.iceServers || []).some((s) => [].concat(s && s.urls).some((u) => /^turns?:/.test(String(u))));
-    host.push(`relay: ${cfg.server === DEFAULTS.server ? 'the default (ntfy.sh)' : 'another relay'}, TURN ${turn ? 'set' : 'none'}; same network: ${yn(cfg.lanRelay)}${cfg.lanRelay ? `, only ${yn(cfg.lanOnly)}, port ${lanPortOf()}, ${lan ? 'listening' : 'not listening' + (lanWhy ? ' (' + lanWhy + ')' : '')}` : ''}, mode ${cfg.lanMode}`);
+    host.push(`relay: ${cfg.server === DEFAULTS.server ? 'the default (relay.pangmote.com)' : 'another relay'}, TURN ${turn ? 'set' : 'none'}; same network: ${yn(cfg.lanRelay)}${cfg.lanRelay ? `, only ${yn(cfg.lanOnly)}, port ${lanPortOf()}, ${lan ? 'listening' : 'not listening' + (lanWhy ? ' (' + lanWhy + ')' : '')}` : ''}, mode ${cfg.lanMode}`);
     host.push(`codec ${cfg.codec}, capture ${cfg.capture}, ${cfg.mbpsPer1080p} Mbps per 1080p (at most ${cfg.maxTotalMbps}), ${cfg.maxFps} fps, refine ${cfg.refine}, keep-alive ${cfg.keepAlive} ms, sound ${yn(cfg.audio)}, clipboard ${yn(cfg.clipboard)}, hide cursor ${yn(cfg.hideHostCursor)}`);
     host.push(`new devices confirmed: ${yn(cfg.confirmNew)}, authenticator app: ${yn(cfg.otpEnc)}, devices registered: ${devices ? devices.list().length : '?'}${devices && devices.note() ? ' (' + devices.note() + ')' : ''}`);
     if (cfg.viewOnly) host.push('view-only: ' + cfg.viewOnly);

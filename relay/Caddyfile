@@ -1,0 +1,24 @@
+{
+	servers {
+		# The cloud firewall lets TCP in only: no HTTP/3.
+		protocols h1 h2
+	}
+}
+
+relay.pangmote.com {
+	# Pangmote's pages are local files (Origin "null", or "file://" in some engines) or the
+	# Android app's own origin. A page of any other website gets nothing: no relay for
+	# phishing pages, the abuse that made ntfy.sh refuse web pages on 2026-12-16.
+	@foreign {
+		header Origin *
+		not header Origin null
+		not header Origin file://
+		not header Origin https://appassets.androidplatform.net
+		not header Origin https://giukim.github.io
+	}
+	respond @foreign "This relay serves Pangmote only." 403
+
+	reverse_proxy 127.0.0.1:2586 {
+		flush_interval -1
+	}
+}

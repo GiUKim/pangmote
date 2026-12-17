@@ -1,11 +1,12 @@
 # Privacy policy
 
-Pangmote (called My Remote up to version 0.9.x) collects no usage data, analytics, crash reports or anything else about you, and this project runs
-no server of its own. The program connects to other systems only for what it does:
+Pangmote (called My Remote up to version 0.9.x) collects no usage data, analytics, crash reports or anything else about you. The one server this project runs is
+the relay below, which passes encrypted messages and keeps no record of who sent them. The program connects to other
+systems only for what it does:
 
 | What | To where | When | What they see |
 |---|---|---|---|
-| The handshake between your PCs, and the client page the host hands to a client (encrypted with keys derived from the access key) | the relay: the public ntfy server [ntfy.sh](https://ntfy.sh), or the server set in the host's `config.json` | while the host runs (it listens), and when a client connects | the PCs' IP addresses, the times, and messages it cannot read (the client page goes as an encrypted file the relay keeps for up to 3 hours); never the access key, the screen or what you type |
+| The handshake between your PCs, and the client page the host hands to a client (encrypted with keys derived from the access key) | the relay: `relay.pangmote.com`, an [ntfy](https://ntfy.sh) server this project runs (at DigitalOcean, Singapore; until version 0.16.x the public server ntfy.sh), or the server set in the host's `config.json` | while the host runs (it listens), and when a client connects | the PCs' IP addresses, the times, and messages it cannot read (the client page goes as an encrypted file the relay keeps for up to 3 hours); never the access key, the screen or what you type |
 | Finding a direct path between your PCs | the STUN servers `stun.l.google.com` (Google) and `stun.cloudflare.com` (Cloudflare), or those set in `config.json` | when a connection is set up | the PCs' IP addresses |
 | The same handshake on a network without the internet, when "Connect on the same network" is on in the host window (off by default) | the host itself: it listens on TCP port 7264 (`lanPort`) for PCs of its own network and passes only the messages of its own access key, devices and one-time codes, still encrypted; such a connection uses no STUN server | while the host runs with it on | the client PCs of the network that connect, and nothing else |
 | The screen, sound, input, clipboard, files, and the client's connection measurements | directly between your PCs (WebRTC, encrypted end to end) | during a connection | nobody but your PCs (a TURN server you add yourself would relay the encrypted stream) |
@@ -14,7 +15,11 @@ no server of its own. The program connects to other systems only for what it doe
 - **Updates:** an ordinary update is only announced and is installed when you say so; one marked critical
   installs itself; a new base of the app (a new Electron) is downloaded and put in place by itself while no
   session is on. Whatever is downloaded is checked against the project's signature before it runs.
-- **When the relay refuses the host's messages** (HTTP 429, which ntfy.sh answers once an internet address has
+- **The relay `relay.pangmote.com`** keeps the encrypted messages and files for up to 3 hours, and an internet address
+  only in memory, to limit how much one address may send (20 000 messages a day). It keeps no access log; its error
+  log, which may name an address, is kept 7 days. It takes nothing from a web page of another site (only from
+  Pangmote's own pages). How it is set up: [relay/](relay/).
+- **When the relay refuses the host's messages** (HTTP 429, which the relay answers once an internet address has
   sent its messages of the day): the host asks the same relay how many messages remain and when the limit resets
   (`/v1/account`, without an account), to say so in the host window. It asks when the refusals begin and at most
   every 10 minutes while they last; the question carries nothing, and the relay sees the PC's IP address as it
@@ -46,12 +51,13 @@ This policy covers the program as published here. Questions: [open an issue](htt
 
 ## 개인정보 처리 방침
 
-Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, 오류 보고 등 사용자에 대한 어떤 정보도 모으지 않으며, 이 프로젝트가 운영하는
-서버도 없습니다. 프로그램은 하는 일에 필요한 곳에만 접속합니다.
+Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, 오류 보고 등 사용자에 대한 어떤 정보도 모으지 않습니다. 이 프로젝트가 운영하는 서버는
+아래의 중계 서버 하나뿐이며, 암호화된 메시지를 전달할 뿐 누가 보냈는지 기록하지 않습니다. 프로그램은 하는 일에 필요한 곳에만
+접속합니다.
 
 | 무엇 | 어디로 | 언제 | 그쪽에서 보이는 것 |
 |---|---|---|---|
-| 두 PC 사이의 연결 절차, 호스트가 클라이언트에 주는 화면 페이지 (접속 키에서 만든 키로 암호화) | 중계 서버: 공개 ntfy 서버 [ntfy.sh](https://ntfy.sh) 또는 호스트 `config.json`에 정한 서버 | 호스트가 켜져 있는 동안(기다림), 클라이언트가 접속할 때 | PC의 IP 주소, 시각, 읽을 수 없는 메시지(화면 페이지는 중계 서버가 최대 3시간 보관하는 암호화된 파일로 갑니다). 접속 키, 화면, 입력 내용은 보이지 않습니다 |
+| 두 PC 사이의 연결 절차, 호스트가 클라이언트에 주는 화면 페이지 (접속 키에서 만든 키로 암호화) | 중계 서버: 이 프로젝트가 운영하는 [ntfy](https://ntfy.sh) 서버 `relay.pangmote.com`(DigitalOcean 싱가포르. 0.16.x까지는 공개 서버 ntfy.sh) 또는 호스트 `config.json`에 정한 서버 | 호스트가 켜져 있는 동안(기다림), 클라이언트가 접속할 때 | PC의 IP 주소, 시각, 읽을 수 없는 메시지(화면 페이지는 중계 서버가 최대 3시간 보관하는 암호화된 파일로 갑니다). 접속 키, 화면, 입력 내용은 보이지 않습니다 |
 | 두 PC가 직접 연결할 길 찾기 | STUN 서버 `stun.l.google.com`(Google), `stun.cloudflare.com`(Cloudflare) 또는 `config.json`에 정한 서버 | 연결을 맺을 때 | PC의 IP 주소 |
 | 인터넷 없는 망에서의 같은 연결 절차 (호스트 창에서 "같은 망에서 접속"을 켰을 때. 기본은 꺼짐) | 호스트 자신: 같은 망의 PC를 위해 TCP 포트 7264(`lanPort`)를 열고, 자기 접속 키·기기·1회용 코드의 메시지만 암호화된 그대로 전달합니다. 이렇게 맺은 연결은 STUN 서버를 쓰지 않습니다 | 이 기능을 켠 호스트가 실행 중일 때 | 접속하는 같은 망의 클라이언트 PC만 |
 | 화면, 소리, 입력, 클립보드, 파일, 클라이언트의 연결 측정값 | 두 PC 사이에 직접 (WebRTC, 종단간 암호화) | 연결 중 | 두 PC 외에는 아무도 볼 수 없습니다 (직접 추가한 TURN 서버는 암호화된 흐름을 전달만 합니다) |
@@ -59,7 +65,10 @@ Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, �
 
 - **업데이트:** 일반 업데이트는 알리기만 하고 사용자가 고를 때 설치합니다. 중요 업데이트는 스스로 설치됩니다. 앱
   바탕(새 Electron)은 연결이 없을 때 스스로 내려받아 바꿉니다. 내려받은 것은 실행 전에 프로젝트의 서명을 확인합니다.
-- **중계 서버가 호스트의 메시지를 거부할 때**(HTTP 429. ntfy.sh는 인터넷 주소 하나가 하루 한도를 다 쓰면 이렇게 답합니다):
+- **중계 서버 `relay.pangmote.com`**은 암호화된 메시지와 파일을 최대 3시간 보관하고, 인터넷 주소는 주소 하나가 보낼 수 있는 양을
+  제한하려고(하루 메시지 20,000개) 메모리에만 둡니다. 접속 기록은 남기지 않습니다. 주소가 적힐 수 있는 오류 기록은 7일 보관합니다.
+  다른 사이트의 웹 페이지에서 오는 요청은 받지 않습니다(Pangmote 자신의 페이지만). 구성: [relay/](relay/).
+- **중계 서버가 호스트의 메시지를 거부할 때**(HTTP 429. 중계 서버는 인터넷 주소 하나가 하루 한도를 다 쓰면 이렇게 답합니다):
   호스트 창에 알리려고 같은 중계 서버에 남은 메시지 수와 한도가 풀리는 시각을 묻습니다(`/v1/account`, 계정 없이). 거부가
   시작될 때, 그리고 거부가 이어지는 동안 10분에 한 번까지 묻습니다. 질문에 담아 보내는 것은 없고, 중계 서버에는 원래처럼
   PC의 IP 주소만 보입니다.

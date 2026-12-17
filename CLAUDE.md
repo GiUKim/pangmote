@@ -4,7 +4,8 @@
 desktop for Windows, and for Linux with an X11 session (see "Linux (X11)" under
 Gotchas) or GNOME on Wayland (see "GNOME on Wayland"). `host/` is an Electron app that captures every monitor and
 injects input; the client is a single HTML file opened in Chrome/Edge on another PC. Media and input
-flow peer-to-peer over WebRTC; a public ntfy server is used only to exchange encrypted handshake
+flow peer-to-peer over WebRTC; an ntfy server (the project's own `relay.pangmote.com` since 2026-12-17, see
+"The relay is the project's own" under Protocol) is used only to exchange encrypted handshake
 messages. It runs from this source folder (the launchers below) or as an installed app that updates
 itself (`app/`, `release/`; see "The installed app, releases and updates"). User-facing docs are in
 [README.md](README.md) (Korean). Reply to the user in Korean.
@@ -2389,6 +2390,25 @@ message that inflates past 1 MiB. The relay subscription (`signal.js`) resubscri
 gives up (2 s, doubling to 60 s), when a subscription has not opened within 2 minutes, and when a
 stream that brought ntfy keepalives stays silent for 3 minutes; what is published in that gap is
 lost and the sender retries. Checked with Node tests against a fake EventSource and relay only.
+
+**The relay is the project's own since 2026-12-17: `relay.pangmote.com`** ([relay/README.md](relay/README.md)). On
+2026-12-16 ntfy.sh began to refuse every publish from a web page of another site, localhost and local files included
+(HTTP 403 `{"code":40399,"error":"blocked","origin":"ntlb"}`, no CORS header, so a page sees "Failed to fetch" or "HTTP
+403"; subscribing still works; documented in ntfy's publish docs and FAQ and on its blog that day: phishing pages had
+used it to send away cards, passwords and codes). Pangmote sends every message from a page (the loader, the client page,
+the host's page), so every connection through ntfy.sh failed, on mobile data and Wi-Fi alike, while the relay for the
+network kept working. Reported by a user the next day ("오류: Failed to fetch" in the Android app). ntfy's terms forbid
+getting around such restrictions, so nothing here probes or works around ntfy.sh's block; the user chose a relay of the
+project's own over sending from the main process. `DEFAULT_SERVER` (`build-client.js`) and `DEFAULTS.server` are
+`https://relay.pangmote.com`; a config.json naming `https://ntfy.sh` gets the new default (`OLD_DEFAULT_SERVER`, logged).
+The server: a DigitalOcean droplet in Singapore (1 vCPU, 512 MB, Ubuntu 24.04; bought by the user's assistant agent,
+billed to the user; the domain pangmote.com at Gabia, its `relay` A record), ntfy 2.38.4 on 127.0.0.1 behind Caddy
+2.11.9 (Let's Encrypt), set up by `relay/setup.sh` over ssh as root with this PC's key. Caddy answers 403 to any request
+whose `Origin` is a website's (only `null`, `file://`, the Android app's origin and `giukim.github.io` pass): the relay
+must not become what ntfy.sh had to close. Pages loaded from files in Electron 33 and 45 published and subscribed through
+it; headless Edge gave no output (not checked). Loaders handed out before keep ntfy.sh and cannot be changed: browsers
+need the new `pangmote-client.html`, the client app and hosts take the new loader and page with their update, the
+Android app with a new bundle (it copies the loader at build time).
 
 **The relay's daily limit** (reported 2026-11-25: the person, at home, could not reach the office PC; the
 host's log had `HTTP 429` on every reply). ntfy.sh takes 250 messages a day from one internet address without

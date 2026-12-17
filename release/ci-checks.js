@@ -61,10 +61,14 @@ const pass = (what) => console.log(`PASS  ${what}`);
 // ---- the loader users keep ---------------------------------------------------------------------
 {
   const builder = require(path.join(ROOT, 'host', 'build-client.js'));
-  const want = builder.buildLoader('https://ntfy.sh').replace(/\r\n/g, '\n');
+  const want = builder.buildLoader(builder.DEFAULT_SERVER).replace(/\r\n/g, '\n');
   const have = fs.readFileSync(path.join(ROOT, 'pangmote-client.html'), 'utf8').replace(/\r\n/g, '\n');
   if (want !== have) fail('pangmote-client.html is the loader built from the sources', 'run: cd host && npm run build-client (and give users the new file: see CLAUDE.md)');
   else pass('pangmote-client.html is the loader built from the sources');
+  // The host's default relay is the one the loader, the signed page and the Android app are built for (relay/README.md).
+  const hostDefault = (/const DEFAULTS = \{\s*server: '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'host', 'main.js'), 'utf8')) || [])[1];
+  if (hostDefault !== builder.DEFAULT_SERVER || builder.DEFAULT_SERVER === builder.OLD_DEFAULT_SERVER) fail('the host and the loader have one default relay', `main.js DEFAULTS.server ${hostDefault}, build-client.js DEFAULT_SERVER ${builder.DEFAULT_SERVER}`);
+  else pass('the host and the loader have one default relay');
   // The web page (docs/index.html on GitHub Pages) uses a copy of the app's translator and flag picker.
   const norm = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
   if (!fs.existsSync(path.join(ROOT, 'docs', 'i18n.js')) || norm('docs/i18n.js') !== norm('host/i18n.js')) fail('docs/i18n.js is host/i18n.js', 'run: cd host && npm run build-client');
