@@ -160,7 +160,8 @@ function signPackages(dir, key = defaultKey()) {
 
 // A release is made only from a commit that passed CI (.github/workflows/ci.yml) on GitHub: pushed, and
 // every check run of it finished successfully, each of the CI jobs among them. -> { ok, why }
-const CI_JOBS = ['checks', 'native', 'Windows', 'Linux', 'performance gate']; // the jobs' names begin so
+// The jobs' names begin so (the self-test and the packaged app are jobs of their own since 2026-12-18).
+const CI_JOBS = ['checks', 'native', 'Windows self-test', 'Windows packaged app', 'Linux X11 self-test', 'Linux X11 packaged app', 'performance gate'];
 async function ciPassed(sha) {
   const url = git(['remote', 'get-url', 'origin']).toString().trim();
   const m = /github\.com[/:]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(url);

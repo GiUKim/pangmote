@@ -1,6 +1,9 @@
 # What every change must pass before it is released (release/build.js refuses a commit whose CI has
 # not passed). Jobs: static checks and plain-Node tests; native binaries rebuilt byte for byte; the
-# Windows and Linux self-tests and the packaged app; the Android app's build; the performance gate on both.
+# Windows and Linux self-tests; the packaged app on both, each in a job of its own; the Android app's build;
+# the performance gate on both. No job waits for another (but the weekly soak): they all start at once, each
+# on a machine of its own, so a run takes as long as its longest job instead of the chain checks -> self-test
+# and packaged app -> bench it was until 2026-12-18 (about 19 minutes then).
 name: CI
 
 on:
@@ -97,11 +100,21 @@ jobs:
     name: Android app (builds)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      GRADLE_VERSION: 9.9.2
     steps:
       - uses: actions/checkout@v7
+      # What Gradle downloaded (the Android Gradle plugin, ZXing, ...) kept from the last run; a new key when a build
+      # file or Gradle changes, started from the one before.
+      - name: Gradle's downloads from the last run
+        uses: actions/cache@v6
+        with:
+          path: ~/.gradle/caches
+          key: gradle-${{ env.GRADLE_VERSION }}-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties') }}
+          restore-keys: gradle-${{ env.GRADLE_VERSION }}-
       - name: Gradle (its published SHA-256 checked)
         run: |
-          v=9.9.2
+          v="$GRADLE_VERSION"
           curl -sfL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-$v-bin.zip"
           echo "$(curl -sfL "https://services.gradle.org/distributions/gradle-$v-bin.zip.sha256")  /tmp/gradle.zip" | sha256sum -c -
           unzip -q /tmp/gradle.zip -d /tmp && mv "/tmp/gradle-$v" /tmp/gradle
@@ -124,10 +137,9 @@ jobs:
           retention-days: 30
 
   windows:
-    name: Windows (assist protocol, self-test, packaged app)
+    name: Windows self-test (assist protocol, client app, device tokens)
     runs-on: windows-2022
-    timeout-minutes: 30
-    needs: checks
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -151,14 +163,30 @@ jobs:
       - name: Self-test (with the client app, its list of PCs and device tokens)
         working-directory: host
         run: node ../release/ci-run.js node_modules/electron/dist/electron.exe . --selftest --client-app-check
+
+  windows-packaged:
+    name: Windows packaged app (through the update shell)
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: host/package-lock.json
+      - name: Install (npm ci, then Electron itself)
+        working-directory: host
+        run: |
+          npm ci
+          node node_modules/electron/install.js
       - name: Packaged app through the update shell
         run: node release/ci-run.js node release/test-app.js --packaged
 
   linux:
-    name: Linux X11 (self-test with input, clipboard, client app; packaged app)
+    name: Linux X11 self-test (input, clipboard, client app)
     runs-on: ubuntu-22.04 # 24.04 restricts the user namespaces Chromium's sandbox needs
-    timeout-minutes: 30
-    needs: checks
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -176,12 +204,32 @@ jobs:
       - name: Self-test with real input on the virtual display
         working-directory: host
         run: node ../release/ci-run.js xvfb-run -a -s "-screen 0 1920x1080x24" node_modules/electron/dist/electron . --selftest --input-check --clip-check --client-app-check
+
+  linux-packaged:
+    name: Linux X11 packaged app (through the update shell)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: host/package-lock.json
+      - name: Desktop libraries and a virtual display
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb libgtk-3-0 libnss3 libgbm1 libasound2 libxss1 libxtst6 libxdamage1 libxfixes3
+      - name: Install (npm ci, then Electron itself)
+        working-directory: host
+        run: |
+          npm ci
+          node node_modules/electron/install.js
       - name: Packaged app through the update shell
         run: node release/ci-run.js xvfb-run -a -s "-screen 0 1920x1080x24" node release/test-app.js --packaged
 
   soak:
     # Weekly and by hand only (ten minutes each): a long session that reconnects every minute fails when
     # what each session leaves behind grows past 2 MB (see --soak in CLAUDE.md). Leaks show up over time.
+    # The one job that waits: its twenty minutes of two machines are not spent on a build whose self-test failed.
     name: soak (${{ matrix.os }}, weekly)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: [windows, linux]
@@ -214,8 +262,8 @@ jobs:
           else node ../release/ci-run.js node_modules/electron/dist/electron.exe . --selftest --soak=10; fi
 
   bench:
+    # Alongside the tests, not after them: every job has a machine of its own, so they do not disturb the figures.
     name: performance gate (${{ matrix.os }})
-    needs: [windows, linux]
     timeout-minutes: 30
     strategy:
       fail-fast: false

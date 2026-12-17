@@ -2122,9 +2122,16 @@ Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하�
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
   `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-restart.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
-  `Windows` (`test-assist.js`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters), `test-app.js --packaged`), `Linux X11` (the self-test with
-  `--input-check --clip-check --client-app-check` under Xvfb, `test-app.js --packaged`) and the `performance
-  gate` on both (`release/bench-gate.js --profile=ci`). `codeql.yml` scans the JavaScript; `dependabot.yml`
+  `Windows self-test` (`test-assist.js`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
+  `--input-check --clip-check --client-app-check` under Xvfb), `Linux X11 packaged app` (`test-app.js --packaged`), `Android app` (the test APK, the bundle and lint; Gradle's downloads kept between runs with `actions/cache`) and the `performance
+  gate` on both (`release/bench-gate.js --profile=ci`).
+  **No job waits for another** (the user's go-ahead 2026-12-18, after a review of how CI could be faster): until then the
+  self-test jobs waited for `checks` and the bench for the self-tests, and each self-test job ran the packaged app after it,
+  so a run took about 19 minutes (`checks` 1.5, Windows 15.5, the bench 2). Now every job starts at once on a machine of
+  its own (the bench is not disturbed by the tests), and a run takes as long as its longest job. Only the weekly `soak` still
+  waits for the self-tests. Electron's download is not cached: npm's cache is, and the whole install step took 4 s on
+  Linux and 9 s on Windows, which a restored cache of Electron's 110 MB would not beat. `release/build.js` asks for each of
+  the jobs by the start of its name (`CI_JOBS`): a job renamed or added there must be named there too. `codeql.yml` scans the JavaScript; `dependabot.yml`
   proposes Electron/koffi/action updates as pull requests that CI then tests. `sign.yml` (by hand only) has
   SignPath sign `Pangmote.exe` (see "Code signing" under the installed app); without the secret it only builds.
 - **The release gate:** `release/build.js` refuses to build from a commit whose CI has not passed on GitHub
