@@ -15,6 +15,7 @@
     <string name="ok">OK</string>
     <string name="cancel">Annuler</string>
     <string name="licenses">Licences open source</string>
+    <string name="ad_privacy">Choix de confidentialité pour les annonces</string>
     <string name="scan_hint">Visez le code QR Pangmote sur l\'écran du PC</string>
     <string name="scan_no_camera">Impossible d\'utiliser l\'appareil photo. Autorisez l\'accès à l\'appareil photo pour Pangmote dans les paramètres.</string>
     <string name="scan_not_ours">Ce n\'est pas un code QR Pangmote. Scannez celui de « Ajouter un téléphone » dans la fenêtre hôte.</string>

@@ -15,6 +15,7 @@
     <string name="ok">確定</string>
     <string name="cancel">取消</string>
     <string name="licenses">開放原始碼授權</string>
+    <string name="ad_privacy">廣告隱私權設定</string>
     <string name="scan_hint">把電腦螢幕上的 Pangmote QR 碼放進框內</string>
     <string name="scan_no_camera">無法使用相機。請在設定中允許 Pangmote 使用相機。</string>
     <string name="scan_not_ours">這不是 Pangmote QR 碼。請掃描主機視窗「新增手機」中的 QR 碼。</string>

@@ -24,6 +24,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.window.OnBackInvokedDispatcher;
 
 import org.json.JSONObject;
@@ -52,7 +53,8 @@ import java.util.Map;
  * - the page of a session gets window.mrShell (a few of the desktop client app's calls, made on window.mrAndroid): only
  *   for its own PC, and a token only from a session that a QR code started;
  * - the whole screen is the picture (the system bars hidden), the screen stays on, turning or folding the phone keeps the
- *   session, the keyboard's height shrinks the page (which keeps the picture's size and moves the text caret above it).
+ *   session, the keyboard's height shrinks the page (which keeps the picture's size and moves the text caret above it);
+ * - the list has a Google AdMob banner under it (HomeAds), a session never has one.
  */
 public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net"; // reserved for apps' own assets, never a real site
@@ -62,6 +64,8 @@ public class MainActivity extends Activity {
 
     private FrameLayout root;
     private WebView home;
+    private LinearLayout homePane; // the list, and under it the banner's box
+    private HomeAds ads;
     private WebView session;
     private Session current;
     private HostStore store;
@@ -105,13 +109,27 @@ public class MainActivity extends Activity {
             imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
             android.graphics.Insets cut = insets.getInsets(WindowInsets.Type.displayCutout());
             cutL = cut.left; cutT = cut.top; cutR = cut.right; cutB = cut.bottom;
-            fit(home);
+            fit(homePane);
             fit(session);
+            if (ads != null) ads.keyboard(imeBottom > 0);
             return WindowInsets.CONSUMED;
         });
         home = webView(false, null);
-        root.addView(home, full());
+        homePane = new LinearLayout(this);
+        homePane.setOrientation(LinearLayout.VERTICAL);
+        homePane.addView(home, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        // The banner's box: a little apart from the list's buttons, on a darker ground, GONE while there is no ad.
+        FrameLayout adBox = new FrameLayout(this);
+        adBox.setBackgroundColor(Color.rgb(0x0e, 0x10, 0x14));
+        adBox.setPadding(0, Math.round(6 * getResources().getDisplayMetrics().density), 0, 0);
+        homePane.addView(adBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(homePane, full());
+        homePane.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol) v.post(() -> { if (ads != null) ads.resized(); });
+        });
+        ads = new HomeAds(this, adBox, () -> runOnUiThread(() -> { if (home != null) home.evaluateJavascript("window.refresh&&refresh()", null); }));
         home.loadUrl(ORIGIN + "/web/home.html");
+        ads.start();
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         }
@@ -123,7 +141,7 @@ public class MainActivity extends Activity {
         return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
-    private void fit(WebView w) {
+    private void fit(View w) {
         if (w == null) return;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) w.getLayoutParams();
         if (lp == null) return;
@@ -169,6 +187,8 @@ public class MainActivity extends Activity {
         ws.setBuiltInZoomControls(false);
         ws.setTextZoom(100);
         ws.setSupportMultipleWindows(false);
+        // The app's own pages are not looked up in Safe Browsing (they come from its assets); the ad's WebView keeps it.
+        ws.setSafeBrowsingEnabled(false);
         w.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
@@ -275,7 +295,8 @@ public class MainActivity extends Activity {
         session = webView(true, s);
         root.addView(session, full());
         fit(session);
-        home.setVisibility(View.GONE);
+        homePane.setVisibility(View.GONE);
+        ads.onList(false); // no ad while a PC is open: the banner is destroyed
         session.loadUrl(ORIGIN + "/web/loader.html" + fragment);
     }
 
@@ -304,7 +325,8 @@ public class MainActivity extends Activity {
     private void goHome() {
         closeSession();
         store.dropUnpaired(); // a QR code that did not end in a token adds nothing
-        home.setVisibility(View.VISIBLE);
+        homePane.setVisibility(View.VISIBLE);
+        ads.onList(true);
         home.evaluateJavascript("window.refresh&&refresh()", null);
         hideKeyboard();
     }
@@ -365,7 +387,20 @@ public class MainActivity extends Activity {
     public void onBackPressed() { back(); }
 
     @Override
+    protected void onPause() {
+        if (ads != null) ads.pause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (ads != null) ads.resume();
+    }
+
+    @Override
     protected void onDestroy() {
+        if (ads != null) ads.destroy();
         closeSession();
         if (home != null) { root.removeView(home); home.destroy(); home = null; }
         super.onDestroy();
@@ -467,8 +502,8 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject();
                 int[] ids = { R.string.home_empty, R.string.home_how, R.string.home_scan, R.string.home_key, R.string.home_last,
                     R.string.home_never, R.string.home_rename, R.string.home_remove, R.string.home_remove_q, R.string.ok,
-                    R.string.cancel, R.string.licenses };
-                String[] keys = { "empty", "how", "scan", "key", "last", "never", "rename", "remove", "removeQ", "ok", "cancel", "licenses" };
+                    R.string.cancel, R.string.licenses, R.string.ad_privacy };
+                String[] keys = { "empty", "how", "scan", "key", "last", "never", "rename", "remove", "removeQ", "ok", "cancel", "licenses", "privacy" };
                 for (int i = 0; i < ids.length; i++) o.put(keys[i], getString(ids[i]));
                 return o.toString();
             } catch (Exception e) {
@@ -483,5 +518,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void withKey() { runOnUiThread(MainActivity.this::startKey); }
         @JavascriptInterface public void rename(String id, String name) { store.rename(String.valueOf(id), String.valueOf(name)); }
         @JavascriptInterface public void remove(String id) { store.remove(String.valueOf(id)); }
+        /** Whether the list offers "privacy choices" for the ads (where the consent form applies). */
+        @JavascriptInterface public boolean privacyOptions() { return ads != null && ads.privacyRequired(); }
+        @JavascriptInterface public void privacy() { runOnUiThread(() -> { if (session == null) ads.showPrivacy(); }); }
+        /** A sheet of the list's page is open: the banner steps aside so that its buttons are not next to an ad. */
+        @JavascriptInterface public void sheet(boolean open) { runOnUiThread(() -> ads.sheet(open)); }
     }
 }

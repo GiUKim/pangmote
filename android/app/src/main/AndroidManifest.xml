@@ -20,10 +20,12 @@
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:usesCleartextTraffic="false">
 
-        <!-- The system WebView sends no usage figures of this app to Google and looks nothing up in Safe Browsing: the app's
-             WebViews load only its own pages (links go to the phone's browser), and PRIVACY.md names every connection. -->
+        <!-- The system WebView sends no usage figures of this app to Google. Safe Browsing stays on for the ad's WebView;
+             the app's own WebViews, which load only its own pages, turn it off (MainActivity.webView). PRIVACY.md names
+             every connection. -->
         <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
-        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
+        <!-- Google AdMob: the app's id, for the banner under the list of PCs (HomeAds). -->
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-1033716440116670~4487405180" />
 
         <activity
             android:name=".MainActivity"

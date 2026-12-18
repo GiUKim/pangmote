@@ -15,6 +15,7 @@
     <string name="ok">OK</string>
     <string name="cancel">Batal</string>
     <string name="licenses">Lisensi sumber terbuka</string>
+    <string name="ad_privacy">Pilihan privasi iklan</string>
     <string name="scan_hint">Arahkan kamera ke kode QR Pangmote di layar PC</string>
     <string name="scan_no_camera">Kamera tidak bisa dipakai. Izinkan akses kamera untuk Pangmote di Setelan.</string>
     <string name="scan_not_ours">Ini bukan kode QR Pangmote. Pindai kode di bagian \"Tambah ponsel\" pada jendela host.</string>

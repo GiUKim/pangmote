@@ -15,6 +15,7 @@
     <string name="ok">确定</string>
     <string name="cancel">取消</string>
     <string name="licenses">开源许可</string>
+    <string name="ad_privacy">广告隐私设置</string>
     <string name="scan_hint">把电脑屏幕上的 Pangmote 二维码放进框内</string>
     <string name="scan_no_camera">无法使用相机。请在设置中允许 Pangmote 使用相机。</string>
     <string name="scan_not_ours">这不是 Pangmote 二维码。请扫描主机窗口“添加手机”中的二维码。</string>

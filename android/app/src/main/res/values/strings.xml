@@ -16,6 +16,7 @@
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="licenses">Open source licenses</string>
+    <string name="ad_privacy">Privacy choices for ads</string>
     <string name="scan_hint">Point the camera at the Pangmote QR code on the PC\'s screen</string>
     <string name="scan_no_camera">The camera cannot be used. Allow camera access for Pangmote in Settings.</string>
     <string name="scan_not_ours">This is not a Pangmote QR code. Scan the code of \"Add a phone\" in the host window.</string>

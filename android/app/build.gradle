@@ -10,14 +10,19 @@ android {
         applicationId = 'kr.pangmote.app' // permanent on Google Play (the user's choice, 2026-11-26)
         minSdk = 30                      // Android 11: WindowInsetsController, the IME's insets
         targetSdk = 36                   // what Google Play asks of new apps from 2026-08-31
-        versionCode = 4                  // raise it for every bundle that goes up to Google Play (android/play/README.md)
-        versionName = '0.2.2'
+        versionCode = 5                  // raise it for every bundle that goes up to Google Play (android/play/README.md)
+        versionName = '0.3.0'
     }
 
     buildTypes {
         release {
             minifyEnabled = false // a few classes of our own: nothing to shrink, and no rules to keep in step
         }
+    }
+
+    // BuildConfig.DEBUG picks Google's test ad unit for every debug build (HomeAds).
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {
@@ -37,6 +42,11 @@ android {
 dependencies {
     // QR codes of a host window's card "휴대폰 추가" (ScanActivity): ZXing's reader, Apache-2.0 (assets/web/licenses.html).
     implementation 'com.google.zxing:core:3.5.4'
+    // The banner under the list of PCs (HomeAds, 2026-12-18, the user's request): Google Mobile Ads, Google's own
+    // terms (not open source; assets/web/licenses.html says so), and Google's User Messaging Platform for the consent
+    // that the EEA, the UK and Switzerland need. Both bring AndroidX with them (gradle.properties).
+    implementation 'com.google.android.gms:play-services-ads:25.6.0'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
 }
 
 def copyLoader = tasks.register('copyLoader', Copy) {

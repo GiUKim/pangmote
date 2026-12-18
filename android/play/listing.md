@@ -36,7 +36,8 @@ Pangmote는 다른 곳에 있는 내 PC를 휴대폰으로 조종하는 무료 �
 ■ 안전하게
 • 화면과 입력은 휴대폰과 PC 사이를 직접(P2P), 종단간 암호화되어 오갑니다.
 • 연결을 맺는 메시지는 Pangmote 중계 서버를 거치지만 암호화되어 있어 중계 서버도 읽을 수 없습니다.
-• 회원 가입, 광고, 사용 기록 수집이 없습니다.
+• 회원 가입이 없고, Pangmote는 사용 기록을 모으지 않습니다.
+• PC 목록 화면 아래에 Google AdMob 배너 광고가 하나 나옵니다. 원격 조종 화면에는 광고가 없고, PC의 화면이나 입력 내용 같은 원격 조종 세션의 데이터는 수집하지 않습니다. 광고를 싣기 위해 Google 모바일 광고 SDK가 광고 ID와 기기 정보 등을 처리할 수 있습니다.
 • 휴대폰을 잃어버리면 PC의 호스트 창에서 그 휴대폰만 차단할 수 있습니다.
 
 ■ 알아 두세요
@@ -44,6 +45,12 @@ Pangmote는 다른 곳에 있는 내 PC를 휴대폰으로 조종하는 무료 �
 • PC는 켜져 있고 절전 모드가 꺼져 있어야 합니다.
 • 회사 PC는 회사의 보안 정책이 허용할 때만 쓰세요.
 • 개인이 만든 오픈소스(MIT) 프로그램이며 보안 감사를 받지 않았습니다.
+```
+
+**출시 노트** (0.3.0, versionCode 5: 광고)
+
+```
+PC 목록 화면 아래에 배너 광고가 하나 들어갑니다(Pangmote를 무료로 이어 가기 위해서입니다). PC를 조종하는 화면에는 광고가 나오지 않고, PC의 화면이나 입력 내용은 광고 쪽으로 가지 않습니다. 유럽처럼 동의가 필요한 곳에서는 처음에 광고 동의를 묻고, 목록 아래 "광고 개인정보 설정"에서 바꿀 수 있습니다.
 ```
 
 **출시 노트** (프로덕션 첫 버전: 0.2.2, versionCode 4. 내부 테스트에 올릴 때도 이것을 쓰면 승격할 때 그대로 따라갑니다)
@@ -97,7 +104,8 @@ Pangmote is a free remote desktop: your phone controls your own PC somewhere els
 ■ Safe
 • The screen and your input go directly between the phone and the PC (peer to peer), end-to-end encrypted.
 • The messages that set up a connection pass Pangmote's relay, encrypted so that the relay cannot read them either.
-• No account, no ads, no usage data collected.
+• No account, and Pangmote collects no usage data.
+• A Google AdMob banner ad appears under the list of PCs. No ad is shown while you control a PC, and no data of a remote session (the PC's screen, what you type) is collected. To serve the ads, the Google Mobile Ads SDK may process the advertising ID and device information.
 • Lost your phone? Block just that phone in the PC's host window.
 
 ■ Good to know
@@ -105,6 +113,12 @@ Pangmote is a free remote desktop: your phone controls your own PC somewhere els
 • The PC must be on, with sleep turned off.
 • Use it with a work PC only where your company's security policy allows it.
 • Open source (MIT), made by one person, not security audited.
+```
+
+**Release notes** (0.3.0, versionCode 5: ads)
+
+```
+A banner ad now appears under the list of PCs (it keeps Pangmote free). No ad is shown while you control a PC, and nothing of the PC's screen or your typing goes to the ads. Where the law asks for consent (such as in Europe), the app asks first, and "Privacy choices for ads" under the list changes the answer.
 ```
 
 **Release notes** (first production release: 0.2.2, versionCode 4; use it for the internal test too, and promotion carries it over)

@@ -15,6 +15,7 @@
     <string name="ok">OK</string>
     <string name="cancel">Abbrechen</string>
     <string name="licenses">Open-Source-Lizenzen</string>
+    <string name="ad_privacy">Datenschutzoptionen für Werbung</string>
     <string name="scan_hint">Richte die Kamera auf den Pangmote-QR-Code am PC-Bildschirm</string>
     <string name="scan_no_camera">Die Kamera kann nicht genutzt werden. Erlaube Pangmote in den Einstellungen den Kamerazugriff.</string>
     <string name="scan_not_ours">Das ist kein Pangmote-QR-Code. Scanne den Code unter „Handy hinzufügen“ im Hostfenster.</string>

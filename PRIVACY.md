@@ -2,7 +2,9 @@
 
 Pangmote (called My Remote up to version 0.9.x) collects no usage data, analytics, crash reports or anything else about you. The one server this project runs is
 the relay below, which passes encrypted messages and keeps no record of who sent them. The program connects to other
-systems only for what it does:
+systems only for what it does. One exception, in the Android app only: its list of PCs shows a Google AdMob banner ad,
+and Google's ad software in the app processes data about the phone for it, under Google's privacy policy (see "Ads in
+the Android app" below). The PC program has no ads.
 
 | What | To where | When | What they see |
 |---|---|---|---|
@@ -11,6 +13,7 @@ systems only for what it does:
 | The same handshake on a network without the internet, when "Connect on the same network" is on in the host window (off by default) | the host itself: it listens on TCP port 7264 (`lanPort`) for PCs of its own network and passes only the messages of its own access key, devices and one-time codes, still encrypted; such a connection uses no STUN server | while the host runs with it on | the client PCs of the network that connect, and nothing else |
 | The screen, sound, input, clipboard, files, and the client's connection measurements | directly between your PCs (WebRTC, encrypted end to end) | during a connection | nobody but your PCs (a TURN server you add yourself would relay the encrypted stream) |
 | Updates of the installed app | this repository's releases on GitHub (`github.com`) | 20 seconds after the app starts and every 6 hours | GitHub sees the PC's IP address and that it asked for the latest version |
+| A banner ad under the Android app's list of PCs (not in the PC program, never while a PC is open) | Google AdMob, through the Google Mobile Ads SDK in the app; in the EEA, the UK and Switzerland first Google's consent form (User Messaging Platform) | while the app's list of PCs is on screen | Google: the phone's IP address (an approximate location), the advertising ID, the app set ID and other device identifiers, device and app information, how the ad was shown and tapped, and diagnostics of the ad software; never a PC's screen, sound, input, clipboard or files, nor the list of PCs or any key or token |
 
 - **Updates:** an ordinary update is only announced and is installed when you say so; one marked critical
   installs itself; a new base of the app (a new Electron) is downloaded and put in place by itself while no
@@ -30,15 +33,27 @@ systems only for what it does:
   one-time code after `#`. The Pangmote app reads it without opening the link; opened in a browser, the phone asks
   GitHub for that page (GitHub sees its IP address), and the part after `#` is never sent there.
 - **The Android app** (Pangmote for Android, `kr.pangmote.app`: a phone that controls your PCs) connects to the same relay,
-  STUN servers and PCs as above, and nowhere else. The **camera** is used only while its QR scanner is open, to read the
+  STUN servers and PCs as above, and, for its banner ad, to Google (next item). The **camera** is used only while its QR scanner is open, to read the
   code of a host window; pictures are neither kept nor sent. **On the phone** stay the list of PCs (the names you gave
   them, what system they run, when you last connected) and each PC's device token, the token encrypted with a key of the
   phone's Android Keystore; neither is backed up or moved to another phone, and an access key you type is not stored. The
-  system **WebView** the app runs its pages in is told to send no usage figures to Google and to look nothing up in Safe
-  Browsing (the app opens only its own pages; links go to your browser). The **vibration** is a short one when a long
+  system **WebView** the app runs its pages in is told to send no usage figures to Google, and the app's own pages are
+  not looked up in Safe Browsing (they come from the app itself; links go to your browser); the ad's WebView keeps Safe
+  Browsing on. The **vibration** is a short one when a long
   press is recognized. When the app is installed, Android itself fetches
   `giukim.github.io/.well-known/assetlinks.json` to check that the QR links belong to the app (GitHub sees the phone's IP
   address). Google Play, which installs and updates the app, has its own privacy policy.
+- **Ads in the Android app** (from version 0.3.0 of the app): one Google AdMob banner at the bottom of the list of PCs.
+  The picture of a PC never has one: the banner is removed while a PC is open, so no ad is requested then. The
+  Google Mobile Ads SDK in the app collects and shares with Google, for advertising, analytics and fraud prevention,
+  the phone's IP address (which may give its approximate location), the advertising ID, the app set ID, interactions
+  with the ad (app launches, taps), and diagnostics of the app and the SDK (crash logs, launch time); Google's own list:
+  https://developers.google.com/admob/android/privacy/play-data-disclosure. It gets nothing of what Pangmote does: not a PC's screen, sound, input, clipboard or files, nor
+  the list of PCs, the device tokens or the access keys. Where the law asks for consent (the EEA, the UK, Switzerland)
+  Google's consent form comes first, and "Privacy choices for ads" under the list changes the answer later. You can
+  reset or delete the advertising ID in Android's settings. Tapping the ad opens Google's or the advertiser's page in
+  your browser. How Google uses data from apps that show its ads: https://policies.google.com/technologies/partner-sites. This project gets only Google's reports
+  in aggregate (such as how many ads were shown and tapped, by country), never anything about one person.
 - **Links** in the program (sponsoring, reporting a problem, the business inquiry) open your browser only when
   you click them.
 - **No spell checker:** the program turns off the engine's spell checker, which would otherwise fetch a
@@ -53,7 +68,9 @@ This policy covers the program as published here. Questions: [open an issue](htt
 
 Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, 오류 보고 등 사용자에 대한 어떤 정보도 모으지 않습니다. 이 프로젝트가 운영하는 서버는
 아래의 중계 서버 하나뿐이며, 암호화된 메시지를 전달할 뿐 누가 보냈는지 기록하지 않습니다. 프로그램은 하는 일에 필요한 곳에만
-접속합니다.
+접속합니다. 예외는 안드로이드 앱 하나입니다: 앱의 PC 목록 화면에 Google AdMob 배너 광고가 나오고, 이를 위해 앱 안의 Google 광고
+소프트웨어가 Google의 개인정보처리방침에 따라 휴대폰에 대한 데이터를 처리합니다(아래 "안드로이드 앱의 광고"). PC 프로그램에는 광고가
+없습니다.
 
 | 무엇 | 어디로 | 언제 | 그쪽에서 보이는 것 |
 |---|---|---|---|
@@ -62,6 +79,7 @@ Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, �
 | 인터넷 없는 망에서의 같은 연결 절차 (호스트 창에서 "같은 망에서 접속"을 켰을 때. 기본은 꺼짐) | 호스트 자신: 같은 망의 PC를 위해 TCP 포트 7264(`lanPort`)를 열고, 자기 접속 키·기기·1회용 코드의 메시지만 암호화된 그대로 전달합니다. 이렇게 맺은 연결은 STUN 서버를 쓰지 않습니다 | 이 기능을 켠 호스트가 실행 중일 때 | 접속하는 같은 망의 클라이언트 PC만 |
 | 화면, 소리, 입력, 클립보드, 파일, 클라이언트의 연결 측정값 | 두 PC 사이에 직접 (WebRTC, 종단간 암호화) | 연결 중 | 두 PC 외에는 아무도 볼 수 없습니다 (직접 추가한 TURN 서버는 암호화된 흐름을 전달만 합니다) |
 | 설치된 앱의 업데이트 확인 | 이 저장소의 GitHub 릴리스 (`github.com`) | 앱 시작 20초 뒤와 6시간마다 | GitHub에 PC의 IP 주소와 최신 버전을 물었다는 사실 |
+| 안드로이드 앱 PC 목록 화면 아래의 배너 광고 (PC 프로그램에는 없음. PC를 연 동안에는 나오지 않음) | 앱 안의 Google 모바일 광고 SDK를 통해 Google AdMob. 유럽경제지역(EEA)·영국·스위스에서는 먼저 Google의 동의 양식(User Messaging Platform) | 앱의 PC 목록 화면이 떠 있는 동안 | Google에: 휴대폰의 IP 주소(대략적인 위치), 광고 ID, 앱 세트 ID 등 기기 식별자, 기기와 앱 정보, 광고가 보이고 눌린 기록, 광고 소프트웨어의 진단 정보. PC의 화면, 소리, 입력, 클립보드, 파일, PC 목록, 키나 토큰은 절대 아닙니다 |
 
 - **업데이트:** 일반 업데이트는 알리기만 하고 사용자가 고를 때 설치합니다. 중요 업데이트는 스스로 설치됩니다. 앱
   바탕(새 Electron)은 연결이 없을 때 스스로 내려받아 바꿉니다. 내려받은 것은 실행 전에 프로젝트의 서명을 확인합니다.
@@ -77,15 +95,24 @@ Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, �
 - **QR 코드로 휴대폰 추가:** 호스트 창의 QR은 `giukim.github.io`(GitHub Pages) 주소에 `#` 뒤로 1회용 코드를 붙인 링크입니다.
   Pangmote 앱은 링크를 열지 않고 읽기만 합니다. 브라우저로 열면 휴대폰이 GitHub에 그 페이지를 요청하고(GitHub에는 IP 주소가
   보임), `#` 뒤의 코드는 보내지 않습니다.
-- **안드로이드 앱**(Pangmote for Android, `kr.pangmote.app`: PC를 조종하는 휴대폰)은 위와 같은 중계 서버, STUN 서버, PC에만
-  접속합니다. **카메라**는 QR 읽기 화면이 열려 있는 동안 호스트 창의 코드를 읽는 데만 쓰고, 영상은 저장하거나 보내지 않습니다.
+- **안드로이드 앱**(Pangmote for Android, `kr.pangmote.app`: PC를 조종하는 휴대폰)은 위와 같은 중계 서버, STUN 서버, PC와,
+  배너 광고를 위해 Google(다음 항목)에 접속합니다. **카메라**는 QR 읽기 화면이 열려 있는 동안 호스트 창의 코드를 읽는 데만 쓰고, 영상은 저장하거나 보내지 않습니다.
   **휴대폰 안에만 남는 것:** PC 목록(붙인 이름, PC의 운영체제, 마지막 접속 시각)과 PC마다의 기기 토큰. 토큰은 휴대폰의
   Android Keystore 키로 암호화하고, 둘 다 백업하거나 다른 휴대폰으로 옮기지 않습니다. 입력한 접속 키는 저장하지 않습니다. 앱이
-  페이지를 여는 시스템 **WebView**에는 Google에 사용 통계를 보내지 말고 세이프 브라우징 조회도 하지 말라고 설정합니다(앱은 자기
-  페이지만 열고, 링크는 휴대폰 브라우저로 엽니다). **진동**은 길게
+  페이지를 여는 시스템 **WebView**에는 Google에 사용 통계를 보내지 말라고 설정하고, 앱 자신의 페이지는 세이프 브라우징으로 조회하지
+  않습니다(앱 안에 든 페이지이고, 링크는 휴대폰 브라우저로 엽니다). 광고의 WebView에는 세이프 브라우징이 켜져 있습니다. **진동**은 길게
   누르기가 인식될 때 짧게 한 번입니다. 앱을 설치할 때 Android가 QR 링크가 이 앱의 것인지 확인하려고
   `giukim.github.io/.well-known/assetlinks.json`을 받아 갑니다(GitHub에 휴대폰의 IP 주소가 보임). 앱을 설치하고 업데이트하는
   Google Play에는 Google의 개인정보처리방침이 적용됩니다.
+- **안드로이드 앱의 광고**(앱 0.3.0부터): PC 목록 화면 맨 아래에 Google AdMob 배너 광고 하나. PC 화면에는 절대 나오지 않습니다:
+  PC를 연 동안에는 배너를 없애므로 광고 요청도 하지 않습니다. 앱 안의 Google 모바일 광고 SDK는 광고, 분석, 부정 행위 방지를
+  위해 휴대폰의 IP 주소(대략적인 위치를 알 수 있음), 광고 ID, 앱 세트 ID, 광고와의 상호작용(앱 실행, 누르기), 앱과 SDK의 진단
+  정보(오류 기록, 실행 시간)를 수집해 Google과 공유합니다. Google의 목록: https://developers.google.com/admob/android/privacy/play-data-disclosure. Pangmote가 하는 일은 SDK에
+  전혀 가지 않습니다: PC의 화면, 소리, 입력, 클립보드, 파일, PC 목록, 기기 토큰, 접속 키. 법이 동의를 요구하는 곳(유럽경제지역,
+  영국, 스위스)에서는 먼저 Google의 동의 양식이 나오고, 나중에 목록 아래의 "광고 개인정보 설정"으로 답을 바꿀 수 있습니다. 광고
+  ID는 Android 설정에서 재설정하거나 삭제할 수 있습니다. 광고를 누르면 Google이나 광고주의 페이지가 휴대폰 브라우저로 열립니다.
+  Google이 광고를 싣는 앱의 데이터를 쓰는 방법: https://policies.google.com/technologies/partner-sites. 이 프로젝트는 Google의 집계 보고서(국가별로 광고가 몇 번
+  보이고 눌렸는지 등)만 받으며, 한 사람에 대한 것은 받지 않습니다.
 - **프로그램 안의 링크**(후원, 문제 신고, 업무용 문의)는 누를 때만 브라우저로 열립니다.
 - **맞춤법 검사 없음:** 엔진의 맞춤법 검사를 꺼서, Google 서버에서 사전을 내려받지 않습니다.
 - 브라우저로 연 `pangmote-client.html`에는 그 브라우저 자체의 동작도 적용됩니다.

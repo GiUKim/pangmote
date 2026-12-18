@@ -29,8 +29,21 @@ inject input only through an accessibility service).
   session, the keyboard's height shrinks the page (which keeps the picture's size and moves the text caret above it), back
   asks before it ends a session. Texts in 12 languages (`res/values-*`).
 
-One library: ZXing's core (Apache-2.0, `assets/web/licenses.html` has its licence). No AndroidX; AGP 9's built-in Kotlin
-is off (`gradle.properties`).
+- `HomeAds` (0.3.0, versionCode 5; the user's request, 2026-12-18): one Google AdMob anchored adaptive banner (the large
+  kind) under the list of PCs, never in a session: it is destroyed when a PC opens (no ad requests while the picture runs)
+  and made anew back on the list. Its box stays `GONE` until an ad loaded and goes again on a failure or offline (retried
+  after 1 minute, doubling to 30), so the list never keeps an empty strip; it steps aside while a sheet of the list's page
+  (`mrApp.sheet`) or the keyboard is up. Debug builds use Google's test unit (`ca-app-pub-3940256099942544/9214589741`),
+  release builds the real one (`BuildConfig.DEBUG`); the app id is in the manifest. Consent goes through Google's User
+  Messaging Platform: asked over the list only (never over a session a QR code opened), ads requested only once
+  `canRequestAds()`; the list shows "Privacy choices for ads" where UMP says the person must be able to change their
+  answer. The form itself is the GDPR message made in the AdMob console (`play/README.md` section 8). `docs/app-ads.txt`
+  (`https://pangmote.com/app-ads.txt`) names the publisher id. Not tried on a phone yet (no emulator here: the test APK).
+
+Libraries: ZXing's core (Apache-2.0), and since 0.3.0 Google Mobile Ads and the User Messaging Platform (Google's own
+terms, not open source) with what they bring: AndroidX, Kotlin's standard library, Guava, all listed in
+`assets/web/licenses.html`. The app's own code still uses the platform's classes only, and AGP 9's built-in Kotlin is
+off (`gradle.properties`; `android.useAndroidX` is on for the ad libraries).
 
 ## Building
 
@@ -65,6 +78,6 @@ them from the app's own page and frames screenshots taken on a phone to Play's s
 `play/sign-bundle.ps1` (run by the user: the upload key stays at `%USERPROFILE%\.pangmote-release\play-upload.jks`, and
 nobody else reads it). CI keeps the unsigned bundle 30 days (artifact `pangmote-android-release-unsigned`).
 
-The manifest opts the app out of the system WebView's usage figures and its Safe Browsing lookups
-(`MetricsOptOut`, `EnableSafeBrowsing`): the WebViews load only the app's own pages, and `PRIVACY.md` names every
-connection the app makes.
+The manifest opts the app out of the system WebView's usage figures (`MetricsOptOut`). The app's own WebViews turn
+Safe Browsing off (`setSafeBrowsingEnabled(false)`: they load only the app's own pages); the ad's WebView keeps it on.
+`PRIVACY.md` names every connection the app makes, the ads' included.

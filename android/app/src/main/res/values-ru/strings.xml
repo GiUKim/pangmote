@@ -15,6 +15,7 @@
     <string name="ok">ОК</string>
     <string name="cancel">Отмена</string>
     <string name="licenses">Лицензии открытого ПО</string>
+    <string name="ad_privacy">Настройки конфиденциальности рекламы</string>
     <string name="scan_hint">Наведите камеру на QR-код Pangmote на экране ПК</string>
     <string name="scan_no_camera">Камера недоступна. Разрешите Pangmote доступ к камере в настройках.</string>
     <string name="scan_not_ours">Это не QR-код Pangmote. Отсканируйте код из раздела «Добавить телефон» в окне хоста.</string>
