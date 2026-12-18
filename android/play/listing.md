@@ -40,7 +40,7 @@ Pangmote는 다른 곳에 있는 내 PC를 휴대폰으로 조종하는 무료 �
 • 휴대폰을 잃어버리면 PC의 호스트 창에서 그 휴대폰만 차단할 수 있습니다.
 
 ■ 알아 두세요
-• PC에 Pangmote 호스트가 켜져 있어야 합니다. 내려받기: https://github.com/GiUKim/pangmote
+• PC에 Pangmote 호스트가 켜져 있어야 합니다. 내려받기: https://pangmote.com
 • PC는 켜져 있고 절전 모드가 꺼져 있어야 합니다.
 • 회사 PC는 회사의 보안 정책이 허용할 때만 쓰세요.
 • 개인이 만든 오픈소스(MIT) 프로그램이며 보안 감사를 받지 않았습니다.
@@ -101,7 +101,7 @@ Pangmote is a free remote desktop: your phone controls your own PC somewhere els
 • Lost your phone? Block just that phone in the PC's host window.
 
 ■ Good to know
-• The PC needs the Pangmote host running. Download: https://github.com/GiUKim/pangmote
+• The PC needs the Pangmote host running. Download: https://pangmote.com
 • The PC must be on, with sleep turned off.
 • Use it with a work PC only where your company's security policy allows it.
 • Open source (MIT), made by one person, not security audited.

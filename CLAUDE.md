@@ -115,6 +115,11 @@ the client app instead).
   runs both and types the password. Never run them, read, copy or move that file, or ask for its password. Its
   certificate's fingerprints, and the app signing certificate Play Console shows, are public (assetlinks.json needs the
   latter).
+- **No custom domain on the user site.** `pangmote.com` (and `www`) belong to this repository's Pages (`docs/CNAME`).
+  Never give `GiUKim/GiUKim.github.io` a custom domain: GitHub would then forward all of `giukim.github.io` there,
+  Android verifies App Links only where `/.well-known/assetlinks.json` answers without a redirect, and every QR code a
+  host shows (`https://giukim.github.io/p#1.<code>`) would open the browser instead of the app. Moving the QR links to
+  `pangmote.com` takes a new app (its intent filter and `QR_HOST`), a host update and assetlinks.json there first.
 - **The sponsors picture's token is the user's.** `.github/workflows/sponsors.yml` asks GitHub Sponsors with the
   repository secret `SPONSORS_TOKEN` when it is set (a classic personal access token of the user's account, made by
   them): never read, print or set it, and never ask the user to paste it. The picture shows public sponsorships
@@ -2048,7 +2053,7 @@ Renamed on 2026-11-24 at the user's request ("모든 github, 코드 자산, 릴�
 모든것"), from 0.10.0 on. The GitHub repository is `GiUKim/pangmote` (renamed from `GiUKim/my-remote`; GitHub
 forwards the old address, its git remote, web pages, API and release downloads, for as long as no repository of
 that name is made again under the account; GitHub Pages is not forwarded: the web page moved to
-`giukim.github.io/pangmote/`).
+`giukim.github.io/pangmote/`, and on 2026-12-18 to `https://pangmote.com`).
 
 - **What carries the new name:** every text shown (titles, dialogs, tray, notifications, the pages and all 12
   languages' catalogs, the web page, README, PRIVACY, SECURITY), the program (`Pangmote.exe`, Linux `pangmote` and
@@ -2355,7 +2360,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/signal.js` | Shared by host and client: key derivation, encrypted signaling channel |
 | `host/i18n.js`, `host/i18n/*.json`, `host/settings.js` | The languages: the translator, the markup relabeller, the fonts per script, the flag picker (one file for the main processes, the host window, and inlined into the page and the loader); the catalogs; the PC's one setting (see `docs/i18n.md`) |
 | `release/i18n-sources.js`, `release/test-i18n.js` | The Korean texts read from the code (`--missing` lists what a catalog lacks); the test of the catalogs and the translator |
-| `docs/index.html`, `docs/site.json`, `docs/i18n.js` | The web page on GitHub Pages (`https://giukim.github.io/pangmote/`, served from `docs/` on main): the download for the visitor's system, three steps, features, a scam warning, support and business-use links, in the 12 languages (`?lang=` in the address picks one). Its catalog is `docs/site.json` (the `site` surface of `release/i18n-sources.js`, checked by `test-i18n.js`); `docs/i18n.js` is a copy of `host/i18n.js` that `npm run build-client` writes and `ci-checks.js` keeps equal |
+| `docs/index.html`, `docs/site.json`, `docs/i18n.js`, `docs/CNAME` | The home page, `https://pangmote.com` (GitHub Pages from `docs/` on main; the domain is `docs/CNAME` and the repository's Pages setting, HTTPS enforced, since 2026-12-18; `giukim.github.io/pangmote/` forwards there): the download for the visitor's system (an Android phone: the app on Google Play, its steps first), three steps on a PC and on a phone, features, safety and privacy, questions, a scam warning, support and business-use links, in the 12 languages (`?lang=` in the address picks one). Its catalog is `docs/site.json` (the `site` surface of `release/i18n-sources.js`, checked by `test-i18n.js`); `docs/i18n.js` is a copy of `host/i18n.js` that `npm run build-client` writes and `ci-checks.js` keeps equal |
 | `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/business.yml` | The Sponsor button (GitHub Sponsors, the user's account) and the business-use inquiry form (public): the demand check before any paid tier, chosen 2026-11-20 after the review of going commercial (free for people, paid for business use rather than ads) |
 | `host/loader.template.html` | Loader source: asks for the key, fetches the client page from the host, runs it |
 | `host/client.template.html` | The client page itself. Built in memory at host start and sent to loaders; never shipped as a file |

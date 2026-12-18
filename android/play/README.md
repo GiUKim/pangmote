@@ -55,7 +55,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File android\play\sign-bundle.ps1
 
 **스토어 등록정보:** `listing.md`의 글, `art/`의 그림. 영어(en-US) 번역을 추가하고 영어 그림을 넣습니다.
 - 앱 카테고리: 생산성(Productivity). 태그는 원격 데스크톱 관련으로.
-- 연락처: 이메일(필수, 공개), 웹사이트 `https://giukim.github.io/pangmote/`
+- 연락처: 이메일(필수, 공개), 웹사이트 `https://pangmote.com/` (2026-12-18까지는 `https://giukim.github.io/pangmote/`, 지금은 그리로 넘어갑니다)
 
 **앱 콘텐츠 (정책 > 앱 콘텐츠):**
 
@@ -161,6 +161,7 @@ Play에서 받은 앱은 Google의 앱 서명 키로 서명됩니다. 첫 업로
 | 12-18 | 내부 테스트의 4 (0.2.2)를 프로덕션으로 승격: 전 세계 178개 국가/지역, 출시 노트는 `listing.md`의 "프로덕션 첫 버전" (ko-KR, en-US) |
 | 12-18 ~09:52 | 심사 통과, 공개: <https://play.google.com/store/apps/details?id=kr.pangmote.app> |
 | 12-18 10:07 | 기본 스토어 등록정보 설명의 중계 서버 문장 수정(ko "Pangmote 중계 서버", en "Pangmote's relay", `listing.md`와 같음)을 검토에 제출. 통과하면 스토어 페이지에 자동 반영 |
+| 12-18 | 홈페이지 <https://pangmote.com> 개설(GitHub Pages, 옛 `giukim.github.io/pangmote/`는 그리로 넘어감). `listing.md` 설명의 "내려받기" 주소를 `https://pangmote.com`으로 바꿈: 위 검토가 끝난 뒤 다음 등록정보 수정 때 Play Console에도 넣고, 스토어 설정의 웹사이트도 `https://pangmote.com/`으로 바꿉니다 |
 
 - 0.2.1(versionCode 3)은 12월 16일에 막힌 공용 중계 서버(ntfy.sh)로 접속해서 연결되지 않으므로 프로덕션에 올리지 않았습니다.
 - 관리형 게시는 꺼져 있습니다: 검토를 통과한 변경은 바로 공개됩니다. 공개 시점을 직접 정하려면 Play Console의
