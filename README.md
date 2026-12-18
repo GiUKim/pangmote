@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <sub>⊞ Windows 10 · 11 (64비트) &nbsp;|&nbsp; 🐧 Linux X11 세션 · GNOME Wayland (Ubuntu 22.04 · 24.04) &nbsp;|&nbsp; 🍎 macOS용은 아직 없습니다 &nbsp;|&nbsp; <a href="https://github.com/GiUKim/pangmote/releases">모든 버전</a></sub>
+  <sub>⊞ Windows 10 · 11 (64비트) &nbsp;|&nbsp; 🐧 Linux X11 세션 · GNOME Wayland (Ubuntu 22.04 · 24.04) &nbsp;|&nbsp; 📱 <a href="https://play.google.com/store/apps/details?id=kr.pangmote.app">Android 앱 (Google Play)</a> &nbsp;|&nbsp; 🍎 macOS용은 아직 없습니다 &nbsp;|&nbsp; <a href="https://github.com/GiUKim/pangmote/releases">모든 버전</a></sub>
 </p>
 
 <p align="center">
@@ -110,7 +110,7 @@ sudo chown root:root ~/Pangmote/chrome-sandbox && sudo chmod 4755 ~/Pangmote/chr
     </td>
     <td align="center" valign="top">
       <img src="docs/img/feat-phone.svg" alt="휴대폰에서 손가락으로 조작하는 그림" width="270"><br>
-      <b>📱 휴대폰·태블릿</b> <sub>(시험 단계)</sub><br>
+      <b>📱 휴대폰·태블릿</b> <sub>(<a href="https://play.google.com/store/apps/details?id=kr.pangmote.app">Android 앱</a>)</sub><br>
       <sub>트랙패드처럼 커서를 움직이고, 입력칸을<br>누르면 키보드가 올라옵니다.</sub>
     </td>
     <td align="center" valign="top">
@@ -168,7 +168,7 @@ sudo chown root:root ~/Pangmote/chrome-sandbox && sudo chmod 4755 ~/Pangmote/chr
 | ↔️ | 원격 화면 속 창을 끌어 가장자리 너머로 | 호스트의 옆 모니터로 넘어갑니다 |
 | 🧩 | `모니터 배치`에서 모니터 그림 끌어다 놓기 | 자리 바꾸기 · <kbd>Ctrl</kbd>+끌기는 나란히 함께 · 클릭은 끄기/켜기 |
 
-**📱 손가락으로** <sub>(휴대폰·태블릿, 시험 단계)</sub>
+**📱 손가락으로** <sub>(Android 앱, 휴대폰·태블릿 브라우저)</sub>
 
 | | 손가락 | 결과 |
 |:-:|---|---|
@@ -643,11 +643,13 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -SkipSelfTest
 </details>
 
 <details>
-<summary>📱 <b>휴대폰·태블릿에서</b> (시험 단계)</summary>
+<summary>📱 <b>휴대폰·태블릿에서</b> (Android 앱)</summary>
 
-#### 휴대폰·태블릿에서 (시험 단계)
+#### 휴대폰·태블릿에서
 
-클라이언트 화면이 손가락 조작을 알아듣습니다. 휴대폰 브라우저(Chrome, Safari)에서 `pangmote-client.html`을 열어 접속하면, 휴대폰에 맞는 툴바로 바뀝니다. 안드로이드 앱도 준비하고 있습니다(Google Play 출시 전).
+안드로이드 휴대폰은 [Google Play의 Pangmote 앱](https://play.google.com/store/apps/details?id=kr.pangmote.app)으로 접속합니다(2026-12-18 정식 출시). 호스트 창의 `휴대폰 추가`에서 QR 코드를 띄우고 앱의 QR 버튼으로 찍으면 그 PC가 앱의 목록에 들어가고, 그다음부터는 목록에서 한 번 눌러 접속합니다. PC의 Pangmote는 0.17.0 이상이어야 합니다.
+
+클라이언트 화면이 손가락 조작을 알아듣기 때문에, 휴대폰 브라우저(Chrome, Safari)에서 `pangmote-client.html`을 열어 접속해도 휴대폰에 맞는 툴바로 바뀝니다. 브라우저로 쓰는 방법은 아직 시험 단계입니다.
 
 손가락으로 조작하는 방식은 두 가지이고, 툴바의 `🖱 트랙패드` / `👆 직접 터치` 버튼으로 바꿉니다. 휴대폰은 트랙패드, 태블릿은 직접 터치로 시작합니다.
 

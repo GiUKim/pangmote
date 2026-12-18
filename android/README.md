@@ -55,6 +55,7 @@ the QR code and the phone features of the page.
 
 ## Google Play
 
+Live on Google Play since 2026-12-18 (https://play.google.com/store/apps/details?id=kr.pangmote.app): 0.2.2 (versionCode 4) is the first production version.
 `applicationId` `kr.pangmote.app` (permanent), target API 36 (Play's rule from 2026-08-31). The user's personal
 developer account needs a closed test with 12 testers for 14 days before production. Registering, the upload key and the
 Play Console forms are the user's steps; `play/` has what they need (2026-11-27): `play/README.md` (the steps, in Korean,
