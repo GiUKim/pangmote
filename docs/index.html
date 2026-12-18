@@ -146,7 +146,7 @@
     78% { left: 46%; top: 38%; } 80% { transform: scale(1.15); } 95% { left: 26%; top: 22%; transform: scale(1.15); } 100% { left: 62%; top: 66%; transform: scale(.7); } }
 
   /* One desktop, drawn three times (laptop, monitor, phone): sizes in the desktop's own width, so all three move as one. */
-  .desk { position: relative; width: 100%; aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden;
+  .desk { position: relative; isolation: isolate; width: 100%; aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden;
     background: radial-gradient(70cqw 45cqw at 15% 0%, #2e62e8 0, transparent 60%), radial-gradient(70cqw 45cqw at 95% 100%, #7c3aed 0, transparent 60%), linear-gradient(135deg, #0f1d3a, #1c1238); }
   .desk .w { position: absolute; border-radius: 1cqw; overflow: hidden; box-shadow: 0 1.6cqw 4cqw rgba(0, 0, 0, .5); }
   .desk .tb { height: 3.3cqw; display: flex; align-items: center; gap: .8cqw; padding: 0 1.2cqw; }
@@ -502,6 +502,69 @@
   footer a:hover { color: var(--text); }
   footer .legal { margin: 0; color: #677283; font-size: 12.5px; line-height: 1.55; }
   footer .brandf { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--text); font-weight: 700; }
+  /* The scene can be played with. The pointer over it stops the loop; then the three pictures are one desktop the visitor
+     drives: windows dragged by their title bars (on the laptop, the phone's picture or the monitor), the phone's trackpad,
+     the taskbar, typing, and a few things to find. The state is in the desktop's own units (its width is 100), handed to
+     all three through custom properties on the scene, so one change shows on every device at once. */
+  .scene { user-select: none; -webkit-user-select: none; }
+  .scene .desk { touch-action: pan-y; }
+  .scene .pad { touch-action: none; cursor: grab; }
+  .scene .lock { cursor: pointer; transition: box-shadow .3s, border-color .3s; }
+  .scene.hold:not(.manual) .desk *, .scene.hold:not(.manual) .desk *::after, .scene.hold:not(.manual) .touch { animation-play-state: paused; }
+  .scene.manual .desk { cursor: none; }
+  .scene.manual .desk .w1, .scene.manual .desk .w2, .scene.manual .desk .cur, .scene.manual .desk .cur::after, .scene.manual .desk .bars i, .scene.manual .touch { animation: none; }
+  .scene.manual .desk .w { transition: transform .32s cubic-bezier(.2, .8, .2, 1), opacity .32s; }
+  .scene.manual.ease .desk .w { transition: left .36s cubic-bezier(.2, .8, .2, 1), top .36s cubic-bezier(.2, .8, .2, 1), width .36s cubic-bezier(.2, .8, .2, 1), height .36s cubic-bezier(.2, .8, .2, 1), transform .36s, opacity .36s, border-radius .36s; }
+  .scene.manual .desk .w1 { left: calc(var(--ax) * 1cqw); top: calc(var(--ay) * 1cqw); width: calc(var(--aw) * 1cqw); height: calc(var(--ah) * 1cqw); z-index: var(--az); transform: var(--at, none); opacity: var(--ao, 1); }
+  .scene.manual .desk .w2 { left: calc(var(--bx) * 1cqw); top: calc(var(--by) * 1cqw); width: calc(var(--bw) * 1cqw); height: calc(var(--bh) * 1cqw); z-index: var(--bz); transform: var(--bt, none); opacity: var(--bo, 1); }
+  .scene.amax .desk .w1, .scene.bmax .desk .w2 { border-radius: 0; }
+  .scene.manual .desk .task { z-index: 6; }
+  .scene.manual .desk .cur { z-index: 9; transform: translate(calc(var(--cx) * 1cqw), calc(var(--cy) * 1cqw)); }
+  .scene.manual.ease .desk .cur { transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+  .scene.manual.clk .desk .cur::after { animation: clk1 .42s ease-out; }
+  @keyframes clk1 { 0% { opacity: .9; transform: scale(.3); } 100% { opacity: 0; transform: scale(1.5); } }
+  .scene.manual .desk .bars i { transform: scaleY(var(--k)); transition: transform .6s cubic-bezier(.3, 1.5, .5, 1); }
+  .scene.manual .desk .bars i:nth-child(1) { --k: var(--k1, .3); } .scene.manual .desk .bars i:nth-child(2) { --k: var(--k2, .3); }
+  .scene.manual .desk .bars i:nth-child(3) { --k: var(--k3, .3); } .scene.manual .desk .bars i:nth-child(4) { --k: var(--k4, .3); }
+  .scene.manual .desk .bars i:nth-child(5) { --k: var(--k5, .3); }
+  .scene.manual .touch { left: var(--tx, 62%); top: var(--ty, 66%); opacity: 0; transform: scale(.6); transition: opacity .2s, transform .25s, box-shadow .25s; }
+  .scene.manual.padon .touch { opacity: 1; transform: scale(1); }
+  .scene.manual.padhold .touch { transform: scale(1.45); box-shadow: 0 0 0 .7cqw rgba(91, 149, 255, .4); }
+  .desk .txt { display: none; position: absolute; left: 0; right: 0; top: 3.3cqw; bottom: 0; padding: 1.6cqw 2.4cqw; overflow: hidden; font: 500 2.3cqw/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; color: #dbe4f3; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .desk .txt span::after { content: ''; display: inline-block; width: 1.1cqw; height: 2.4cqw; margin-left: .2cqw; vertical-align: -.4cqw; background: #7aa2ff; animation: blinkc 1s steps(1) infinite; }
+  @keyframes blinkc { 50% { opacity: 0; } }
+  .scene.typing .desk .code { display: none; } .scene.typing .desk .txt { display: block; }
+  .desk .snapv { position: absolute; z-index: 3; left: calc(var(--sx, 0) * 1cqw); top: calc(var(--sy, 0) * 1cqw); width: calc(var(--sw, 50) * 1cqw); height: calc(var(--sh, 51.65) * 1cqw); border-radius: 1cqw; background: rgba(120, 170, 255, .16); border: .3cqw solid rgba(160, 200, 255, .6); opacity: 0; transition: opacity .15s; pointer-events: none; }
+  .scene.snapping .desk .snapv { opacity: 1; }
+  .desk .lk { position: absolute; inset: 0; z-index: 8; display: grid; place-content: center; justify-items: center; gap: 2.4cqw; color: #fff; transform: translateY(-102%); transition: transform .55s cubic-bezier(.6, 0, .2, 1);
+    background: radial-gradient(60cqw 40cqw at 20% 10%, rgba(91, 149, 255, .5), transparent 70%), radial-gradient(60cqw 40cqw at 90% 100%, rgba(124, 58, 237, .55), transparent 70%), #0d1530; }
+  .desk .lk b { font: 300 10cqw/1 var(--mr-font, system-ui, sans-serif); letter-spacing: .02em; }
+  .desk .lk .dots { display: flex; gap: 1.4cqw; padding: 1.2cqw 2.6cqw; border-radius: 99px; background: rgba(255, 255, 255, .14); }
+  .desk .lk .dots i { width: 1.4cqw; height: 1.4cqw; border-radius: 50%; background: #fff; opacity: .2; transition: opacity .1s; }
+  .scene.locked .desk .lk { transform: none; }
+  .scene.pw1 .desk .lk .dots i:nth-child(-n+1), .scene.pw2 .desk .lk .dots i:nth-child(-n+2), .scene.pw3 .desk .lk .dots i:nth-child(-n+3), .scene.pw4 .desk .lk .dots i { opacity: 1; }
+  .scene.wp1 .desk { background: radial-gradient(70cqw 45cqw at 85% 0%, #0ea5a4 0, transparent 60%), radial-gradient(70cqw 45cqw at 10% 100%, #2563eb 0, transparent 60%), linear-gradient(135deg, #062a2e, #0b1a3a); }
+  .scene.wp2 .desk { background: radial-gradient(70cqw 45cqw at 15% 0%, #f97316 0, transparent 60%), radial-gradient(70cqw 45cqw at 95% 100%, #db2777 0, transparent 60%), linear-gradient(135deg, #2a1208, #2b0b25); }
+  .scene.wp3 .desk { background: radial-gradient(70cqw 45cqw at 50% 0%, #16a34a 0, transparent 60%), radial-gradient(70cqw 45cqw at 0% 100%, #0891b2 0, transparent 60%), linear-gradient(135deg, #07241a, #08202b); }
+  .scene.busy .link .flowA { animation-duration: .5s; } .scene.busy .link .flowB { animation-duration: .7s; }
+  .scene.burst .lock { border-color: #3ddc84; box-shadow: 0 0 0 .9cqw rgba(61, 220, 132, .18), 0 0 3cqw rgba(61, 220, 132, .35); }
+  .scene.burst .link .flowA, .scene.burst .link .flowB { stroke-width: 3.4; animation-duration: .3s; }
+  .scene.manual.party .desk { animation: hue 2.4s linear; }
+  .scene.manual.party .desk .w1, .scene.manual.party .desk .w2 { animation: hop .4s ease-in-out 4; }
+  .scene.manual.party .desk .w2 { animation-delay: .2s; }
+  @keyframes hue { to { filter: hue-rotate(360deg); } }
+  @keyframes hop { 50% { translate: 0 -2.2cqw; } }
+  .confetti { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
+  .confetti i { position: absolute; left: 55cqw; top: 14cqw; width: .9cqw; height: .5cqw; border-radius: .12cqw; background: var(--c); animation: conf var(--d) cubic-bezier(.2, .6, .4, 1) forwards; }
+  @keyframes conf { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 35% { transform: translate(calc(var(--dx) * .55), var(--up)) rotate(calc(var(--r) * .4)); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
+  .trap { position: absolute; left: 20%; top: 30%; width: 2px; height: 2px; padding: 0; border: 0; opacity: 0; resize: none; font-size: 16px; pointer-events: none; }
+  .shint, .etoast { position: absolute; left: 50%; z-index: 8; max-width: min(92%, 720px); width: max-content; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; line-height: 1.45; text-align: center; pointer-events: none;
+    background: rgba(13, 18, 26, .94); border: 1px solid #2d3a4f; color: #cfe0ff; box-shadow: 0 14px 34px -14px rgba(0, 0, 0, .9); opacity: 0; transform: translate(-50%, 6px); transition: opacity .35s, transform .35s; }
+  .shint { top: 100%; margin-top: max(3.4cqw, 16px); }
+  .etoast { bottom: 100%; margin-bottom: 14px; border-color: rgba(61, 220, 132, .45); color: #d8ffe9; font-weight: 600; }
+  .shint.on, .etoast.on { opacity: 1; transform: translate(-50%, 0); }
+  @media (max-width: 640px) { .shint, .etoast { border-radius: 14px; font-size: 12.5px; padding: 7px 12px; } }
+
   footer .brandf .logo { width: 28px; height: 28px; border-radius: 8px; box-shadow: none; }
   footer .brandf .logo svg { width: 17px; height: 17px; }
 
@@ -589,6 +652,11 @@
           <span class="lock"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>P2P · E2EE</span>
         </div>
       </div>
+      <div class="confetti"></div>
+      <textarea class="trap" tabindex="-1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <p class="shint h1" data-i18n>창의 제목줄을 끌어 보세요. 세 화면이 함께 움직입니다.</p>
+      <p class="shint h2" data-i18n>숨은 동작이 더 있습니다. 제목줄 두 번 클릭, 창 흔들기, 휴대폰 트랙패드부터 해 보세요.</p>
+      <p class="etoast"></p>
     </div>
   </div>
 </section>
@@ -821,7 +889,7 @@
   </div>
 </footer>
 
-<template id="deskTpl"><div class="desk"><div class="w w1"><div class="tb"><i></i><i></i><i></i></div><div class="code"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="w w2"><div class="tb"><i></i><i></i><i></i></div><div class="bars"><i></i><i></i><i></i><i></i><i></i></div></div><div class="task"><i></i><i></i><i></i><i></i></div><i class="cur"></i></div></template>
+<template id="deskTpl"><div class="desk"><div class="w w1"><div class="tb"><i></i><i></i><i></i></div><div class="code"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="txt"><span></span></div></div><div class="w w2"><div class="tb"><i></i><i></i><i></i></div><div class="bars"><i></i><i></i><i></i><i></i><i></i></div></div><div class="task"><i></i><i></i><i></i><i></i></div><div class="snapv"></div><div class="lk"><b></b><span class="dots"><i></i><i></i><i></i><i></i></span></div><i class="cur"></i></div></template>
 <template id="qrTpl"><svg class="qr" viewBox="-2 -2 29 29" aria-hidden="true"><rect x="-2" y="-2" width="29" height="29" fill="#fff"/><path fill="#000" d="M0 0h7v1h-7zM8 0h3v1h-3zM12 0h3v1h-3zM18 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h3v1h-3zM12 1h1v1h-1zM14 1h1v1h-1zM18 1h1v1h-1zM24 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM8 2h2v1h-2zM12 2h3v1h-3zM18 2h1v1h-1zM20 2h3v1h-3zM24 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM9 3h1v1h-1zM11 3h3v1h-3zM15 3h2v1h-2zM18 3h1v1h-1zM20 3h3v1h-3zM24 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h1v1h-1zM10 4h1v1h-1zM12 4h3v1h-3zM18 4h1v1h-1zM20 4h3v1h-3zM24 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM10 5h1v1h-1zM12 5h3v1h-3zM18 5h1v1h-1zM24 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h7v1h-7zM11 7h1v1h-1zM13 7h1v1h-1zM16 7h1v1h-1zM0 8h1v1h-1zM3 8h6v1h-6zM12 8h1v1h-1zM14 8h4v1h-4zM20 8h1v1h-1zM22 8h3v1h-3zM0 9h1v1h-1zM3 9h1v1h-1zM8 9h2v1h-2zM11 9h1v1h-1zM13 9h3v1h-3zM19 9h5v1h-5zM1 10h6v1h-6zM8 10h3v1h-3zM15 10h1v1h-1zM17 10h2v1h-2zM20 10h2v1h-2zM24 10h1v1h-1zM1 11h2v1h-2zM4 11h1v1h-1zM7 11h2v1h-2zM10 11h2v1h-2zM14 11h1v1h-1zM18 11h1v1h-1zM21 11h4v1h-4zM0 12h1v1h-1zM2 12h6v1h-6zM9 12h1v1h-1zM11 12h1v1h-1zM13 12h3v1h-3zM18 12h1v1h-1zM24 12h1v1h-1zM0 13h2v1h-2zM3 13h1v1h-1zM5 13h1v1h-1zM9 13h1v1h-1zM12 13h1v1h-1zM14 13h3v1h-3zM20 13h1v1h-1zM23 13h1v1h-1zM0 14h2v1h-2zM3 14h2v1h-2zM6 14h2v1h-2zM9 14h1v1h-1zM14 14h2v1h-2zM17 14h1v1h-1zM20 14h5v1h-5zM0 15h1v1h-1zM2 15h1v1h-1zM4 15h2v1h-2zM7 15h4v1h-4zM12 15h4v1h-4zM19 15h1v1h-1zM21 15h2v1h-2zM24 15h1v1h-1zM0 16h1v1h-1zM3 16h1v1h-1zM5 16h2v1h-2zM9 16h1v1h-1zM11 16h2v1h-2zM16 16h5v1h-5zM22 16h2v1h-2zM8 17h1v1h-1zM11 17h1v1h-1zM16 17h1v1h-1zM20 17h1v1h-1zM22 17h2v1h-2zM0 18h7v1h-7zM8 18h3v1h-3zM12 18h3v1h-3zM16 18h1v1h-1zM18 18h1v1h-1zM20 18h1v1h-1zM24 18h1v1h-1zM0 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM10 19h2v1h-2zM13 19h1v1h-1zM15 19h2v1h-2zM20 19h1v1h-1zM24 19h1v1h-1zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h1v1h-1zM8 20h2v1h-2zM11 20h1v1h-1zM13 20h1v1h-1zM15 20h6v1h-6zM23 20h2v1h-2zM0 21h1v1h-1zM2 21h3v1h-3zM6 21h1v1h-1zM8 21h2v1h-2zM12 21h2v1h-2zM15 21h4v1h-4zM23 21h2v1h-2zM0 22h1v1h-1zM2 22h3v1h-3zM6 22h1v1h-1zM9 22h3v1h-3zM13 22h1v1h-1zM16 22h2v1h-2zM20 22h5v1h-5zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h5v1h-5zM18 23h3v1h-3zM22 23h3v1h-3zM0 24h7v1h-7zM8 24h6v1h-6zM16 24h1v1h-1zM21 24h1v1h-1zM24 24h1v1h-1z"/></svg></template>
 
 <script>
@@ -935,6 +1003,379 @@ for (const b of $$('.copy')) {
 // The drawings: one desktop in three places, the QR code (it opens this page) wherever a host shows one.
 for (const s of $$('.slot')) s.append($('deskTpl').content.cloneNode(true));
 for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
+
+// The hero's scene, played with (see the CSS). Everything happens in the desktop's own units: x 0..100, y 0..56.25.
+(() => {
+  const scene = document.querySelector('.scene');
+  if (!scene || !window.DOMMatrixReadOnly) return;
+  const desks = $$('.desk', scene), pad = scene.querySelector('.pad'), trap = scene.querySelector('.trap');
+  const H = 56.25, TOP = H - 4.6, TB = 4.5, PREV = (w) => ({ x: w.x, y: w.y, w: w.w, h: w.h });
+  const HOME = { a: { x: 5, y: 4.5, w: 44, h: 31, z: 2 }, b: { x: 53, y: 13, w: 41, h: 31, z: 4 } };
+  const EGGS = [['max', '창 최대화'], ['shake', '창 흔들기'], ['snap', '가장자리에 붙이기'], ['fling', '창 던지기'], ['pad', '휴대폰 트랙패드'],
+    ['type', '원격 입력'], ['lock', '잠금 화면'], ['wall', '배경 바꾸기'], ['chart', '차트 새로 고침'], ['konami', '코나미 코드']];
+  const S = { a: { k: 'a' }, b: { k: 'b' }, cx: 62, cy: 33, bars: [0.3, 0.3, 0.3, 0.3, 0.3], wall: 0, locked: false };
+  const home = () => {
+    for (const k of ['a', 'b']) Object.assign(S[k], HOME[k], { min: false, max: false, half: '', prev: null });
+    Object.assign(S, { cx: 62, cy: 33, bars: [0.3, 0.3, 0.3, 0.3, 0.3], wall: 0, locked: false });
+  };
+  home();
+  let manual = false, over = false, down = null, drag = null, flung = null, lastClick = null, zone = '', padMoved = 0, kpos = 0;
+  let lastAct = 0, tok = 0, shown = '', unlocking = false, hinted = 0, wantType = false;
+  const T0 = {}, cls = (c, on) => scene.classList.toggle(c, on);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const later = (k, ms, f) => { clearTimeout(T0[k]); T0[k] = setTimeout(f, ms); };
+  const icon = (i) => 44.15 + i * 3.9;
+  let found = new Set();
+  try { found = new Set(JSON.parse(localStorage.getItem('mr_site_eggs') || '[]')); } catch {}
+
+  function put() {
+    const st = scene.style;
+    for (const w of [S.a, S.b]) {
+      const p = '--' + w.k;
+      st.setProperty(p + 'x', w.x.toFixed(2)); st.setProperty(p + 'y', w.y.toFixed(2));
+      st.setProperty(p + 'w', w.w.toFixed(2)); st.setProperty(p + 'h', w.h.toFixed(2)); st.setProperty(p + 'z', String(w.z));
+      const ix = icon(w === S.a ? 0 : 1) - (w.x + w.w / 2), iy = TOP + 2.3 - (w.y + w.h / 2);
+      st.setProperty(p + 't', w.min ? 'translate(' + ix.toFixed(2) + 'cqw, ' + iy.toFixed(2) + 'cqw) scale(.06)' : 'none');
+      st.setProperty(p + 'o', w.min ? '0' : '1');
+      cls(w.k + 'max', !!w.max || !!w.half);
+    }
+    st.setProperty('--cx', S.cx.toFixed(2)); st.setProperty('--cy', S.cy.toFixed(2));
+    S.bars.forEach((v, i) => st.setProperty('--k' + (i + 1), v.toFixed(3)));
+    if (scene.classList.contains('typing')) text();
+  }
+
+  // What the loop shows at this moment becomes the state: nothing jumps when the visitor takes over.
+  function enterManual() {
+    act();
+    if (manual) return;
+    const d = desks[0], W = d.offsetWidth || 1;
+    const m = (el) => { const t = getComputedStyle(el).transform; return new DOMMatrixReadOnly(t && t !== 'none' ? t : undefined); };
+    const w1 = m(d.querySelector('.w1')), c = m(d.querySelector('.cur'));
+    S.a.x = HOME.a.x + w1.m41 / W * 100; S.a.y = HOME.a.y + w1.m42 / W * 100;
+    S.cx = c.m41 / W * 100; S.cy = c.m42 / W * 100;
+    $$('.bars i', d).forEach((b, i) => { S.bars[i] = m(b).m22 || 0.3; });
+    manual = true;
+    put();
+    cls('manual', true);
+  }
+  function act() {
+    lastAct = performance.now(); tok++;
+    cls('busy', true); later('busy', 700, () => cls('busy', false));
+  }
+  function ease(ms) { cls('ease', true); later('ease', ms || 420, () => cls('ease', false)); }
+  function ripple() { cls('clk', false); void scene.offsetWidth; cls('clk', true); later('clk', 450, () => cls('clk', false)); }
+  function front(w) { S.a.z = w === S.a ? 4 : 2; S.b.z = w === S.b ? 4 : 2; }
+
+  function hit(p) {
+    if (S.locked) return { what: 'lock' };
+    if (p.y >= TOP) {
+      for (let i = 0; i < 4; i++) if (Math.abs(p.x - icon(i)) < 1.8) return { what: 'icon', i };
+      return { what: 'task' };
+    }
+    for (const w of [S.a, S.b].filter((v) => !v.min).sort((u, v) => v.z - u.z)) {
+      if (p.x >= w.x && p.x <= w.x + w.w && p.y >= w.y && p.y <= w.y + w.h) return { what: p.y - w.y < TB ? 'title' : 'body', w };
+    }
+    return { what: 'desk' };
+  }
+
+  function press(p, t, id) {
+    flung = null;
+    down = { p, t, id, h: hit(p), moved: false };
+    const h = down.h;
+    if (h.w) front(h.w);
+    if (h.what === 'title') drag = { w: h.w, id, ox: p.x - h.w.x, oy: p.y - h.w.y, go: false, trail: [[t, p.x, p.y]], dir: 0, lx: p.x, turns: [] };
+    put();
+  }
+  function move(p, t) {
+    const g = drag;
+    S.cx = clamp(p.x, 0, 100); S.cy = clamp(p.y, 0, H - 0.5);
+    if (!g) { put(); return; }
+    const w = g.w;
+    if (!g.go) {
+      if (Math.hypot(p.x - down.p.x, p.y - down.p.y) < 0.7) return;
+      g.go = true; down.moved = true;
+      if (w.max || w.half) {
+        const f = g.ox / w.w;
+        Object.assign(w, { w: w.prev.w, h: w.prev.h, max: false, half: '' });
+        g.ox = f * w.w;
+      }
+    }
+    w.x = clamp(p.x - g.ox, 8 - w.w, 92); w.y = clamp(p.y - g.oy, 0, TOP - 3.3);
+    g.trail.push([t, p.x, p.y]);
+    while (g.trail.length > 2 && t - g.trail[0][0] > 100) g.trail.shift();
+    const dx = p.x - g.lx;
+    if (Math.abs(dx) > 1.4) {
+      const sg = Math.sign(dx);
+      if (g.dir && sg !== g.dir) g.turns.push(t);
+      g.dir = sg; g.lx = p.x;
+      g.turns = g.turns.filter((x) => t - x < 1000);
+      if (g.turns.length >= 5 && !g.shook) { g.shook = true; shake(w); }
+    }
+    zone = p.x <= 1.2 ? 'L' : p.x >= 98.8 ? 'R' : p.y <= 0.8 ? 'M' : '';
+    if (zone) {
+      const r = zone === 'L' ? [0, 0, 50, TOP] : zone === 'R' ? [50, 0, 50, TOP] : [0, 0, 100, TOP];
+      ['--sx', '--sy', '--sw', '--sh'].forEach((k, i) => scene.style.setProperty(k, String(r[i])));
+    }
+    cls('snapping', !!zone);
+    act();
+    put();
+  }
+  function release(p, t, id) {
+    if (!down || down.id !== id) return;
+    const d0 = down, g = drag;
+    down = null; drag = null;
+    if (g && g.go) {
+      const z = zone;
+      zone = ''; cls('snapping', false);
+      if (z) { snap(g.w, z); return; }
+      const a = g.trail[0], dt = Math.max(16, t - a[0]), vx = (p.x - a[1]) / dt, vy = (p.y - a[2]) / dt;
+      if (!CALM && !g.shook && Math.hypot(vx, vy) > 0.22) fling(g.w, vx, vy);
+      if (hinted < 2) hint(2);
+      return;
+    }
+    if (!d0.moved) click(d0.h, p, t);
+  }
+  function cancel() { down = null; drag = null; zone = ''; cls('snapping', false); }
+
+  function click(h, p, t) {
+    ripple();
+    const dbl = lastClick && t - lastClick.t < 400 && Math.hypot(p.x - lastClick.p.x, p.y - lastClick.p.y) < 3 && lastClick.what === h.what && lastClick.w === h.w;
+    lastClick = dbl ? null : { t, p, what: h.what, w: h.w };
+    if (h.what === 'title' && dbl) toggleMax(h.w);
+    else if (h.what === 'body' && h.w === S.b && p.y > h.w.y + 8) chart();
+    else if (h.what === 'body' && h.w === S.a) typeStart();
+    else if (h.what === 'icon') taskIcon(h.i);
+    else if (h.what === 'desk' && dbl) wall();
+    else if (h.what === 'lock') unlock();
+    put();
+  }
+  function toggleMax(w) {
+    ease();
+    if (w.max) Object.assign(w, w.prev, { max: false });
+    else { if (!w.half) w.prev = PREV(w); Object.assign(w, { x: 0, y: 0, w: 100, h: TOP, max: true, half: '' }); egg('max'); }
+  }
+  function snap(w, z) {
+    ease();
+    if (!w.max && !w.half) w.prev = PREV(w);
+    if (z === 'M') { Object.assign(w, { x: 0, y: 0, w: 100, h: TOP, max: true, half: '' }); egg('max'); }
+    else { Object.assign(w, { x: z === 'L' ? 0 : 50, y: 0, w: 50, h: TOP, max: false, half: z }); egg('snap'); }
+    put();
+  }
+  function shake(w) {
+    const others = [S.a, S.b].filter((o) => o !== w), open = others.some((o) => !o.min);
+    for (const o of others) o.min = open;
+    egg('shake');
+  }
+  function fling(w, vx, vy) {
+    let last = performance.now(), bounced = false;
+    flung = w;
+    const step = (now) => {
+      if (flung !== w) return;
+      const dt = Math.min(32, now - last);
+      last = now;
+      w.x += vx * dt; w.y += vy * dt;
+      const mx = Math.max(0, 100 - w.w), my = Math.max(0, TOP - w.h);
+      if (w.x < 0 || w.x > mx) { w.x = clamp(w.x, 0, mx); vx = -vx * 0.62; bounced = true; }
+      if (w.y < 0 || w.y > my) { w.y = clamp(w.y, 0, my); vy = -vy * 0.62; bounced = true; }
+      const f = Math.pow(0.9935, dt);
+      vx *= f; vy *= f;
+      act();
+      put();
+      if (bounced) egg('fling');
+      if (Math.hypot(vx, vy) > 0.005) requestAnimationFrame(step); else flung = null;
+    };
+    requestAnimationFrame(step);
+  }
+  function taskIcon(i) {
+    if (i === 2) { lock(); return; }
+    if (i === 3) { wall(); return; }
+    const w = i === 0 ? S.a : S.b;
+    if (w.min) { w.min = false; front(w); } else if (w.z < 4) front(w); else w.min = true;
+  }
+  function chart() { S.bars = S.bars.map(() => 0.22 + Math.random() * 0.78); egg('chart'); }
+  function wall() {
+    S.wall = (S.wall + 1) % 4;
+    for (const n of [1, 2, 3]) cls('wp' + n, S.wall === n);
+    egg('wall');
+  }
+  function lock() {
+    if (document.activeElement === trap) trap.blur();
+    const d = new Date(), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    for (const b of $$('.lk b', scene)) b.textContent = hm;
+    S.locked = true; cls('locked', true);
+    egg('lock');
+  }
+  function unlock() {
+    if (unlocking || !S.locked) return;
+    unlocking = true;
+    [1, 2, 3, 4].forEach((n) => setTimeout(() => cls('pw' + n, true), n * 110));
+    setTimeout(() => { S.locked = false; unlocking = false; cls('locked', false); for (const n of [1, 2, 3, 4]) cls('pw' + n, false); }, 620);
+  }
+
+  // Typing goes into a field of the page (so an input method works too) and shows in the code window on all three.
+  function typeStart() { cls('typing', true); wantType = true; text(); }
+  // Focused in the click, which comes after the press's own change of focus (a finger's too): the keyboard stays.
+  scene.addEventListener('click', () => { if (!wantType) return; wantType = false; try { trap.focus({ preventScroll: true }); } catch { trap.focus(); } });
+  function text() {
+    const w = S.a, cols = Math.max(8, Math.floor((w.w - 4.8) / 1.38)), rows = Math.max(2, Math.floor((w.h - 6.8) / 3.34));
+    const out = [];
+    for (const line of trap.value.slice(-2000).split('\n')) {
+      let cur = '', n = 0;
+      for (const ch of line) {
+        const wide = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/.test(ch) ? 2 : 1;
+        if (n + wide > cols) { out.push(cur); cur = ''; n = 0; }
+        cur += ch; n += wide;
+      }
+      out.push(cur);
+    }
+    const s = out.slice(-rows).join('\n');
+    if (s === shown) return;
+    shown = s;
+    for (const el of $$('.txt span', scene)) el.textContent = s;
+  }
+  trap.addEventListener('input', () => { enterManual(); text(); if (trap.value.trim()) egg('type'); });
+  trap.addEventListener('blur', () => { if (!trap.value) cls('typing', false); });
+
+  // The phone's trackpad, as in the app: a finger moves the pointer by how far it moves, a tap clicks,
+  // a long press and then a move drags.
+  let pd = null;
+  pad.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    enterManual();
+    try { pad.setPointerCapture(e.pointerId); } catch {}
+    pd = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0, held: false };
+    pd.timer = setTimeout(() => { if (pd && pd.moved < 4) { pd.held = true; cls('padhold', true); press({ x: S.cx, y: S.cy }, performance.now(), 'pad'); } }, 420);
+    dot(e);
+    cls('padon', true);
+  });
+  pad.addEventListener('pointermove', (e) => {
+    if (!pd || pd.id !== e.pointerId) return;
+    const dx = e.clientX - pd.x, dy = e.clientY - pd.y;
+    pd.x = e.clientX; pd.y = e.clientY; pd.moved += Math.hypot(dx, dy);
+    dot(e);
+    if (pd.moved < 4 && !pd.held) return;
+    const r = pad.getBoundingClientRect(), g = 100 / r.width * (1.1 + Math.min(1.6, Math.hypot(dx, dy) / 10));
+    const p = { x: clamp(S.cx + dx * g, 0, 100), y: clamp(S.cy + dy * g, 0, H - 0.5) };
+    padMoved += Math.hypot(p.x - S.cx, p.y - S.cy);
+    if (padMoved > 30) egg('pad');
+    act();
+    move(p, e.timeStamp);
+  });
+  const padEnd = (e) => {
+    if (!pd || pd.id !== e.pointerId) return;
+    clearTimeout(pd.timer);
+    cls('padon', false); cls('padhold', false);
+    const p = { x: S.cx, y: S.cy };
+    if (pd.held) { if (e.type === 'pointerup') release(p, e.timeStamp, 'pad'); else cancel(); }
+    else if (e.type === 'pointerup' && pd.moved < 4 && e.timeStamp - pd.t < 300) { press(p, e.timeStamp, 'pad'); release(p, e.timeStamp, 'pad'); }
+    pd = null;
+  };
+  pad.addEventListener('pointerup', padEnd);
+  pad.addEventListener('pointercancel', padEnd);
+  function dot(e) {
+    const r = pad.getBoundingClientRect();
+    scene.style.setProperty('--tx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+    scene.style.setProperty('--ty', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+  }
+
+  // The three pictures: a mouse over any of them is the host's pointer; a press there is a press on the host.
+  for (const d of desks) {
+    const at = (e) => { const r = d.getBoundingClientRect(), u = 100 / r.width; return { x: (e.clientX - r.left) * u, y: (e.clientY - r.top) * u }; };
+    d.addEventListener('pointermove', (e) => {
+      if (down && down.id === e.pointerId) { move(at(e), e.timeStamp); return; }
+      if (e.pointerType === 'touch' || down || pd) return;
+      enterManual();
+      move(at(e), e.timeStamp);
+    });
+    d.addEventListener('pointerdown', (e) => {
+      if (e.button > 0 || pd) return;
+      enterManual();
+      const p = at(e);
+      S.cx = clamp(p.x, 0, 100); S.cy = clamp(p.y, 0, H - 0.5);
+      press(p, e.timeStamp, e.pointerId);
+      try { d.setPointerCapture(e.pointerId); } catch {}
+    });
+    d.addEventListener('pointerup', (e) => release(at(e), e.timeStamp, e.pointerId));
+    d.addEventListener('pointercancel', (e) => { if (down && down.id === e.pointerId) cancel(); });
+  }
+  // A finger on a title bar or the trackpad drags; anywhere else it still scrolls the page.
+  scene.addEventListener('touchstart', (e) => { if (drag || pad.contains(e.target)) e.preventDefault(); }, { passive: false });
+  scene.querySelector('.lock').addEventListener('click', () => { act(); cls('burst', true); later('burst', 1300, () => cls('burst', false)); });
+
+  scene.addEventListener('pointerenter', (e) => {
+    over = true;
+    if (e.pointerType === 'mouse') { cls('hold', true); if (!hinted) hint(1); }
+  });
+  scene.addEventListener('pointerleave', (e) => {
+    over = false;
+    if (e.pointerType === 'mouse' && !manual) cls('hold', false);
+  });
+  scene.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !hinted) hint(1); });
+
+  document.addEventListener('keydown', (e) => {
+    if (!over && document.activeElement !== trap) { kpos = 0; return; }
+    const KON = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    kpos = k === KON[kpos] ? kpos + 1 : k === KON[0] ? 1 : 0;
+    if (kpos === KON.length) { kpos = 0; party(); egg('konami'); }
+    if (S.locked && over && !e.repeat) unlock();
+    if (e.key === 'Escape' && document.activeElement === trap) trap.blur();
+  });
+
+  function party() {
+    enterManual();
+    cls('party', false); void scene.offsetWidth; cls('party', true);
+    later('party', 2600, () => cls('party', false));
+    if (CALM) return;
+    const box = scene.querySelector('.confetti'), C = ['#5b95ff', '#3ddc84', '#f0b43c', '#a78bfa', '#f472b6', '#e6edf6'];
+    for (let i = 0; i < 70; i++) {
+      const el = document.createElement('i'), a = Math.random();
+      el.style.cssText = '--c:' + C[i % C.length] + ';--dx:' + ((Math.random() - 0.5) * 70).toFixed(1) + 'cqw;--up:' + (-8 - Math.random() * 16).toFixed(1) +
+        'cqw;--dy:' + (12 + Math.random() * 24).toFixed(1) + 'cqw;--r:' + Math.round((Math.random() - 0.5) * 1440) + 'deg;--d:' + (1.1 + a * 0.8).toFixed(2) + 's';
+      box.append(el);
+      setTimeout(() => el.remove(), 2200);
+    }
+  }
+  function toast(msg) {
+    const el = scene.querySelector('.etoast');
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(el.t);
+    el.t = setTimeout(() => el.classList.remove('on'), 2800);
+  }
+  function hint(n) {
+    hinted = n;
+    const a = scene.querySelector('.shint.h1'), b = scene.querySelector('.shint.h2');
+    a.classList.toggle('on', n === 1); b.classList.toggle('on', n === 2);
+    later('hint', n === 1 ? 5000 : 7000, () => { a.classList.remove('on'); b.classList.remove('on'); });
+  }
+  function egg(id) {
+    if (found.has(id)) return;
+    found.add(id);
+    try { localStorage.setItem('mr_site_eggs', JSON.stringify([...found])); } catch {}
+    const e = EGGS.find((x) => x[0] === id);
+    toast(T('숨은 동작을 찾았습니다: {0} ({1}/{2})', T(e[1]), found.size, EGGS.length));
+    if (found.size === EGGS.length) setTimeout(() => { toast(T('숨은 동작을 모두 찾았습니다!')); party(); }, 1500);
+  }
+
+  // Left alone for a while (the pointer gone, nothing typed), it glides back and the loop plays again.
+  function reset() {
+    if (document.activeElement === trap) trap.blur();
+    trap.value = ''; shown = '';
+    flung = null; cancel();
+    home();
+    for (const c of ['locked', 'typing', 'wp1', 'wp2', 'wp3', 'pw1', 'pw2', 'pw3', 'pw4', 'padon', 'padhold']) cls(c, false);
+    ease(650);
+    put();
+    const t = tok;
+    setTimeout(() => { if (t !== tok || over) return; manual = false; for (const c of ['manual', 'ease', 'hold', 'amax', 'bmax']) cls(c, false); }, 650);
+  }
+  setInterval(() => {
+    if (!manual || over || down || pd || flung || unlocking || document.activeElement === trap) return;
+    if (performance.now() - lastAct > 5000) { tok++; lastAct = performance.now() + 1e9; reset(); }
+  }, 1000);
+})();
 
 // Coming into view; the bar's download button while the downloads are out of view; nothing moves off screen.
 if ('IntersectionObserver' in window) {
