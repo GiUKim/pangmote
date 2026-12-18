@@ -18,11 +18,12 @@
 </p>
 
 <p align="center">
-  <sub>🌐 <a href="https://pangmote.com/">홈페이지 pangmote.com (12개 언어)</a> &nbsp;·&nbsp; 💙 <a href="https://github.com/sponsors/GiUKim">후원</a> &nbsp;·&nbsp; 🏢 <a href="https://github.com/GiUKim/pangmote/issues/new?template=business.yml">업무용 사용 문의</a> &nbsp;·&nbsp; 🔏 <a href="#code-signing-policy">Code signing policy</a> &nbsp;·&nbsp; 📜 <a href="LICENSE">MIT</a></sub>
+  <sub>🌐 <a href="https://pangmote.com/">홈페이지 pangmote.com (12개 언어)</a> &nbsp;·&nbsp; 💙 <a href="https://github.com/sponsors/GiUKim">GitHub Sponsors</a> &nbsp;·&nbsp; ☕ <a href="https://buymeacoffee.com/pangmote">Buy Me a Coffee</a> &nbsp;·&nbsp; 🏢 <a href="https://github.com/GiUKim/pangmote/issues/new?template=business.yml">업무용 사용 문의</a> &nbsp;·&nbsp; 🔏 <a href="#code-signing-policy">Code signing policy</a> &nbsp;·&nbsp; 📜 <a href="LICENSE">MIT</a></sub>
 </p>
 
 <p align="center">
   <a href="https://github.com/sponsors/GiUKim"><img src="https://raw.githubusercontent.com/GiUKim/pangmote/sponsors/badge.svg" alt="GitHub Sponsors 후원자 수"></a>
+  <a href="https://buymeacoffee.com/pangmote"><img src="docs/img/bmc-badge.svg" alt="Buy Me a Coffee"></a>
 </p>
 
 > [!IMPORTANT]
@@ -201,7 +202,9 @@ sudo chown root:root ~/Pangmote/chrome-sandbox && sudo chmod 4755 ~/Pangmote/chr
 
 ## 💙 후원 · 업무용 사용
 
-- **Pangmote는 무료입니다.** 쓸모가 있었다면 [GitHub Sponsors](https://github.com/sponsors/GiUKim)로 후원해 주세요. 공개로 후원해 주신 분은 아래 그림에 하루 안에 저절로 나옵니다(비공개 후원은 나오지 않습니다).
+- **Pangmote는 무료입니다.** 쓸모가 있었다면 [GitHub Sponsors](https://github.com/sponsors/GiUKim)나 [Buy Me a Coffee](https://buymeacoffee.com/pangmote)로 후원해 주세요. GitHub Sponsors로 공개 후원해 주신 분은 아래 그림에 하루 안에 저절로 나옵니다(비공개 후원과 Buy Me a Coffee 후원은 나오지 않습니다).
+
+  <a href="https://github.com/sponsors/GiUKim"><img src="https://raw.githubusercontent.com/GiUKim/pangmote/sponsors/badge.svg" alt="GitHub Sponsors" height="24"></a> &nbsp; <a href="https://buymeacoffee.com/pangmote"><img src="docs/img/bmc-badge.svg" alt="Buy Me a Coffee" height="24"></a>
 - **회사에서 쓰시나요?** 인터넷이 안 되는 사내망(폐쇄망)에서는 호스트 창의 **같은 망에서 접속**을 켜면 됩니다(아래 "자세히"). [업무용 사용 문의](https://github.com/GiUKim/pangmote/issues/new?template=business.yml)로 규모와 필요한 기능을 알려 주시면, 여러 PC의 기기 일괄 관리 같은 업무용 기능을 준비하는 데 반영합니다.
 
 <p align="center">
