@@ -76,9 +76,15 @@
         <span class="emoji" aria-hidden="true">🐧</span>
         <span><span data-i18n>Linux용 내려받기</span><small data-i18n>Linux X11 세션 (Ubuntu 22.04 · 24.04)</small></span>
       </a>
+      <a class="btn" id="android" href="https://play.google.com/store/apps/details?id=kr.pangmote.app">
+        <span class="emoji" aria-hidden="true">📱</span>
+        <span><span data-i18n>Android 앱</span><small data-i18n>Google Play · 휴대폰으로 PC 조종</small></span>
+      </a>
     </div>
     <div class="meta"><span id="ver"></span><span class="sep" id="verSep" hidden>·</span><a href="https://github.com/GiUKim/pangmote/releases" data-i18n>모든 버전과 바뀐 점</a></div>
     <p class="notice" id="macNote" hidden data-i18n>macOS용은 아직 없습니다. Windows나 Linux PC에서 쓸 수 있습니다.</p>
+    <p class="notice" id="phoneNote" hidden data-i18n>휴대폰 앱으로 PC를 조종합니다. 조종할 PC에는 Windows용이나 Linux용을 설치하세요.</p>
+    <p class="notice" id="iosNote" hidden data-i18n>iPhone·iPad용 앱은 아직 없습니다. Android 휴대폰이나 Windows·Linux PC에서 쓸 수 있습니다.</p>
   </div>
 
   <section>
@@ -142,14 +148,17 @@ function useLang(l) {
   I.fillSelect($('lang'), l);
   showRelease();
 }
-// The download for this computer first; a phone or a Mac is told where the app runs.
+// The download for this device first (an Android phone: the app on Google Play, since 2026-12-18); a phone or a Mac
+// is told where the program runs. Android before Linux: its user agent names Linux too.
 function arrange() {
-  const ua = navigator.userAgent, mobile = /Android|iPhone|iPad|iPod/.test(ua);
-  const os = mobile ? 'mobile' : /Windows/.test(ua) ? 'win' : /Mac/.test(ua) ? 'mac' : /Linux|X11|CrOS/.test(ua) ? 'linux' : 'other';
-  const first = os === 'linux' ? $('linux') : $('win');
+  const ua = navigator.userAgent;
+  const os = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) ? 'ios' : /Windows/.test(ua) ? 'win'
+    : /Mac/.test(ua) ? 'mac' : /Linux|X11|CrOS/.test(ua) ? 'linux' : 'other';
+  const first = os === 'android' ? $('android') : os === 'linux' ? $('linux') : $('win');
   first.classList.add('main');
   $('dl').prepend(first);
-  if (os === 'mac' || os === 'mobile') $('macNote').hidden = false;
+  const note = { mac: 'macNote', android: 'phoneNote', ios: 'iosNote' }[os];
+  if (note) $(note).hidden = false;
 }
 function showRelease() {
   if (!release) return;
