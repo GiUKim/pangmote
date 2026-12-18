@@ -11,10 +11,10 @@
 Pangmote - 원격 데스크톱
 ```
 
-**간단한 설명**
+**간단한 설명** (2026-12-18: "무료"를 뺌. Play가 영어판의 "Free"를 홍보 문구로 경고했습니다. 0.3.0을 올릴 때 Play Console에도 반영)
 
 ```
-휴대폰으로 내 PC를 그 앞에 앉은 것처럼. 무료, P2P 직접 연결, 종단간 암호화.
+휴대폰으로 내 PC를 그 앞에 앉은 것처럼. P2P 직접 연결, 종단간 암호화.
 ```
 
 **자세한 설명**
@@ -79,10 +79,10 @@ PC 목록 화면 아래에 배너 광고가 하나 들어갑니다(Pangmote를 �
 Pangmote - Remote Desktop
 ```
 
-**Short description**
+**Short description** (2026-12-18: "Free" taken out after Play flagged it as promotional wording)
 
 ```
-Use your own PC from your phone as if you sat at it. Free, direct, encrypted.
+Use your own PC from your phone as if you sat at it. Direct and encrypted.
 ```
 
 **Full description**
