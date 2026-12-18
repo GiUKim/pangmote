@@ -1,6 +1,7 @@
 <!doctype html>
-<!-- The web page of Pangmote on GitHub Pages (this repository's docs/ folder): what it is, the download for this
-     computer's system, how to start, support and business use. Its texts are in site.json (every language the app
+<!-- Pangmote's home page, https://pangmote.com (GitHub Pages from this repository's docs/ folder, CNAME; until
+     2026-12-18 at giukim.github.io/pangmote/, which now forwards here): what it is, the download for this device's
+     system, how to start on a PC and on a phone, safety and privacy, questions, support and business use. Its texts are in site.json (every language the app
      offers, the Korean here is the source, checked by release/test-i18n.js); i18n.js is host/i18n.js, copied by
      `npm run build-client` (release/ci-checks.js keeps the two equal). -->
 <html lang="ko">
@@ -8,8 +9,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com">
-<title>Pangmote</title>
-<meta name="description" content="Free remote desktop: your own PC elsewhere, as if you sat at it. Peer-to-peer, end-to-end encrypted, every monitor.">
+<title data-i18n>Pangmote – 무료 원격 데스크톱</title>
+<meta name="description" content="Free remote desktop: your own PC elsewhere, as if you sat at it, from a PC or an Android phone. Peer-to-peer, end-to-end encrypted, every monitor.">
+<link rel="canonical" href="https://pangmote.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pangmote">
+<meta property="og:title" content="Pangmote – Free remote desktop">
+<meta property="og:description" content="Your own PC elsewhere, as if you sat at it: from a Windows or Linux PC or an Android phone. Free, peer-to-peer, end-to-end encrypted.">
+<meta property="og:url" content="https://pangmote.com/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232b6cff'/%3E%3Crect x='5' y='6' width='14' height='9' rx='1.5' fill='%23fff'/%3E%3Cpath d='M9.5 19h5M12 15v4' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
 <script src="i18n.js"></script>
 <style>
@@ -49,6 +56,8 @@
   .two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
   .two .card { display: flex; flex-direction: column; gap: 12px; }
   .two .card .btn { min-width: 0; align-self: flex-start; padding: 10px 18px; }
+  .two .card p { flex: 1; }
+  .faq { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
   .warn { background: rgba(240, 180, 60, .08); border-color: rgba(240, 180, 60, .35); }
   .warn p { color: var(--text); }
   footer { padding: 28px 0 44px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 20px; }
@@ -74,7 +83,7 @@
       </a>
       <a class="btn" id="linux" href="https://github.com/GiUKim/pangmote/releases/latest/download/Pangmote-Linux-x64.tar.gz">
         <span class="emoji" aria-hidden="true">🐧</span>
-        <span><span data-i18n>Linux용 내려받기</span><small data-i18n>Linux X11 세션 (Ubuntu 22.04 · 24.04)</small></span>
+        <span><span data-i18n>Linux용 내려받기</span><small data-i18n>X11 세션 · GNOME Wayland (Ubuntu 22.04 · 24.04)</small></span>
       </a>
       <a class="btn" id="android" href="https://play.google.com/store/apps/details?id=kr.pangmote.app">
         <span class="emoji" aria-hidden="true">📱</span>
@@ -87,7 +96,7 @@
     <p class="notice" id="iosNote" hidden data-i18n>iPhone·iPad용 앱은 아직 없습니다. Android 휴대폰이나 Windows·Linux PC에서 쓸 수 있습니다.</p>
   </div>
 
-  <section>
+  <section id="start">
     <h2 data-i18n>3단계로 시작</h2>
     <div class="grid">
       <div class="card"><h3><span class="num">1</span><span data-i18n>두 PC에 설치</span></h3><p data-i18n-html>받은 파일을 풀고 <b>Pangmote</b>를 실행합니다. 처음 실행할 때 Windows가 경고하면 <b>추가 정보</b>를 누른 뒤 <b>실행</b>을 누르세요(아직 코드 서명 인증서가 없어서 뜨는 경고입니다).</p></div>
@@ -96,7 +105,16 @@
     </div>
   </section>
 
-  <section>
+  <section id="phone">
+    <h2 data-i18n>휴대폰으로 PC 조종하기</h2>
+    <div class="grid">
+      <div class="card"><h3><span class="num">1</span><span data-i18n>휴대폰에 앱 설치</span></h3><p data-i18n-html>Google Play에서 <b>Pangmote</b> 앱을 설치합니다. 조종할 PC에는 Windows용이나 Linux용을 설치하고 <b>이 PC 공유</b>를 고릅니다.</p></div>
+      <div class="card"><h3><span class="num">2</span><span data-i18n>QR 코드 찍기</span></h3><p data-i18n-html>PC의 호스트 창에서 <b>휴대폰 추가</b>의 <b>QR 보기</b>를 누르고, 앱의 <b>QR로 PC 추가</b>로 찍습니다. 접속 키는 QR 코드에 들어가지 않습니다.</p></div>
+      <div class="card"><h3><span class="num">3</span><span data-i18n>한 번 눌러 접속</span></h3><p data-i18n>PC가 앱의 목록에 들어갑니다. 다음부터는 목록에서 PC를 누르면 바로 접속합니다. 휴대폰 화면 전체가 노트북의 터치패드처럼 쓰입니다.</p></div>
+    </div>
+  </section>
+
+  <section id="features">
     <h2 data-i18n>할 수 있는 것</h2>
     <div class="grid">
       <div class="card"><h3><span class="icon" aria-hidden="true">🖥️</span><span data-i18n>모니터마다 한 화면</span></h3><p data-i18n>호스트의 모니터를 내 모니터에 하나씩, 실제 배치대로 펼칩니다.</p></div>
@@ -105,6 +123,27 @@
       <div class="card"><h3><span class="icon" aria-hidden="true">🔒</span><span data-i18n>잠긴 PC도 원격으로</span></h3><p data-i18n>Windows 잠금 화면이 그대로 보이고, 비밀번호를 쳐서 풀 수 있습니다.</p></div>
       <div class="card"><h3><span class="icon" aria-hidden="true">🤝</span><span data-i18n>1회용 코드로 도움 받기</span></h3><p data-i18n>접속 키를 주지 않고, 10분 동안 한 번 쓰는 코드로 잠깐 맡깁니다.</p></div>
       <div class="card"><h3><span class="icon" aria-hidden="true">🛡️</span><span data-i18n>내 기기만 들어오게</span></h3><p data-i18n>화면은 서버를 거치지 않고 두 PC 사이에서 암호화됩니다. 처음 보는 기기는 한 번 확인을 거쳐야 들어옵니다.</p></div>
+      <div class="card"><h3><span class="icon" aria-hidden="true">📱</span><span data-i18n>휴대폰에서도 편하게</span></h3><p data-i18n>트랙패드처럼 커서를 움직이고, PC의 입력칸을 누르면 휴대폰 키보드가 저절로 올라옵니다.</p></div>
+      <div class="card"><h3><span class="icon" aria-hidden="true">🔄</span><span data-i18n>스스로 업데이트</span></h3><p data-i18n>새 버전이 나오면 알려 줍니다. 서명을 확인한 뒤 설치하고, 시작되지 않으면 이전 버전으로 돌아갑니다.</p></div>
+      <div class="card"><h3><span class="icon" aria-hidden="true">🔌</span><span data-i18n>인터넷 없는 사내망에서도</span></h3><p data-i18n>인터넷이 닿지 않는 사내망(폐쇄망)에서도 같은 망의 PC끼리 접속할 수 있습니다.</p></div>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <h2 data-i18n>안전과 개인정보</h2>
+    <div class="two">
+      <div class="card"><h3><span class="icon" aria-hidden="true">🔐</span><span data-i18n>중계 서버도 읽을 수 없게</span></h3><p data-i18n>연결을 맺는 짧은 메시지만 Pangmote 중계 서버를 거칩니다. 두 기기만 가진 키로 암호화되어 있어 중계 서버도 읽을 수 없고, 화면과 입력은 서버를 거치지 않습니다.</p></div>
+      <div class="card"><h3><span class="icon" aria-hidden="true">🙅</span><span data-i18n>계정도 광고도 없이</span></h3><p data-i18n>가입할 필요가 없고 광고도 없으며, 사용 기록을 모으지 않습니다. 프로그램이 어디와 무엇을 주고받는지는 개인정보 처리방침에 모두 적혀 있습니다.</p><a class="btn" href="https://github.com/GiUKim/pangmote/blob/main/PRIVACY.md" data-i18n>개인정보 처리방침</a></div>
+      <div class="card"><h3><span class="icon" aria-hidden="true">📖</span><span data-i18n>누구나 볼 수 있는 소스</span></h3><p data-i18n>소스 코드가 모두 공개된 오픈소스(MIT)입니다. 개인이 만든 프로그램이며 외부 보안 감사는 받지 않았습니다.</p><a class="btn" href="https://github.com/GiUKim/pangmote" data-i18n>소스 코드</a></div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <h2 data-i18n>자주 묻는 질문</h2>
+    <div class="faq">
+      <div class="card"><h3 data-i18n>어떤 기기에서 쓰나요?</h3><p data-i18n>조종당할 PC는 Windows 10·11 또는 Linux(Ubuntu 22.04·24.04)이고, 조종하는 쪽은 Windows·Linux PC나 Android 휴대폰입니다. Mac과 iPhone용은 아직 없습니다.</p></div>
+      <div class="card"><h3 data-i18n>PC는 켜 두어야 하나요?</h3><p data-i18n>네. 켜져 있어야 하고 절전 모드는 꺼 두어야 합니다. 처음 실행할 때 권하는 잠금 화면 기능을 켜 두면 Windows의 잠금 화면도 원격으로 풀 수 있습니다.</p></div>
+      <div class="card"><h3 data-i18n>회사 PC에서 써도 되나요?</h3><p data-i18n>회사의 보안 정책이 허용할 때만 쓰세요. PC를 통째로 맡기는 프로그램이기 때문입니다.</p></div>
     </div>
   </section>
 
@@ -159,6 +198,7 @@ function arrange() {
   $('dl').prepend(first);
   const note = { mac: 'macNote', android: 'phoneNote', ios: 'iosNote' }[os];
   if (note) $(note).hidden = false;
+  if (os === 'android') $('start').before($('phone')); // a phone's visitor reads the phone's steps first
 }
 function showRelease() {
   if (!release) return;
