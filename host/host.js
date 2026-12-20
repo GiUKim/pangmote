@@ -2394,6 +2394,13 @@ $('otpCancel').onclick = () => otpForm(false);
     if (o.on && !o.hit) log(t('관리자 권한으로 실행된 창이 앞에 있어 원격 입력이 막혀 있습니다: {0}', String(o.title || o.exe || '')));
     txTo(session, o.on ? { t: 'elev', on: true, title: String(o.title || '').slice(0, 120), exe: String(o.exe || '').slice(0, 60), d: Number.isInteger(o.d) ? o.d : null, hit: !!o.hit } : { t: 'elev', on: false });
   });
+  // Task Manager opened at this host's level, asked for by the client (Ctrl+Shift+Esc, the 작업 menu, the note above):
+  // how it went (host/taskmgr.js), which the client says in a toast.
+  api.onTaskmgr((o) => {
+    if (!session) return;
+    const state = ['front', 'opened', 'reopened', 'stuck', 'above', 'failed'].includes(o.state) ? o.state : 'failed';
+    txTo(session, { t: 'taskmgr', state });
+  });
   api.onHostLock((on) => {
     screenGone.lockFrom = 'event';
     if (screenGone.lock === on) return;

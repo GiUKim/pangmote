@@ -691,9 +691,46 @@ function minimizeElevated() {
   try { const a = frontAbove(); return !!a && PostMessageW(a.hwnd, 0x0112, 0xF020, 0); } catch { return false; } // WM_SYSCOMMAND SC_MINIMIZE
 }
 
+// ---- Task Manager at this program's level (host/taskmgr.js) ----------------------------------------------
+// Its window: by its class (TaskManagerWindow), else the first visible top-level window of a Taskmgr.exe, should a
+// version of Windows name the class otherwise. above: its program runs above this one (input cannot reach it).
+const FindWindowW = user32.func('FindWindowW', 'uintptr_t', ['str16', 'str16']);
+const FindWindowExW = user32.func('FindWindowExW', 'uintptr_t', ['uintptr_t', 'uintptr_t', 'str16', 'str16']);
+const IsWindowVisible = user32.func('IsWindowVisible', 'bool', ['uintptr_t']);
+const IsIconic = user32.func('IsIconic', 'bool', ['uintptr_t']);
+function taskManagerWindow() {
+  try {
+    let h = FindWindowW('TaskManagerWindow', null);
+    if (!h) {
+      for (let w = FindWindowExW(0, 0, null, null), n = 0; w && n < 4000; w = FindWindowExW(0, w, null, null), n++) {
+        if (!IsWindowVisible(w)) continue;
+        const pid = [0];
+        GetWindowPid(w, pid);
+        if (pid[0] && /^taskmgr\.exe$/i.test(levelOf(pid[0]).exe)) { h = w; break; }
+      }
+    }
+    return h ? { hwnd: Number(h), above: !!above(h) } : null;
+  } catch { return null; }
+}
+const taskManager = {
+  find: taskManagerWindow,
+  close: (hwnd) => { try { return PostMessageW(hwnd, 0x0112, 0xF060, 0); } catch { return false; } }, // WM_SYSCOMMAND SC_CLOSE
+  minimize: (hwnd) => { try { return PostMessageW(hwnd, 0x0112, 0xF020, 0); } catch { return false; } }, // SC_MINIMIZE
+  // A window of this level: restored when minimized, then to the front (SetForegroundWindow, else SwitchToThisWindow,
+  // which Windows lets this program do where the first is refused: see leaveElevated).
+  front: (hwnd) => {
+    try {
+      if (IsIconic(hwnd)) PostMessageW(hwnd, 0x0112, 0xF120, 0); // SC_RESTORE
+      if (!SetForegroundWindow(hwnd) || Number(GetForegroundWindow()) !== Number(hwnd)) SwitchToThisWindow(hwnd, true);
+      return Number(GetForegroundWindow()) === Number(hwnd);
+    } catch { return false; }
+  },
+};
+
 module.exports = {
   viewOnlyReason: () => '',
   frontAbove, elevatedFront, leaveElevated, raiseElevated, minimizeElevated,
+  taskManager, sinking: () => !!sink,
   koreanKeyboard, caretAt, caretBox,
   hidesCursors: true,
   virtualDesktop, move, button, wheel, keyOf, sendKey, typeText, maskKey, setSink, clipboardPrivate,

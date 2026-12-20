@@ -10,6 +10,7 @@ const appsync = require('./appsync'); // the installed app's two faces kept one 
 const autostart = require('./autostart'); // the installed app at sign-in: the host when it is on, else the start screen (see autostart.js)
 const comeback = require('./comeback'); // whether a restart Windows plans brings this host back (ARSO)
 const pcRestart = require('./restart'); // the host PC restarted from the client, signing in by itself after (ARSO)
+const taskmgr = require('./taskmgr'); // Task Manager opened at this program's level for the client (Windows)
 const shellswap = require('./shellswap'); // the installed app's shell replaced by a newer package (see shellswap.js)
 const Devices = require('./devices'); // client apps with a token of their own instead of the access key (see devices.js)
 const AccessLog = require('./accesslog'); // what came to this host, kept on this PC (see accesslog.js)
@@ -496,6 +497,7 @@ function injectInput(text) {
     if (win && !win.isDestroyed()) win.webContents.send('input-storm', { ms });
   } else if (r === 'korean') koreanKeyCame();
   else if (r === 'elevated') elevatedLook(true);
+  else if (r === 'taskmgr') openTaskManager();
 }
 // ---- a window of a program running as administrator in front (Windows; input.js blockedBy) ----------------------
 // Windows keeps every injected input out while one is in front (Task Manager opened from the client froze the PC for
@@ -518,6 +520,43 @@ if (process.platform === 'win32') {
   setInterval(() => {
     try { input.tick(); if (sessionLive) elevatedLook(false); } catch (e) { console.error('elevated', e); }
   }, 1000).unref();
+}
+// ---- Task Manager at this program's level (Windows; host/taskmgr.js) ----------------------------------------------
+// Ctrl+Shift+Esc from the client, the 작업 menu's 작업 관리자 and the note about an elevated Task Manager in front
+// (input.js taskKeys): Task Manager opened at this program's level instead of as administrator, so that the client can
+// use it; an elevated one that is open is closed first. The client is told how it went. An isolated run never touches
+// this PC's Task Manager: stand-ins answer (the self-test reads taskmgr.T.calls), unless --taskmgr-check asks for the
+// real thing (a test PC: Task Manager windows open and close on its screen).
+const TASKMGR_CHECK = SELFTEST && process.argv.includes('--taskmgr-check');
+if (input.taskManager) {
+  Object.assign(taskmgr.T, input.taskManager, {
+    spawn: (file, env) => {
+      const c = require('child_process').spawn(file, [], { env, detached: true, stdio: 'ignore' });
+      c.on('error', (e) => console.log(`[host] Task Manager did not start: ${e.code || e.message}`));
+      c.unref();
+    },
+  });
+}
+if (ISOLATED && !TASKMGR_CHECK) {
+  Object.assign(taskmgr.T, {
+    find: () => null, close: () => false, minimize: () => false, front: () => false,
+    spawn: (file, env) => { taskmgr.T.calls.push({ spawn: path.basename(file), layer: env.__COMPAT_LAYER }); },
+  });
+}
+// Should it not start that way at all (failed), Ctrl+Shift+Esc goes in as keys after all, as before: Windows then starts
+// it as administrator, which the client can at least see (and the note about it offers to minimize it).
+function openTaskManager() {
+  console.log('[host] Task Manager asked for from the client: opening it at this program\'s level');
+  taskmgr.open().then((r) => {
+    console.log(`[host] Task Manager: ${r.state}${r.why ? ' (' + r.why + ')' : ''} after ${r.ms} ms`);
+    if (r.state === 'failed' && !ISOLATED) {
+      console.log('[host] Task Manager: Ctrl+Shift+Esc pressed instead (Windows starts it as administrator)');
+      input.tap(['ControlLeft', 'ShiftLeft', 'Escape']);
+      r = { ...r, state: 'above' };
+    }
+    if (r.state === 'above' || r.state === 'stuck') elevKey = ''; // the client hears again of the window in front
+    if (win && !win.isDestroyed()) win.webContents.send('taskmgr', { state: r.state });
+  }, (e) => console.error('taskmgr', e));
 }
 // A Korean key (한/영, 한자) went in: whether it can do anything here is looked at now (host/imecheck.js, after the key,
 // never before it), and when not, the client is told why and what fixes it, next to where the person types (the text

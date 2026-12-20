@@ -164,6 +164,37 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
     return app.exit(pass ? 0 : 1);
   }
 
+  // --taskmgr-check: only Task Manager at the host's own level for real (host/taskmgr.js), then exit. A test PC (or with
+  // the person's agreement): Task Manager windows open, come to the front and close on its screen for some seconds; no
+  // input is injected. An elevated one is started the way Windows starts it at the PC (an administrator's account with
+  // UAC on elevates it by itself), then the host's way closes it and opens one at this program's level; then once more
+  // with none open. A Task Manager that is open already is left alone (it may be the person's): nothing is checked then.
+  if (process.argv.includes('--taskmgr-check')) {
+    if (process.platform !== 'win32') { info('--taskmgr-check is Windows-only'); return app.exit(0); }
+    const TM = require('./taskmgr'), T = TM.T;
+    if (T.find()) { info('a Task Manager is open already: left alone, nothing checked (close it and run again)'); return app.exit(1); }
+    const until = async (test, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { const v = test(); if (v) return v; } return null; };
+    require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process taskmgr'], { stdio: 'ignore', windowsHide: true });
+    const first = await until(() => T.find(), 10000);
+    info(`Task Manager started as at the PC: ${first ? (first.above ? 'above this program (elevated)' : 'at this program\'s level (no elevation here: a standard account, or UAC off)') : 'no window'}`);
+    const r1 = first ? await TM.open() : null;
+    const after1 = T.find();
+    check('--taskmgr-check: an open Task Manager is replaced by one at this program\'s level (an elevated one closed first), brought to the front',
+      !!first && !!r1 && r1.state === (first.above ? 'reopened' : 'front') && !!after1 && !after1.above,
+      JSON.stringify({ first, r1, after1 }));
+    if (after1 && !after1.above) { T.close(after1.hwnd); await until(() => !T.find(), 4000); }
+    const r2 = !T.find() ? await TM.open() : null;
+    const after2 = T.find();
+    check('--taskmgr-check: with none open, Task Manager is started at this program\'s level (RunAsInvoker) and comes to the front',
+      !!r2 && r2.state === 'opened' && !!after2 && !after2.above, JSON.stringify({ r2, after2 }));
+    if (after2 && !after2.above) { T.close(after2.hwnd); await until(() => !T.find(), 4000); }
+    const left = T.find();
+    if (left) info(`a Task Manager is still open (${left.above ? 'elevated' : 'this level'}): close it by hand`);
+    const pass = results.length > 0 && results.every(Boolean);
+    console.log(pass ? '[selftest] ALL PASS' : '[selftest] SOME FAILED');
+    return app.exit(pass ? 0 : 1);
+  }
+
   // --dragout-check: only a real drag out of a real Explorer window (dragcheck.js), then exit.
   // It injects input on this PC for about ten seconds, so it is opt-in and the user must agree first.
   if (process.argv.includes('--dragout-check') || process.argv.includes('--dropin-check')) {
@@ -327,6 +358,29 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       seq(behind) === 'elev:raise elev:leave move press move release' && behind.said.join() === 'elevated' && behind.held === 0,
       `held: ${seq(held)} (said ${held.said.join() || 'nothing'}); away: ${seq(away)}; alt: ${seq(alt)}; still in front: ${seq(kept)}, kept ${kept.kept.keys.join() || 'nothing'}; ` +
       `behind another window: ${seq(behind)} (said ${behind.said.join() || 'nothing'})`);
+
+    // Ctrl+Shift+Esc (Windows, host/taskmgr.js): the Escape is not pressed, main is told to open Task Manager at this
+    // program's level (Windows would start an elevated one, out of reach); its release and a held Escape's repeats go
+    // nowhere, Ctrl and Shift go and come. Not with Alt or the Windows key held, nor where it is off (other systems, the
+    // lock screen); also while an elevated window holds the keys back. { t: 'taskmgr' } asks for the same.
+    const tmRun = (msgs, on = true, el) => input.simulate(R, msgs, null, { taskmgr: on, elevated: el || { on: false } });
+    const combo = [k('kd', 'ControlLeft'), k('kd', 'ShiftLeft'), k('kd', 'Escape'), k('kd', 'Escape'), k('ku', 'Escape'), k('ku', 'ShiftLeft'), k('ku', 'ControlLeft')];
+    const tmSeq = (r) => r.log.map((e) => (e.taskmgr ? 'taskmgr' : e.key ? (e.up ? '-' : '+') + e.key : '?')).join(' ');
+    const tmOn = tmRun(combo), tmOff = tmRun(combo, false);
+    const tmAlt = tmRun([k('kd', 'AltLeft'), ...combo, k('ku', 'AltLeft')]);
+    const tmRight = tmRun([k('kd', 'ControlRight'), k('kd', 'ShiftRight'), k('kd', 'Escape'), k('ku', 'Escape'), k('ku', 'ShiftRight'), k('ku', 'ControlRight')]);
+    const tmElev = tmRun([{ t: 'front', above: true }, k('kd', 'ControlLeft'), k('kd', 'ShiftLeft'), k('kd', 'Escape'), k('ku', 'Escape'), k('ku', 'ShiftLeft'), k('ku', 'ControlLeft')], true, { on: false });
+    const tmAsk = tmRun([{ t: 'taskmgr' }]), tmAskOff = tmRun([{ t: 'taskmgr' }], false);
+    const tmAgain = tmRun([...combo, ...combo]);
+    check('Ctrl+Shift+Esc opens Task Manager at the host\'s own level: the Escape is not pressed and main is told (once per press); not with Alt held, not where it is off; also while an elevated window holds the keys back',
+      tmSeq(tmOn) === '+ControlLeft +ShiftLeft taskmgr -ShiftLeft -ControlLeft' && tmOn.said.join() === 'taskmgr' && tmOn.held === 0 &&
+      tmSeq(tmOff) === '+ControlLeft +ShiftLeft +Escape +Escape -Escape -ShiftLeft -ControlLeft' && tmOff.said.length === 0 &&
+      tmSeq(tmAlt) === '+AltLeft +ControlLeft +ShiftLeft +Escape +Escape -Escape -ShiftLeft -ControlLeft -AltLeft' && tmAlt.said.length === 0 &&
+      tmSeq(tmRight) === '+ControlRight +ShiftRight taskmgr -ShiftRight -ControlRight' && tmRight.said.join() === 'taskmgr' &&
+      tmSeq(tmElev) === 'taskmgr' && tmElev.said.join() === 'elevated,elevated,taskmgr' && tmElev.kept.keys.length === 0 &&
+      tmAsk.said.join() === 'taskmgr' && tmAskOff.said.length === 0 && tmSeq(tmAgain) === '+ControlLeft +ShiftLeft taskmgr -ShiftLeft -ControlLeft +ControlLeft +ShiftLeft taskmgr -ShiftLeft -ControlLeft',
+      `on: ${tmSeq(tmOn)} (said ${tmOn.said.join()}); off: ${tmSeq(tmOff)}; Alt: ${tmSeq(tmAlt)}; right keys: ${tmSeq(tmRight)}; elevated in front: ${tmSeq(tmElev)} (said ${tmElev.said.join()}); ` +
+      `asked: ${tmAsk.said.join() || 'nothing'} / off ${tmAskOff.said.join() || 'nothing'}; twice: ${tmSeq(tmAgain)}`);
   }
 
   // Input that runs away (input.js stormed): a connection that comes back on itself, which a browser cannot be
@@ -679,11 +733,60 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       const hiddenAgain = await js(`document.getElementById('actBtn').style.display === 'none'`);
       const win = process.platform === 'win32';
       const keysOk = win
-        ? k.os === 'windows' && k.restart && k.cadOff.disabled && k.cadOff.sent === '' && k.combo === 'kd:ControlLeft kd:ShiftLeft kd:Escape ku:Escape ku:ShiftLeft ku:ControlLeft'
+        ? k.os === 'windows' && k.restart && k.cadOff.disabled && k.cadOff.sent === '' && k.combo === 'taskmgr'
           && k.win === 'kd:MetaLeft ku:MetaLeft' && k.snip === 'kd:MetaLeft kd:ShiftLeft kd:KeyS ku:KeyS ku:ShiftLeft ku:MetaLeft' && !k.cadOn.disabled && k.cadOn.sent === 'sas'
         : k.os === 'linux' && !k.restart && k.combo === 'kd:ControlLeft kd:AltLeft kd:KeyT ku:KeyT ku:AltLeft ku:ControlLeft' && k.win === 'kd:MetaLeft ku:MetaLeft';
-      check('the 작업 menu\'s keys: each combination this PC keeps for itself is pressed and let go at the host in order, the menu closes; Ctrl+Alt+Del only on the host\'s lock screen (sas); the host\'s own set; hidden again for the view-only page',
+      check('the 작업 menu\'s keys: each combination this PC keeps for itself is pressed and let go at the host in order (Task Manager asked for as such), the menu closes; Ctrl+Alt+Del only on the host\'s lock screen (sas); the host\'s own set; hidden again for the view-only page',
         k.shown && k.open && k.closed && keysOk && hiddenAgain, JSON.stringify({ ...k, hiddenAgain }));
+    }
+
+    // Task Manager at the host's own level (host/taskmgr.js), end to end with stand-ins for this PC's windows (main.js
+    // never touches its real Task Manager in an isolated run): the note about an elevated Task Manager in front offers to
+    // open it again (only for Task Manager, only on a Windows host, never to the view-only page); its button reaches the
+    // host, which closes the elevated one, starts one at its own level (RunAsInvoker) and brings it forward; the client
+    // says so. Elsewhere nothing answers. The view-only page sends nothing.
+    {
+      const TM = require('./taskmgr'), T = TM.T;
+      const saved = { find: T.find, close: T.close, minimize: T.minimize, front: T.front, spawn: T.spawn };
+      const world = { win: { hwnd: 7, above: true }, did: [] };
+      Object.assign(T, {
+        find: () => world.win,
+        close: (h) => { world.did.push('close:' + h); world.win = null; return true; },
+        minimize: (h) => { world.did.push('min:' + h); return true; },
+        front: (h) => { world.did.push('front:' + h); return true; },
+        spawn: (file, env) => { world.did.push('spawn:' + require('path').win32.basename(file) + ':' + env.__COMPAT_LAYER); world.win = { hwnd: 8, above: false }; },
+      });
+      try {
+        const roSend = await js(`(async () => { window.__rd.taskmgr = ''; send({ t: 'taskmgr' }); await new Promise((r) => setTimeout(r, 400)); return window.__rd.taskmgr; })()`);
+        const roDid = world.did.length;
+        const p = await js(`(async () => {
+          const ro0 = READONLY;
+          const out = {};
+          try {
+            gotElev({ on: true, title: 'Task Manager', exe: 'Taskmgr.exe', d: 0 });
+            out.roTm = window.__rd.elev && window.__rd.elev.tm;
+            READONLY = false;
+            gotElev({ on: true, title: 'Task Manager', exe: 'Taskmgr.exe', d: 0, hit: true });
+            out.tm = window.__rd.elev && window.__rd.elev.tm;
+            gotElev({ on: true, title: 'Device Manager', exe: 'mmc.exe', d: 0, hit: true });
+            out.mmc = window.__rd.elev && window.__rd.elev.tm;
+            gotElev({ on: true, title: 'Task Manager', exe: 'Taskmgr.exe', d: 0, hit: true });
+            window.__rd.taskmgr = '';
+            const v = liveViews().find((x) => x.elevEl && x.elevEl.el.style.display === 'block');
+            if (v) v.elevEl.tm.click();
+            out.hidden = !!v && v.elevEl.el.style.display === 'none';
+            for (let i = 0; i < 60 && !window.__rd.taskmgr; i++) await new Promise((r) => setTimeout(r, 100));
+            out.state = window.__rd.taskmgr;
+            return out;
+          } finally { gotElev({ on: false }); READONLY = ro0; }
+        })()`);
+        const win = process.platform === 'win32';
+        const ok = win
+          ? !roSend && roDid === 0 && !p.roTm && p.tm && !p.mmc && p.hidden && p.state === 'reopened' && world.did.join() === 'close:7,spawn:Taskmgr.exe:RunAsInvoker,front:8'
+          : !roSend && roDid === 0 && !p.roTm && !p.tm && !p.mmc && p.state === '' && world.did.length === 0;
+        check('Task Manager at the host\'s own level: the note about an elevated one offers to open it again (Task Manager only, a Windows host, not the view-only page); the host closes the elevated one, starts one at its own level (RunAsInvoker) and brings it forward; the client is told',
+          ok, JSON.stringify({ platform: process.platform, roSend, roDid, ...p, did: world.did }));
+      } finally { Object.assign(T, saved); }
     }
 
     // --soak=<minutes>: a long session instead of the rest, to find what grows (no input injected).

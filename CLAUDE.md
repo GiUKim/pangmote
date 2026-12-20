@@ -309,6 +309,25 @@ the client app instead).
   administrator without the person (the trap named under "Lock screen / UAC"): not built; the person's call. A host
   started as administrator is not affected (nothing of the session's user is above it). Not tried: an installer,
   several monitors, Windows 11, a phone's trackpad (it sends the same messages).
+  **Task Manager at the host's own level** (`host/taskmgr.js`; the user asked 2026-12-21 whether Pangmote could drive Task
+  Manager as Chrome Remote Desktop does, and chose this first step of two; the second, input signed by a registered client
+  and checked by the LocalSystem helper so that the host stays an untrusted relay, is not built). Task Manager elevates by
+  itself on an administrator's account; started with `__COMPAT_LAYER=RunAsInvoker` it runs at the level of the program that
+  starts it, as a standard user's Task Manager, and the client uses all of it but what needs an administrator (ending an
+  elevated program, services, all users' processes; its "Run new task" has no silent way to elevate). So: Ctrl+Shift+Esc
+  from the client (`input.js` `taskKeys`: the Escape is not pressed, nor its release or repeats; not with Alt or the Windows
+  key held, nor while the assist service takes the input), the 작업 menu's 작업 관리자 (`{t:'taskmgr'}`, no keys) and the
+  note's `조종할 수 있게 다시 열기` (only when the window in front is Taskmgr.exe) make main open it that way
+  (`openTaskManager`): one at this level is brought forward; an elevated one is closed first (`WM_SYSCOMMAND SC_CLOSE` goes
+  through, as SC_MINIMIZE does; Task Manager is one window per session and a second start only brings the first forward),
+  else minimized (`stuck`); one started as administrator all the same is reported (`above`); when it cannot be started
+  that way at all, Ctrl+Shift+Esc goes in as keys after all (`input.tap`, not in isolated runs), as before this, and the
+  client hears `above`. Its window by class
+  `TaskManagerWindow` (seen on this PC's Windows 10), else the first visible window of a Taskmgr.exe. The client is told
+  (`taskmgr`) and says so in a toast. Isolated runs never touch the PC's Task Manager (stand-ins in `taskmgr.T`);
+  `--taskmgr-check` does, on a test PC. Checked: `release/test-taskmgr.js` (12), the self-test (the dry run of the keys;
+  the note's button end to end with stand-ins; the menu). Not tried yet: RunAsInvoker on a real host with UAC on (the test
+  VMs are gone; `--taskmgr-check` is the way), Windows 11's Task Manager, a standard account.
 - **Another remote-control program connected at the same time.** In that session the host's main
   thread stalled three times (57, 71, 19 s), each stall ending when a Chrome Remote Desktop session
   to the same PC (re)connected (Windows Application log, source `chromoting`). Clicks did nothing
@@ -1335,7 +1354,7 @@ the client app instead).
   report). In a window those shortcuts stay here, a Mac has no Windows key, and Ctrl+Alt+Del never reaches a page, so the
   toolbar's `작업 ▾` (`actBtn`; a Windows or Linux host, not a view-only page) lists them (`ACT_KEYS` in the page) and
   `pressAtHost` presses each combination and lets it go in reverse order, as `kd`/`ku` with the codes a keyboard here
-  would send (the IME note's button does the same). Windows: Ctrl+Shift+Esc, Win, Alt+Tab, Alt+F4, Win+D, Win+E, Win+R,
+  would send (the IME note's button does the same). Windows: Ctrl+Shift+Esc (sent as `taskmgr`: Task Manager at the host's own level, see "A window running as administrator in front"), Win, Alt+Tab, Alt+F4, Win+D, Win+E, Win+R,
   Win+Shift+S, PrtSc, and Ctrl+Alt+Del as the lock screen helper's `sas`, offered only while the host's lock screen takes
   input (`hostLockLive.input`; Windows takes a SAS only there, and the helper refuses it elsewhere); Linux: Super, Alt+Tab,
   Alt+F4, Ctrl+Alt+T, PrtSc. The restart of the host PC is in the same menu (see "The host PC restarted from the client").
@@ -2130,7 +2149,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-restart.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows self-test` (`test-assist.js`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb), `Linux X11 packaged app` (`test-app.js --packaged`), `Android app` (the test APK, the bundle and lint; Gradle's downloads kept between runs with `actions/cache`) and the `performance
@@ -2274,6 +2293,8 @@ Run from `host/` with Electron's env var cleared.
 | `electron . --localtest --no-client --lan [--lan-only] [--lan-port=N]` | A local trial whose own relay for the network is open on every address (TCP 7264 unless given): a client on another PC of the network connects with the trial's loader plus `lan=<this PC>` in its preset. `--lan-only` leaves the trial's relay out, as a closed network would. It opens a port to the network: on the person's PC only when they agreed |
 | `node release/test-dbus.js` | GNOME on Wayland without GNOME: `host/dbus.js` (signatures, the wire format both ways, a call, an error, a signal) against a fake session bus of its own, `platform/mutter.js`'s session as the host starts it (layout, every monitor recorded, the nodes) and what each input sends, and `platform/wayland.js`. A second |
 | `node release/test-report.js` | The problem report (`host/report.js`) in plain Node: the log's tail, what `scrub` takes out (keys, tokens, topics, one-time codes, the home folder, names, e-mail and the ends of addresses) and what it leaves (versions, times, file:line, loopback), the report kept under its size. A second |
+| `node release/test-taskmgr.js` | Task Manager at the host's own level (`host/taskmgr.js`) in plain Node with stand-ins for the windows and the start: none open (started with RunAsInvoker, brought forward), one at this level (brought forward), an elevated one (closed first; minimized when it will not close), a start answered by the closing one (started again), started as administrator all the same, no start, no window, one at a time. Touches no real Task Manager. A second |
+| `electron . --selftest --taskmgr-check` | Windows, a test PC (or with the user's agreement): only Task Manager at the host's own level for real. Starts one as at the PC (elevated on an administrator's account with UAC on), lets the host's way replace it with one at its own level, then once more with none open, and closes what it opened. Windows open and close on the screen for some seconds; no input is injected. A Task Manager open already is left alone (nothing checked) |
 | `node release/test-restart.js` | The host PC restarted from the client (`host/restart.js`) in plain Node with a stand-in for the Win32 call: the ARSO flags with and without force, the Win32 errors as the client reads them, what the person is told before (`plan`), the pass for after the restart (written before the call, taken away when it fails, read once, expired, broken, too long). Restarts nothing. A second |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
 | `node release/test-signal.js` | The signaling channel (`host/signal.js`) in plain Node against a relay of its own that keeps long bodies as attachments as ntfy.sh does: chunks within 4096 bytes, the client page as one attachment and the receiver fetching only the relay's own file address, a relay that keeps no files, chunks of 3000 characters from older senders, a 429; and `natOf` on made-up candidates. A second |
@@ -2343,6 +2364,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/assist.js` | The host's side of that service (main process): installed/current/running, install and remove (elevated), and during a session the overlapped pipe client with its server-session checks, the input sink while locked, frames to the page |
 | `native/shellops.cpp`, `host/bin/shellops.dll` (+ `.json`) | `so_drop`: drops files onto whatever is under the pointer as a real drag-and-drop (see Gotchas). Committed like `capture.dll` |
 | `host/report.js`, `release/test-report.js` | The problem report: the tails of the logs, the text scrubbed of keys, tokens, codes, names and full addresses, kept under its size; its test, plain Node (see "The problem report") |
+| `host/taskmgr.js`, `release/test-taskmgr.js` | Task Manager opened at the host's own level for the client (Windows: RunAsInvoker, an elevated one closed first), so that it can be used remotely; its test, plain Node (see "A window running as administrator in front") |
 | `host/restart.js`, `release/test-restart.js` | The host PC restarted from the client the way Windows Update does it (ARSO: signed in and locked after it), what the client is told before, the pass that lets the asking page back in once without 허용; its test, plain Node (see "The host PC restarted from the client") |
 | `host/cycle.js`, `release/test-cycle.js` | Whether a hello comes back on itself (`self`: this PC's own client app; `loop`: the client app of a PC this PC's client app controls), from the hello's `from`, this start's id and the client app's `live.json`; its test, plain Node. See "Connections that come back on themselves" |
 | `host/lanrelay.js`, `release/test-lanrelay.js` | The host's own relay for the PCs of its network (closed networks): the host's topics only, who may come, limits; its test, plain Node. See "The host's own relay for its network" |
@@ -2533,6 +2555,8 @@ Data channel `input` (JSON text):
 | host -> client | `storm` | (0.9.0) Input stopped for `ms` because the same key or click came again and again, faster than a person (the input guard, `input.js` `stormed`); the client says so in a toast |
 | host -> client | `elev` | (Windows hosts, 2026-11-30) A window of a program running above the host's level (as administrator: Task Manager, an installer) is in front, and Windows keeps all injected input out meanwhile: `on`, `title` (at most 120 chars), `exe`, `d` (the monitor of its top middle, or null), `hit` (input was just held back because of it). Sent when it changes (checked every second during a session) and on held-back input at most every 1.5 s; `on: false` when it is gone. The windows showing `d` (else the main one) show a note with `이 창 최소화` (see "A window running as administrator in front") |
 | client -> host | `elevmin` | That note's button: the host posts `WM_SYSCOMMAND SC_MINIMIZE` to the window in front when it is still one above the host's level. Not sent by a view-only client |
+| client -> host | `taskmgr` | (Windows hosts, 2026-12-21) Open Task Manager at the host's own level (`host/taskmgr.js`): the 작업 menu's 작업 관리자 and the elevated-window note's `조종할 수 있게 다시 열기` (shown when the window is Taskmgr.exe). Ctrl+Shift+Esc as keys does the same on the host (`input.js` `taskKeys`). Not sent by a view-only client |
+| host -> client | `taskmgr` | How it went: `state` `front` (one at the host's level was open), `opened`, `reopened` (an elevated one closed first), `stuck` (an elevated one would not close: minimized), `above` (Windows started it as administrator all the same), `failed`; the client says so in a toast |
 | host -> client | `ime` | (0.10.1) The 한/영 key just injected cannot work on the host: `os` (`linux`, `windows`), `why` (`missing`, `stopped`, `disabled`, `inactive`; from 0.10.3 also `notcurrent`, `nokey`), `im` (the input method), `fix` (a command, at most 200 chars, or empty), `at` (`{d, x, y}`: the host's text cursor, monitor and 0..1, or null). At most every 1.5 s; the window of that key shows it (see "The 한/영 and 한자 keys") |
 | client -> host | `pair` | Right after the channel opened, when the hello asked for a token: `install`, the app's own random id (the host replaces the token of an app that pairs again). Here, not in the hello: key holders can read hellos on the relay |
 | host -> client | `device` | Answer to `hello.pair` (after `pair`): `ok`, `id`, `secret` (the device token: 32 bytes, base64url) or `why` (`full`, `nostore`, `unreadable`). Only over this channel, never through the relay |

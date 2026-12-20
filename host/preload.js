@@ -87,6 +87,8 @@ contextBridge.exposeInMainWorld('hostApi', {
   // A window of a program running as administrator in front, which keeps remote input out (main.js elevatedLook):
   // { on, title, exe, d, hit }.
   onElevated: (fn) => ipcRenderer.on('elevated', (_e, o) => fn(o || {})),
+  // Task Manager opened at this host's level for the client (main.js openTaskManager, host/taskmgr.js): { state }.
+  onTaskmgr: (fn) => ipcRenderer.on('taskmgr', (_e, o) => fn(o || {})),
   // New devices confirmed here (main.js 'gate'), and the opt-in authenticator app.
   gate: {
     info: () => ipcRenderer.invoke('gate-info'), // { confirmNew, firstFree, otp, recoveryLeft }

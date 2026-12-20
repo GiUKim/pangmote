@@ -293,7 +293,7 @@ I18N.apply(document, tr);
 // (the self-test's picture of the phone layout).
 const TOUCH = matchMedia('(pointer: coarse)').matches || hash.has('touch');
 if (TOUCH) document.documentElement.classList.add('touch');
-const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'restartq', 'restart']);
+const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'taskmgr', 'restartq', 'restart']);
 const CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help']);
 const HINT = 'Ctrl+Alt+←/→ 모니터 전환 · ↑ 전체 보기 · ↓ 원본 크기 · Enter 전체화면 끝내기'; // tr(HINT) where shown
 
@@ -600,7 +600,8 @@ function imeEl(view) {
 // the PC looked frozen from here (the CS report of 2026-11-30). The host now brings the window under a press elsewhere to
 // the front (host/input.js), so a click on the taskbar or on another window gets away from it, and it lets go of keys
 // that were held when it came up. This note says so on the windows that show its monitor (else the main one) and offers
-// to minimize it; × hides it until another such window comes up or input is held back again.
+// to minimize it; × hides it until another such window comes up or input is held back again. When it is Task Manager,
+// the note also offers to open it again at the host's own level (host/taskmgr.js), where all of it can be used.
 let hostElev = null; // { title, exe, d } while the host says one is in front
 function elevEl(view) {
   if (view.elevEl) return view.elevEl;
@@ -610,14 +611,30 @@ function elevEl(view) {
   const x = mk('button', 'position:absolute;top:4px;right:4px;width:24px;height:24px;padding:0;border:0;border-radius:4px;background:none;color:#9aa3af;font:16px/1 sans-serif;cursor:pointer');
   x.textContent = '×';
   const head = mk('div', 'font-weight:600'), name = mk('div', 'margin-top:2px;color:#f0c674'), how = mk('div', 'margin-top:4px;color:#c3ccd8');
-  const min = mk('button', 'margin-top:8px;padding:5px 10px;border:0;border-radius:5px;background:#2b6cff;color:#fff;font:12px var(--mr-font);cursor:pointer');
+  const row = mk('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px');
+  const btn = 'padding:5px 10px;border:0;border-radius:5px;background:#2b6cff;color:#fff;font:12px var(--mr-font);cursor:pointer';
+  const tm = mk('button', btn, row), min = mk('button', btn.replace('#2b6cff', '#3a4250'), row);
   view.root.appendChild(el);
-  const n = (view.elevEl = { el, head, name, how, min, x });
+  const n = (view.elevEl = { el, head, name, how, min, tm, x });
   const back = () => { const p = view.panes[0]; if (doc.activeElement && el.contains(doc.activeElement) && p) p.video.focus(); }; // the keys go to the host again
   n.hide = () => { el.style.display = 'none'; back(); };
   x.addEventListener('click', () => { n.closed = hostElev ? hostElev.key : ''; n.hide(); });
   min.addEventListener('click', () => { if (!READONLY) send({ t: 'elevmin' }); back(); });
+  tm.addEventListener('click', () => { if (!READONLY) send({ t: 'taskmgr' }); n.hide(); });
   return n;
+}
+// The host's answer to { t: 'taskmgr' } (Ctrl+Shift+Esc, the 작업 menu, the note's button): Task Manager opened at the
+// host's level, so that it can be used from here (host/taskmgr.js).
+function gotTaskmgr(m) {
+  const say = {
+    opened: () => tr('작업 관리자를 원격으로 조종할 수 있게 호스트와 같은 권한으로 열었습니다. 관리자 권한으로 실행된 프로그램은 끝낼 수 없습니다.'),
+    reopened: () => tr('관리자 권한 작업 관리자를 닫고, 원격으로 조종할 수 있는 작업 관리자로 다시 열었습니다.'),
+    stuck: () => tr('관리자 권한 작업 관리자를 닫지 못해 최소화했습니다.'),
+    above: () => tr('Windows가 작업 관리자를 관리자 권한으로 열어 원격 입력이 닿지 않습니다.'),
+    failed: () => tr('작업 관리자를 열지 못했습니다.'),
+  }[m.state];
+  window.__rd.taskmgr = String(m.state || '');
+  if (say) toast(mainView, say(), m.state === 'opened' || m.state === 'reopened' ? 5000 : 4000);
 }
 function showElev(hit) {
   const e = hostElev;
@@ -634,10 +651,13 @@ function showElev(hit) {
     n.how.textContent = tr('Windows는 관리자 권한 창(작업 관리자 등)에 다른 프로그램이 보내는 입력을 막습니다. 다른 창이나 작업 표시줄을 누르면 그쪽으로 넘어갑니다.');
     n.min.textContent = tr('이 창 최소화');
     n.min.style.display = READONLY ? 'none' : '';
+    n.tm.textContent = tr('조종할 수 있게 다시 열기');
+    n.tm.title = tr('관리자 권한 작업 관리자를 닫고, 호스트와 같은 권한으로 다시 열어 원격으로 조종할 수 있게 합니다');
+    n.tm.style.display = !READONLY && isWinHost() && /^taskmgr\.exe$/i.test(e.exe) ? '' : 'none';
     n.x.title = n.x.ariaLabel = tr('닫기');
     n.el.style.display = 'block';
   }
-  window.__rd.elev = e ? { title: e.title, exe: e.exe, d: e.d, shown: liveViews().filter((v) => v.elevEl && v.elevEl.el.style.display === 'block').length, hits: (window.__rd.elev ? window.__rd.elev.hits : 0) + (hit ? 1 : 0) } : null;
+  window.__rd.elev = e ? { title: e.title, exe: e.exe, d: e.d, shown: liveViews().filter((v) => v.elevEl && v.elevEl.el.style.display === 'block').length, tm: liveViews().some((v) => v.elevEl && v.elevEl.el.style.display === 'block' && v.elevEl.tm.style.display !== 'none'), hits: (window.__rd.elev ? window.__rd.elev.hits : 0) + (hit ? 1 : 0) } : null;
 }
 function gotElev(m) {
   const was = hostElev;
@@ -3300,6 +3320,7 @@ function onHostMessage(data) {
   else if (m.t === 'caret') gotCaret(m); // after a tap: whether a text caret came up on the host (caretAsk)
   else if (m.t === 'ime') imeNote(m); // a Korean key cannot work on the host: why, and what fixes it
   else if (m.t === 'elev') gotElev(m); // a window running as administrator in front on the host keeps input out
+  else if (m.t === 'taskmgr') gotTaskmgr(m); // Task Manager opened at the host's level for this client
   // The host's own relay on this network, told once this connection was seen to run on that network (host.js lanPath):
   // the client app keeps the addresses for this PC of its list, and its next connection tries them first.
   else if (m.t === 'lan') { if (shell && typeof shell.lanLearned === 'function' && Array.isArray(m.addrs)) Promise.resolve(shell.lanLearned(m.addrs.filter((a) => typeof a === 'string').slice(0, 4).map((a) => a.slice(0, 80)))).catch(() => {}); }
@@ -3620,7 +3641,8 @@ const K = (code, key) => [code, key];
 const CTRL = K('ControlLeft', 'Control'), ALT = K('AltLeft', 'Alt'), SHIFT = K('ShiftLeft', 'Shift'), META = K('MetaLeft', 'Meta');
 const ACT_KEYS = {
   windows: [
-    { combo: 'Ctrl+Shift+Esc', what: () => tr('작업 관리자'), keys: [CTRL, SHIFT, K('Escape', 'Escape')] },
+    // Task Manager at the host's own level (host/taskmgr.js): the keys would start it as administrator, out of reach.
+    { combo: 'Ctrl+Shift+Esc', what: () => tr('작업 관리자'), msg: { t: 'taskmgr' } },
     { combo: 'Win', what: () => tr('시작 메뉴'), keys: [META] },
     { combo: 'Alt+Tab', what: () => tr('창 전환'), keys: [ALT, K('Tab', 'Tab')] },
     { combo: 'Alt+F4', what: () => tr('창 닫기'), keys: [ALT, K('F4', 'F4')] },
@@ -3646,9 +3668,15 @@ function actItems() {
     const live = !!(hostLockLive && hostLockLive.input);
     items.push({ label: 'Ctrl+Alt+Del', hint: live ? tr('잠금 화면') : tr('잠금 화면에서만'), disabled: !live, run: () => { send({ t: 'sas' }); toast(mainView, tr('Ctrl+Alt+Del을 보냈습니다'), 1500); } });
   }
-  for (const k of ACT_KEYS[os] || []) items.push({ label: k.combo, hint: k.what(), run: () => pressAtHost(k.keys) });
+  for (const k of ACT_KEYS[os] || []) items.push({ label: k.combo, hint: k.what(), run: () => (k.msg ? askHost(k.msg) : pressAtHost(k.keys)) });
   if (os === 'windows') items.push({ sep: true }, { label: tr('호스트 PC 다시 시작…'), run: openRestart });
   return items;
+}
+// A request of the menu's own (Task Manager); the picture has the keys again after.
+function askHost(msg) {
+  if (READONLY) return;
+  send(msg);
+  if (mainView.panes[0]) mainView.panes[0].video.focus();
 }
 // A key combination pressed and let go at the host, as keys of this PC would be; the picture has the keys again after.
 function pressAtHost(keys) {

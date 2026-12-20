@@ -44,6 +44,9 @@ const NEUTRAL = {
   // A window of a program running above this one (Windows: as administrator) in front, which keeps all injected
   // input out (see platform/win32.js). Elsewhere there is no such thing.
   frontAbove: () => null, elevatedFront: () => null, leaveElevated: () => false, raiseElevated: () => null, minimizeElevated: () => false,
+  // Task Manager opened at this program's level instead of the elevated one Ctrl+Shift+Esc would start (Windows: see
+  // host/taskmgr.js); whether the assist service takes the input now (the lock screen).
+  taskManager: null, sinking: () => false,
 };
 // GNOME on Wayland: Mutter's remote desktop session (platform/wayland.js, started by main.js); another Wayland desktop
 // stays with linux.js, which says it is view-only there.
@@ -177,6 +180,21 @@ function heldBack(m) {
   }
 }
 const countBits = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
+
+// ---- Ctrl+Shift+Esc: Task Manager at this program's level (Windows; host/taskmgr.js) ---------------------
+// Pressed through here, Windows would start Task Manager as administrator on an administrator's account (it elevates by
+// itself), and nothing from the client could reach it. So the Escape of Ctrl+Shift+Esc is not pressed: handle() says
+// 'taskmgr' and main opens Task Manager at this program's level (or brings one forward). Its release is not sent either,
+// a held Escape's repeats open nothing more, and Ctrl and Shift go and come as they would. Not with Alt or the Windows
+// key held (another shortcut), nor while the assist service takes the input (the lock screen has no Task Manager).
+// The client's { t: 'taskmgr' } (the 작업 menu, the note about an elevated Task Manager) asks for the same.
+let taskOk = () => !!backend.taskManager && !backend.sinking(); // the dry run puts a stand-in here (opts.taskmgr)
+const heldNow = (c) => down.has(c) || unsentKeys.has(c);
+function taskKeys(m) {
+  if (m.t !== 'kd' || String(m.c) !== 'Escape' || !taskOk()) return false;
+  return (heldNow('ControlLeft') || heldNow('ControlRight')) && (heldNow('ShiftLeft') || heldNow('ShiftRight'))
+    && !['AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].some(heldNow) && !down.has('Escape');
+}
 
 function setMonitors(rects) { monitors = rects; }
 // Where a point of the desktop (physical pixels) is on the monitors the client knows: { d, x, y } with x, y 0..1, or null.
@@ -318,6 +336,14 @@ function handle(text) {
   const now = clock();
   if (storm.until > now && m.t !== 'mm' && m.t !== 'reset') return;
   if (stormed(m, now)) { reset(); return 'storm'; }
+  if (m.t === 'taskmgr') return taskOk() ? 'taskmgr' : undefined; // see taskKeys
+  if (taskKeys(m)) {
+    const again = unsentKeys.has('Escape'); // a repeat of the held key
+    unsentKeys.add('Escape');
+    if (again) return undefined;
+    if (dry) dry.push({ taskmgr: true });
+    return 'taskmgr';
+  }
   if (INJECTS.has(m.t)) { // a window of a program running as administrator in front: see blockedBy
     let above = blockedBy();
     const press = m.t === 'md' && BTN[m.b | 0] && !(buttonsDown & (1 << (m.b | 0)));
@@ -432,10 +458,11 @@ function tap(codes) {
 // in front (see blockedBy): `on` says whether one is (the message { t: 'front', above } sets it on the way; then() may set
 // it and call tick()), leave() whether a press at that point brings another window to the front (which then clears
 // `on`), raise() whether a press there is on such a window behind another one (which then sets `on`).
+// opts.taskmgr: whether Ctrl+Shift+Esc and { t: 'taskmgr' } open Task Manager at this level (see taskKeys); off unless given.
 function simulate(rects, msgs, then, opts = {}) {
   const saved = {
     monitors, buttonsDown, released, down: [...down], ownFrame, framePress, frameButtons, lastCaption, storm,
-    blockedBy, leaveAt, raiseAt, lostKeys: [...lostKeys], lostButtons, unsentKeys: [...unsentKeys], unsentButtons,
+    blockedBy, leaveAt, raiseAt, lostKeys: [...lostKeys], lostButtons, unsentKeys: [...unsentKeys], unsentButtons, taskOk,
   };
   dry = [];
   monitors = rects; buttonsDown = 0; released = 0; down.clear();
@@ -445,6 +472,7 @@ function simulate(rects, msgs, then, opts = {}) {
   blockedBy = () => (el.on ? { hwnd: 1, exe: 'dry-run' } : null); // never this PC's windows in a dry run
   leaveAt = (px, py) => { const ok = !!(el.leave && el.leave(px, py)); if (ok) el.on = false; return ok; };
   raiseAt = (px, py) => { const ok = !!(el.raise && el.raise(px, py)); if (ok) el.on = true; return ok; };
+  taskOk = () => !!opts.taskmgr;
   storm = { keys: new Map(), clicks: [], until: 0, last: -1e15, pause: 0 }; // the dry run's guard is its own,
   let t = 1e12;                                                              // and so is its clock
   clock = () => t;
@@ -465,7 +493,7 @@ function simulate(rects, msgs, then, opts = {}) {
     down.clear(); for (const [c, k] of saved.down) down.set(c, k);
     ownFrame = saved.ownFrame; framePress = saved.framePress; frameButtons = saved.frameButtons; lastCaption = saved.lastCaption;
     storm = saved.storm; clock = Date.now;
-    blockedBy = saved.blockedBy; leaveAt = saved.leaveAt; raiseAt = saved.raiseAt;
+    blockedBy = saved.blockedBy; leaveAt = saved.leaveAt; raiseAt = saved.raiseAt; taskOk = saved.taskOk;
     lostKeys.clear(); for (const [c, k] of saved.lostKeys) lostKeys.set(c, k);
     unsentKeys.clear(); for (const c of saved.unsentKeys) unsentKeys.add(c);
     lostButtons = saved.lostButtons; unsentButtons = saved.unsentButtons;
@@ -479,6 +507,7 @@ module.exports = {
   handle, reset, setMonitors, whereIs, target, simulate, takeReleased, isDown, MF, buttonUp, tap, stormPause, STORM,
   tick, // lets go of what was kept while a window running as administrator was in front, once none is (main's timer)
   elevatedFront: backend.elevatedFront, // that window: { hwnd, pid, exe, title, rect } or null (Windows)
+  taskManager: backend.taskManager, // Task Manager's window found, closed, minimized, brought forward (Windows; host/taskmgr.js), or null
   // From the platform module, or the neutral value. See platform/win32.js and platform/linux.js.
   viewOnlyReason: backend.viewOnlyReason, // '' when input can be injected here, else why not
   // GNOME on Wayland (platform/wayland.js): main.js hands over the Mutter remote desktop session the input goes through.

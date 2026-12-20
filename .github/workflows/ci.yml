@@ -61,6 +61,8 @@ jobs:
         run: node release/ci-run.js node release/test-report.js
       - name: The host PC restarted from the client (ARSO flags, Win32 errors, what the person is told, the pass after it)
         run: node release/ci-run.js node release/test-restart.js
+      - name: Task Manager at the host's own level (closed when elevated, started with RunAsInvoker, one at a time)
+        run: node release/ci-run.js node release/test-taskmgr.js
       - name: The host's own relay for its network (its topics only, who may come, limits, keepalive, a busy port)
         run: node release/ci-run.js node release/test-lanrelay.js
       - name: The signaling channel (chunks within ntfy's limit, the client page as one attachment, older chunks, NAT kinds)
