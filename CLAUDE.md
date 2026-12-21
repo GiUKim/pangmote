@@ -328,8 +328,12 @@ the client app instead).
   `TaskManagerWindow` (seen on this PC's Windows 10), else the first visible window of a Taskmgr.exe. The client is told
   (`taskmgr`) and says so in a toast. Isolated runs never touch the PC's Task Manager (stand-ins in `taskmgr.T`);
   `--taskmgr-check` does, on a test PC. Checked: `release/test-taskmgr.js` (14), the self-test (the dry run of the keys;
-  the note's button end to end with stand-ins; the menu). Not tried yet: RunAsInvoker on a real host with UAC on (the test
-  VMs are gone; `--taskmgr-check` is the way), Windows 11's Task Manager, a standard account.
+  the note's button end to end with stand-ins; the menu) and `--taskmgr-check` on this PC (2026-12-21, Windows 10, an
+  administrator's account with UAC on, the host at medium level): Task Manager started as at the PC came up elevated; the
+  host's way closed it (the client told `closing`) and opened one at the host's level, 15.0 s in all; with none open, one
+  at the host's level in 0.1 s. A Task Manager at the host's level that had just come up also took 13-15 s to close, so
+  the check waits as long as the host does. Not tried yet: the whole way from a real client (the keys, the menu, the
+  note's button, the toasts), Windows 11's Task Manager, a standard account.
 - **Another remote-control program connected at the same time.** In that session the host's main
   thread stalled three times (57, 71, 19 s), each stall ending when a Chrome Remote Desktop session
   to the same PC (re)connected (Windows Application log, source `chromoting`). Clicks did nothing

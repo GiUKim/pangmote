@@ -184,12 +184,15 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
     check('--taskmgr-check: an open Task Manager is replaced by one at this program\'s level (an elevated one closed first), brought to the front',
       !!first && !!r1 && r1.state === (first.above ? 'reopened' : 'front') && !!after1 && !after1.above,
       JSON.stringify({ first, r1, steps, after1 }));
-    if (after1 && !after1.above) { T.close(after1.hwnd); await until(() => !T.find(), 4000); }
+    // A Task Manager that has just come up reads its messages late, at this level too: closed with the host's own wait.
+    const shut = async (h) => { const t = Date.now(); T.close(h); const gone = await until(() => !T.find(), TM.CLOSE_WAIT); info(`the Task Manager it opened ${gone ? 'closed after ' + (Date.now() - t) + ' ms' : 'did not close'}`); };
+    if (after1 && !after1.above) await shut(after1.hwnd);
     const r2 = !T.find() ? await TM.open() : null;
+    if (r2) info(`Task Manager: ${r2.state} after ${r2.ms} ms`);
     const after2 = T.find();
     check('--taskmgr-check: with none open, Task Manager is started at this program\'s level (RunAsInvoker) and comes to the front',
       !!r2 && r2.state === 'opened' && !!after2 && !after2.above, JSON.stringify({ r2, after2 }));
-    if (after2 && !after2.above) { T.close(after2.hwnd); await until(() => !T.find(), 4000); }
+    if (after2 && !after2.above) await shut(after2.hwnd);
     const left = T.find();
     if (left) info(`a Task Manager is still open (${left.above ? 'elevated' : 'this level'}): close it by hand`);
     const pass = results.length > 0 && results.every(Boolean);
