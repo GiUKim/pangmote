@@ -140,6 +140,16 @@ contextBridge.exposeInMainWorld('hostApi', {
   restartPlan: (route) => ipcRenderer.invoke('restart-plan', route),
   restartPc: (o) => ipcRenderer.invoke('restart-pc', o),
   restartPass: () => ipcRenderer.invoke('restart-pass'),
+  // The privacy screen (host/curtain.js): this PC's monitors covered black while a client controls it.
+  curtain: {
+    info: () => ipcRenderer.invoke('curtain-info'), // { no ('' = this PC can have it, 'os', 'old'), allowed, on }
+    allow: (on) => ipcRenderer.invoke('curtain-allow', on), // the switch in this window
+    set: (on, who) => ipcRenderer.invoke('curtain-set', on, who), // the client asks -> { ok, on, why }
+    session: (who) => ipcRenderer.send('curtain-session', who), // a session begins
+    ended: (who, deliberate) => ipcRenderer.send('curtain-ended', who, deliberate), // a session ended
+    onChange: (fn) => ipcRenderer.on('curtain', (_e, o) => fn(o || {})), // { on, why }
+    onAllowed: (fn) => ipcRenderer.on('curtain-allowed', (_e, on) => fn(!!on)),
+  },
   nativeCapture: () => !!capturer(),
   nativeWhy: () => { capturer(); return libWhy; }, // why there is no native capturer ('' when there is one)
   nativeOpen: () => { const c = capturer(); return c && c.openCount ? c.openCount() : -1; }, // X11: capturers not let go yet (the self-test)

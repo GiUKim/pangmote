@@ -37,6 +37,7 @@
   #actMenu small { color: #8b94a1; font-size: 12px; white-space: nowrap; }
   #actMenu hr { border: 0; border-top: 1px solid #2c333d; margin: 4px 2px; }
   #actMenu button:disabled { color: #6b7380; cursor: default; background: transparent; }
+  #curBadge { background: #173a2a; color: #7ee2a8; border-color: #245c41; }
   #ask { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10, 12, 15, .86); z-index: 8; }
   #ask .code { font: 600 30px/1.2 Consolas, monospace; letter-spacing: .2em; color: #fff; margin: 6px 0 2px; }
   #ask input { font: 18px Consolas, monospace; width: 9em; padding: 6px 8px; border-radius: 6px; border: 1px solid #3a4350; background: #0e1014; color: #fff; letter-spacing: .1em; }
@@ -120,7 +121,8 @@
   <button id="spread" class="deskOnly" title="이 PC의 모니터마다 호스트 모니터를 하나씩, 좌우 순서를 맞춰 펼칩니다" data-i18n-title data-i18n>모니터에 펼치기</button>
   <button id="arrBtn" class="deskOnly" title="어느 호스트 모니터를 이 PC의 어느 모니터에 띄울지 끌어다 놓아 정합니다" data-i18n-title data-i18n>모니터 배치</button>
   <button id="fs" title="전체화면에서는 Alt+Tab, Win 키 등도 원격으로 전달됩니다" data-i18n-title data-i18n>전체화면</button>
-  <button id="actBtn" style="display:none" aria-haspopup="menu" title="이 PC가 가져가는 키를 호스트에 보내기, 호스트 PC 다시 시작" data-i18n-title data-i18n>작업 ▾</button>
+  <button id="actBtn" style="display:none" aria-haspopup="menu" title="프라이버시 보호, 이 PC가 가져가는 키를 호스트에 보내기, 호스트 PC 다시 시작" data-i18n-title data-i18n>작업 ▾</button>
+  <button id="curBadge" style="display:none" title="호스트 PC의 모니터를 검게 가리고 있습니다. 누르면 풉니다" data-i18n-title data-i18n>● 화면 가림</button>
   <select id="fit" class="deskOnly" title="이 창의 표시 방식" data-i18n-title>
     <option value="fit" data-i18n>화면에 맞춤</option>
     <option value="1:1" data-i18n>원본 크기 (1:1)</option>
@@ -293,7 +295,7 @@ I18N.apply(document, tr);
 // (the self-test's picture of the phone layout).
 const TOUCH = matchMedia('(pointer: coarse)').matches || hash.has('touch');
 if (TOUCH) document.documentElement.classList.add('touch');
-const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'taskmgr', 'restartq', 'restart']);
+const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'taskmgr', 'restartq', 'restart', 'curtain']);
 const CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help']);
 const HINT = 'Ctrl+Alt+←/→ 모니터 전환 · ↑ 전체 보기 · ↓ 원본 크기 · Enter 전체화면 끝내기'; // tr(HINT) where shown
 
@@ -3323,6 +3325,7 @@ function onHostMessage(data) {
   else if (m.t === 'ime') imeNote(m); // a Korean key cannot work on the host: why, and what fixes it
   else if (m.t === 'elev') gotElev(m); // a window running as administrator in front on the host keeps input out
   else if (m.t === 'taskmgr') gotTaskmgr(m); // Task Manager opened at the host's level for this client
+  else if (m.t === 'curtain') gotCurtain(m); // the privacy screen: what it can do, and every change
   // The host's own relay on this network, told once this connection was seen to run on that network (host.js lanPath):
   // the client app keeps the addresses for this PC of its list, and its next connection tries them first.
   else if (m.t === 'lan') { if (shell && typeof shell.lanLearned === 'function' && Array.isArray(m.addrs)) Promise.resolve(shell.lanLearned(m.addrs.filter((a) => typeof a === 'string').slice(0, 4).map((a) => a.slice(0, 80)))).catch(() => {}); }
@@ -3666,6 +3669,14 @@ const actOpen = () => $('actMenu').style.display === 'block' || $('restartDlg').
 function actShow() { $('actBtn').style.display = !READONLY && ACT_KEYS[hostOs()] ? '' : 'none'; }
 function actItems() {
   const items = [], os = hostOs();
+  // The privacy screen (host/curtain.js): shown where the host can have it at all (Windows for now).
+  const c = hostCurtain;
+  if (c && c.no !== 'os') {
+    const hint = c.on ? tr('켜짐') : c.no === 'via' ? tr('1회용 코드 접속에서는 쓸 수 없음') : c.no ? tr('이 호스트에서는 쓸 수 없음') : !c.allowed ? tr('호스트 PC에서 허용 필요') : tr('꺼짐');
+    items.push({ label: (c.on ? '✓ ' : '') + tr('프라이버시 보호'), hint, disabled: !c.on && (!c.can || !c.allowed),
+      title: c.on ? tr('호스트 PC의 모니터를 검게 가리고 있습니다. 누르면 풉니다') : !c.allowed && c.can ? tr('호스트 창의 "프라이버시 보호"를 그 PC 앞에서 켜야 쓸 수 있습니다') : tr('호스트 PC의 모니터를 검게 가려, 그 PC 앞에서는 원격 조종하는 모습이 보이지 않게 합니다'),
+      run: () => setCurtain(!c.on) }, { sep: true });
+  }
   if (os === 'windows') {
     const live = !!(hostLockLive && hostLockLive.input);
     items.push({ label: 'Ctrl+Alt+Del', hint: live ? tr('잠금 화면') : tr('잠금 화면에서만'), disabled: !live, run: () => { send({ t: 'sas' }); toast(mainView, tr('Ctrl+Alt+Del을 보냈습니다'), 1500); } });
@@ -3674,6 +3685,43 @@ function actItems() {
   if (os === 'windows') items.push({ sep: true }, { label: tr('호스트 PC 다시 시작…'), run: openRestart });
   return items;
 }
+// ---- the privacy screen (프라이버시 보호; host/curtain.js) ------------------------------------------------------------
+// The host's monitors covered black while this page controls it; the picture here stays as it is. Only a session on the
+// key or a device token, only when the person at the host allowed it there, and anyone at the host lifts it with the
+// mouse or the keyboard. The host says what it can do when the channel opens and at every change; a toast says what
+// changed, and the badge in the bar shows it is on (pressed, it lifts it). Not asked again by itself after a
+// reconnect that found it gone (the host keeps it for this client through a short loss).
+let hostCurtain = null; // { can, no, allowed, on } from the host; null: a host without it
+const CURTAIN_OFF = {
+  remote: () => tr('호스트 PC의 화면 가리기를 풀었습니다.'),
+  local: () => tr('호스트 PC 앞에서 마우스나 키보드를 써서 화면 가리기가 풀렸습니다.'),
+  setting: () => tr('호스트 PC에서 프라이버시 보호 허용을 꺼서 화면 가리기가 풀렸습니다.'),
+};
+const CURTAIN_FAIL = {
+  denied: () => tr('호스트 창의 "프라이버시 보호"를 그 PC 앞에서 켜야 쓸 수 있습니다'),
+  via: () => tr('1회용 코드로 접속했을 때는 쓸 수 없습니다.'),
+  old: () => tr('호스트 PC의 Windows가 오래되어 쓸 수 없습니다 (Windows 10 버전 2004 이상).'),
+};
+function setCurtain(on) {
+  if (READONLY) return;
+  send({ t: 'curtain', on: !!on });
+  if (mainView.panes[0]) mainView.panes[0].video.focus();
+}
+function gotCurtain(m) {
+  const was = !!(hostCurtain && hostCurtain.on);
+  hostCurtain = { can: !!m.can, no: String(m.no || '').slice(0, 10), allowed: !!m.allowed, on: !!m.on };
+  const why = String(m.why || '');
+  let say = '';
+  if (hostCurtain.on && !was) say = tr('호스트 PC의 모니터를 검게 가렸습니다. 호스트 PC 앞에서 마우스나 키보드를 쓰면 풀립니다.');
+  else if (!hostCurtain.on && was) say = CURTAIN_OFF[why] ? CURTAIN_OFF[why]() : !why && !m.req ? tr('연결이 끊긴 사이 호스트 PC의 화면 가리기가 풀렸습니다.') : tr('호스트 PC의 화면 가리기가 풀렸습니다.');
+  else if (m.req && !m.ok && !hostCurtain.on) say = CURTAIN_FAIL[why] ? CURTAIN_FAIL[why]() : tr('호스트 PC의 화면을 가리지 못했습니다.');
+  if (say) toast(mainView, say, 6000);
+  const prev = window.__rd.curtain || {};
+  window.__rd.curtain = { ...hostCurtain, why, said: say, n: (prev.n || 0) + 1, says: [...(prev.says || []), ...(say ? [say] : [])].slice(-20) };
+  $('curBadge').style.display = hostCurtain.on ? '' : 'none';
+  if ($('actMenu').style.display === 'block') actMenu(true);
+}
+$('curBadge').onclick = () => setCurtain(false);
 // A request of the menu's own (Task Manager); the picture has the keys again after.
 function askHost(msg) {
   if (READONLY) return;
@@ -3699,6 +3747,7 @@ function actMenu(show) {
     name.textContent = it.label;
     b.append(name);
     if (it.hint) { const h = document.createElement('small'); h.textContent = it.hint; b.append(h); }
+    if (it.title) b.title = it.title;
     b.disabled = !!it.disabled;
     b.onclick = (e) => { e.stopPropagation(); if (it.disabled) return; actMenu(false); it.run(); };
     menu.append(b);

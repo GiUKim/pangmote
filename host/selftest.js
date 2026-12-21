@@ -545,8 +545,8 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         out.shownOnHover = [...document.styleSheets].some((sh) => [...sh.cssRules].some((r) => (r.selectorText || '').includes('#logCard:hover #logCopy')));
         let got = null;
         copyLog = (text) => { got = text; return Promise.resolve(true); };
+        const all = document.getElementById('log').textContent; // read in the click's own tick: a line may come in after it
         b.click(); await wait(50);
-        const all = document.getElementById('log').textContent;
         out.copiedAll = all.length > 0 && got === all;
         out.saysCopied = b.textContent === t('복사됨') && look().opacity === '1';
         copyLog = () => Promise.resolve(false);
@@ -720,13 +720,14 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
           out.restart = out.labels.includes(tr('호스트 PC 다시 시작…'));
           if (hostOs() === 'windows') {
             hostLockLive = null;
-            out.cadOff = { disabled: items()[0].disabled, sent: press('Ctrl+Alt+Del') };
+            const cad = () => items().find((x) => x.firstChild.textContent === 'Ctrl+Alt+Del');
+            out.cadOff = { disabled: cad().disabled, sent: press('Ctrl+Alt+Del') };
             out.combo = press('Ctrl+Shift+Esc');
             out.closed = menu.style.display === 'none';
             out.win = press('Win');
             out.snip = press('Win+Shift+S');
             hostLockLive = { d: 0, ds: [0], input: true };
-            out.cadOn = { disabled: (btn.click(), items()[0].disabled), sent: press('Ctrl+Alt+Del') };
+            out.cadOn = { disabled: (btn.click(), cad().disabled), sent: press('Ctrl+Alt+Del') };
           } else if (hostOs() === 'linux') {
             out.combo = press('Ctrl+Alt+T');
             out.closed = menu.style.display === 'none';
@@ -794,6 +795,138 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         check('Task Manager at the host\'s own level: the note about an elevated one offers to open it again (Task Manager only, a Windows host, not the view-only page); the host closes the elevated one (the client told it is closing while that lasts), starts one at its own level (RunAsInvoker) and brings it forward; the client is told',
           ok, JSON.stringify({ platform: process.platform, roSend, roDid, ...p, did: world.did }));
       } finally { Object.assign(T, saved); }
+    }
+
+    // The privacy screen (프라이버시 보호; host/curtain.js), end to end with the stand-in for its helper (main.js keeps it
+    // as curtain.T.helper: an isolated run never covers this PC's screens). The view-only page sends nothing; lifted for
+    // the check, the 작업 menu has it first, greyed out until the person at the host allows it; asked anyway, the host
+    // says why. Allowed in the host window's card, it goes on from the menu (every monitor to the helper, the badge, the
+    // card's state), and goes when the person at the host uses the mouse or the keyboard (acted out), from the badge,
+    // and when the host window's setting goes off; each change in the access log and the host's log. A host that cannot
+    // have it (not Windows) shows no card and the menu no item.
+    {
+      const CU = require('./curtain');
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const hjs = (code) => hostWin.webContents.executeJavaScript(code);
+      const t0 = Date.now();
+      const no = CU.unsupported();
+      const first = await js(`window.__rd.curtain || null`);
+      const card = await hjs(`document.getElementById('cur').style.display`);
+      if (no) {
+        const m = await js(`(() => { const ro0 = READONLY; READONLY = false; try { actShow(); return actItems().some((it) => it.label && it.label.includes(tr('프라이버시 보호'))); } finally { READONLY = ro0; actShow(); } })()`);
+        check('the privacy screen: a host that cannot have it says so to the client (' + no + '); no card in the host window where it is not Windows; the menu has no item for it there',
+          first && !first.can && first.no === no && card === (no === 'os' ? 'none' : '') && (no === 'os' ? !m : true), JSON.stringify({ first, card, item: m }));
+      } else if (process.argv.includes('--curtain-check')) {
+        // --curtain-check (a test PC: the real black windows cover its monitors for some seconds, the system cursors
+        // hidden meanwhile): the real helper (curtain-win.js) through the whole way. It covers every monitor where Windows
+        // has it, the capture exclusion on each, and the client's picture still shows the desktop (the picture before and
+        // during compared: the counters in the corners aside, nothing changes). --curtain-wait=<s> then waits that long for
+        // input at the PC (a person's, or QEMU's own mouse and keyboard on a test VM: nothing is injected here), which
+        // must lift it as such; without it the badge lifts it.
+        const waitArg = process.argv.find((x) => x.startsWith('--curtain-wait='));
+        const waitLocal = waitArg ? Math.max(1, Number(waitArg.split('=')[1]) || 0) * 1000 : 0;
+        const pageJs = (body) => js(`(async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const until = async (f, n = 80) => { for (let i = 0; i < n && !f(); i++) await wait(100); return !!f(); };
+          const item = () => { actShow(); actMenu(true); return [...$('actMenu').querySelectorAll('button')].find((b) => b.firstChild.textContent.endsWith(tr('프라이버시 보호'))); };
+          const ro0 = READONLY; READONLY = false;
+          try { ${body} } finally { READONLY = ro0; actMenu(false); actShow(); }
+        })()`);
+        // The shown picture, 160x90, as brightness.
+        const shot = () => js(`(() => {
+          const v = mainView.panes[0] && mainView.panes[0].video;
+          if (!v || !v.videoWidth) return null;
+          const c = document.createElement('canvas'); c.width = 160; c.height = 90;
+          const g = c.getContext('2d'); g.drawImage(v, 0, 0, 160, 90);
+          const d = g.getImageData(0, 0, 160, 90).data, out = [];
+          for (let i = 0; i < d.length; i += 4) out.push(Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]));
+          return out;
+        })()`);
+        // On a locked PC the picture stands still anyway (and the screen shows the lock screen): nothing to compare.
+        const lockedNow = require('electron').powerMonitor.getSystemIdleState(1) === 'locked';
+        await hjs(`document.getElementById('curOn').click(); 1`);
+        await pageJs(`await until(() => window.__rd.curtain.allowed); return 1;`);
+        await wait(1000);
+        const before = await shot();
+        const on = await pageJs(`item().click(); await until(() => window.__rd.curtain.on); return { ...window.__rd.curtain };`);
+        await wait(2000);
+        const during = await shot();
+        const rep = CU.state().report || {};
+        const want = screen.getAllDisplays().map((d) => { const r = screen.dipToScreenRect(null, d.bounds); return [r.x, r.y, r.width, r.height]; });
+        const key = (a) => JSON.stringify([...(a || [])].map((r) => r.join(',')).sort());
+        const mean = (a) => (a ? a.reduce((s, x) => s + x, 0) / a.length : 0);
+        const changed = before && during ? before.filter((x, i) => Math.abs(x - during[i]) > 40).length / before.length : 1;
+        let lift = null;
+        if (waitLocal) {
+          info(`--curtain-check: the screens are covered; waiting ${waitLocal / 1000} s for the mouse or a key at this PC`);
+          const tw = Date.now();
+          lift = await pageJs(`await until(() => !window.__rd.curtain.on, ${Math.ceil(waitLocal / 100)}); return { ...window.__rd.curtain };`);
+          lift.after = Date.now() - tw; // ms from that line to the lift
+        }
+        const off = await pageJs(`if (window.__rd.curtain.on) { $('curBadge').click(); await until(() => !window.__rd.curtain.on); } return { ...window.__rd.curtain, badge: $('curBadge').style.display !== 'none' };`);
+        await hjs(`document.getElementById('curOn').click(); 1`);
+        check('--curtain-check: the real helper covers every monitor where Windows has it, each left out of the capture, and the client\'s picture still shows the desktop (unchanged but for the counters)',
+          on.on && rep.n === want.length && Array.isArray(rep.aff) && rep.aff.every((x) => x === 0x11) && key(rep.placed) === key(want)
+          && !lockedNow && mean(before) > 8 && changed < 0.05 && !off.on && !off.badge,
+          JSON.stringify({ lockedNow, on, rep, want, before: Math.round(mean(before)), during: Math.round(mean(during)), changed: Math.round(changed * 1000) / 1000, off }));
+        if (waitLocal) check('--curtain-check: input at the PC lifts it, and the client is told so', lift && !lift.on && lift.why === 'local', JSON.stringify(lift));
+      } else {
+        CU.T.helper = null;
+        const roN = await js(`(async () => { const n = window.__rd.curtain ? window.__rd.curtain.n : 0; send({ t: 'curtain', on: true }); await new Promise((r) => setTimeout(r, 500)); return (window.__rd.curtain ? window.__rd.curtain.n : 0) - n; })()`);
+        const roHelper = CU.T.helper;
+        // The page's side: the menu, a request refused, then (once allowed) on from the menu, and the badge.
+        const pageJs = (body) => js(`(async () => {
+          const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          const until = async (f, n = 60) => { for (let i = 0; i < n && !f(); i++) await wait(100); return !!f(); };
+          const item = () => { actShow(); actMenu(true); return [...$('actMenu').querySelectorAll('button')].find((b) => b.firstChild.textContent.endsWith(tr('프라이버시 보호'))); };
+          const ro0 = READONLY; READONLY = false;
+          try { ${body} } finally { READONLY = ro0; actMenu(false); actShow(); }
+        })()`);
+        const a = await pageJs(`
+          const b = item();
+          const out = { first: !!b && b === $('actMenu').querySelector('button'), disabled: !!b && b.disabled, hint: b ? b.textContent : '', title: b ? b.title : '' };
+          actMenu(false);
+          const n0 = window.__rd.curtain.n;
+          send({ t: 'curtain', on: true });
+          await until(() => window.__rd.curtain.n > n0);
+          out.denied = { ...window.__rd.curtain };
+          return out;`);
+        // Allowed at the host (the card's switch); the client hears it.
+        await hjs(`document.getElementById('curOn').click(); 1`);
+        const allowed = await pageJs(`await until(() => window.__rd.curtain.allowed); const b = item(); return { allowed: window.__rd.curtain.allowed, disabled: !!b && b.disabled, hint: b ? b.textContent : '' };`);
+        const cardOn = await hjs(`(async () => { await new Promise((r) => setTimeout(r, 300)); return { checked: document.getElementById('curOn').getAttribute('aria-checked'), state: document.getElementById('curState').textContent }; })()`);
+        // On from the menu.
+        const on1 = await pageJs(`item().click(); await until(() => window.__rd.curtain.on); return { ...window.__rd.curtain, badge: $('curBadge').style.display !== 'none' };`);
+        const h = CU.T.helper;
+        const ons = h ? h.calls.filter((c) => c.c === 'on') : [];
+        const cardShown = await hjs(`(async () => { await new Promise((r) => setTimeout(r, 300)); return document.getElementById('curState').textContent; })()`);
+        // A key at the PC (acted out): it goes, the client is told why.
+        if (h) h.local('key');
+        const local = await pageJs(`await until(() => !window.__rd.curtain.on); return { ...window.__rd.curtain, badge: $('curBadge').style.display !== 'none' };`);
+        // On again; the badge lifts it.
+        const badge = await pageJs(`item().click(); await until(() => window.__rd.curtain.on); $('curBadge').click(); await until(() => !window.__rd.curtain.on); return { ...window.__rd.curtain, badge: $('curBadge').style.display !== 'none' };`);
+        // On again; the host window's setting off lifts it and greys the item out again.
+        await pageJs(`item().click(); await until(() => window.__rd.curtain.on); return 1;`);
+        await hjs(`document.getElementById('curOn').click(); 1`);
+        const setting = await pageJs(`await until(() => !window.__rd.curtain.on && !window.__rd.curtain.allowed); const b = item(); return { ...window.__rd.curtain, disabled: !!b && b.disabled };`);
+        await wait(300);
+        const acc = accessLog.read(80).filter((e) => e.t >= t0 && e.ev === 'curtain').sort((x, y) => x.t - y.t).map((e) => (e.on ? 'on' : 'off:' + e.how)).join(' ');
+        // One toast per change, each saying why (none saying it went while the connection was lost).
+        const says = (setting.says || []).slice(-7);
+        const toasts = [/그 PC 앞에서 켜야/, /검게 가렸습니다/, /마우스나 키보드를 써서/, /검게 가렸습니다/, /화면 가리기를 풀었습니다/, /검게 가렸습니다/, /허용을 꺼서/];
+        const logged = await hjs(`(() => { const t = document.getElementById('log').textContent; return t.includes('원격에서 이 PC의 모니터를 검게 가렸습니다') && t.includes('프라이버시 보호를 풀었습니다: 이 PC 앞에서 마우스나 키보드를 씀'); })()`);
+        const nDisplays = screen.getAllDisplays().length;
+        check('the privacy screen: the view-only page sends nothing; the 작업 menu has it first, greyed out until allowed at the host (asked anyway: refused, the page says why); allowed in the host window\'s card, on from the menu (every monitor to the helper, the badge, the card\'s state); lifted by a key at the PC (acted out), by the badge and by the setting going off, the client told why each time; the access log and the host\'s log have it',
+          roN === 0 && !roHelper && first && first.can && !first.allowed && !first.on && card === ''
+          && a.first && a.disabled && a.hint.includes('호스트 PC에서 허용 필요') && a.denied.why === 'denied'
+          && allowed.allowed && !allowed.disabled && cardOn.checked === 'true' && cardOn.state === '켜짐'
+          && on1.on && on1.badge && ons.length === 1 && ons[0].rects.length === nDisplays && cardShown === '켜짐 · 지금 화면을 가리는 중'
+          && !local.on && !local.badge && local.why === 'local' && !badge.on && !badge.badge && badge.why === 'remote'
+          && !setting.on && !setting.allowed && setting.disabled
+          && (setting.says || []).length >= 7 && says.every((x, i) => toasts[i].test(x)) && !(setting.says || []).some((x) => /연결이 끊긴/.test(x))
+          && acc === 'on off:local on off:remote on off:setting' && logged,
+          JSON.stringify({ roN, roHelper: !!roHelper, first, card, a, allowed, cardOn, on1, ons: ons.map((c) => c.rects), nDisplays, cardShown, local: local.why, badge: badge.why, setting: { ...setting, says: undefined }, says, acc, logged }));
+      }
     }
 
     // --soak=<minutes>: a long session instead of the rest, to find what grows (no input injected).
@@ -2568,6 +2701,11 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         const cq = await card(), titleQ = await hjs(`document.getElementById('askTitle').textContent`);
         await hjs(`document.getElementById('askYes').click()`);
         let [inQ, bq] = await q1.guntil((x) => x.state === 'connected' && x.frames > 10, 30);
+        // The privacy screen is not offered to a page on a one-time code (curtain.js: key and device sessions only).
+        const curNo = require('./curtain').unsupported();
+        let curQ = null;
+        for (let i = 0; i < 20 && !curQ; i++) { curQ = await q1.g('window.__rd.curtain || null').catch(() => null); if (!curQ) await sleep(500); }
+        check('the privacy screen is not offered to a page on a one-time code (the host tells it why)', !!curQ && !curQ.can && curQ.no === (curNo || 'via'), JSON.stringify(curQ));
         const q2 = await page(code);
         let [usedQ, uq] = await q2.guntil((x) => x.denied === 'used', 25);
         await q2.close();

@@ -11,6 +11,7 @@ const autostart = require('./autostart'); // the installed app at sign-in: the h
 const comeback = require('./comeback'); // whether a restart Windows plans brings this host back (ARSO)
 const pcRestart = require('./restart'); // the host PC restarted from the client, signing in by itself after (ARSO)
 const taskmgr = require('./taskmgr'); // Task Manager opened at this program's level for the client (Windows)
+const curtain = require('./curtain'); // the privacy screen: this PC's monitors covered black while a client controls it (see curtain.js)
 const shellswap = require('./shellswap'); // the installed app's shell replaced by a newer package (see shellswap.js)
 const Devices = require('./devices'); // client apps with a token of their own instead of the access key (see devices.js)
 const AccessLog = require('./accesslog'); // what came to this host, kept on this PC (see accesslog.js)
@@ -105,6 +106,8 @@ const DEFAULTS = {
   lanFrom: [],          // ranges (CIDR) that may reach that relay besides the private ones and this PC's own subnets
   lanMode: 'auto',      // a session on the local network: H.264 from the graphics card, its images handed over on the card
                         // (Windows, host.js "same-network mode") | 'off': as any other session
+  curtainAllow: false,  // the privacy screen (curtain.js): a client on the key or a device token may cover this PC's monitors
+                        // black; set here only, never during a remote session (main.js 'curtain-allow')
 };
 const CLIP_MAX = 60000;
 
@@ -170,6 +173,13 @@ function stopInputGuard() {
 }
 
 let cursorGuard = null;
+// Hidden while the page wants it (the engine's capture paints the pointer into the video) or the privacy screen is up
+// (the pointer would move over the black): each sets its own want.
+const cursorWants = { page: false, curtain: false };
+function wantCursorsHidden(who, on) {
+  cursorWants[who] = !!on;
+  setCursorsHidden(cursorWants.page || cursorWants.curtain);
+}
 function setCursorsHidden(on) {
   if (on === cursorsHidden) return;
   if (on && !input.hidesCursors) return; // only Windows can swap the system cursors; elsewhere the engine's video keeps the pointer
@@ -666,7 +676,8 @@ function pageGone() {
   mutterLater(); // GNOME on Wayland: its screen cast too, a minute later
   try { assist.stop(); } catch (e) { console.error('assist stop', e); } // before the reset: it lets go of input's sink
   try { input.reset(); } catch (e) { console.error('input reset', e); }
-  try { setCursorsHidden(false); } catch (e) { console.error('cursor restore', e); }
+  try { curtain.lift('gone', 'the host page went away'); } catch (e) { console.error('curtain', e); }
+  try { cursorWants.page = cursorWants.curtain = false; setCursorsHidden(false); } catch (e) { console.error('cursor restore', e); }
   closeDragFiles(null);
   for (const gid of [...puts.keys()]) putAbort(gid).catch(() => {});
   setTray(false);
@@ -1560,7 +1571,7 @@ else {
     // a quit nobody planned) shows where it came from.
     if (quitKind) console.log(`[host] quitting (${quitKind}: ${quitWhy})`);
     else console.log('[host] quitting (not named: a restart is expected)\n' + String(new Error('quit called from').stack).split('\n').slice(1, 8).join('\n'));
-    quitting = true; markQuit(); assist.stop(); input.reset(); setCursorsHidden(false); clearKeyClip(); runningMark(false); stopInputGuard();
+    quitting = true; markQuit(); assist.stop(); input.reset(); try { curtain.stop(); } catch {} setCursorsHidden(false); clearKeyClip(); runningMark(false); stopInputGuard();
   });
   process.on('exit', () => { if (cursorsHidden) input.restoreCursors(); });
   app.whenReady().then(async () => {
@@ -1704,7 +1715,7 @@ else {
     ipcMain.handle('put-end', guard('put end', (_e, fid) => putEnd(fid), false));
     ipcMain.handle('put-done', guard('put done', (_e, gid, at, mode) => putDone(gid, at, mode), { how: 'none', why: 'error' }));
     ipcMain.handle('put-abort', guard('put abort', (_e, gid) => putAbort(gid), false));
-    ipcMain.handle('cursor-hide', (_e, on) => timed('cursor-hide', () => { try { setCursorsHidden(!!on && !!cfg.hideHostCursor); } catch (e) { console.error('cursor hide', e); } return cursorsHidden; }));
+    ipcMain.handle('cursor-hide', (_e, on) => timed('cursor-hide', () => { try { wantCursorsHidden('page', !!on && !!cfg.hideHostCursor); } catch (e) { console.error('cursor hide', e); } return cursorsHidden; }));
     // Only touch the clipboard when its content actually changed.
     ipcMain.handle('clip-read', async (_e, lastSeq) => {
       if (!cfg.clipboard) return { seq: 0 };
@@ -1774,6 +1785,70 @@ else {
       return r;
     });
     ipcMain.handle('restart-pass', () => pcRestart.passTake(passFile()));
+    // ---- the privacy screen (host/curtain.js, curtain-win.js) ----------------------------------------------------
+    // A client on the key or a device token covers this PC's monitors black while it controls it, when the person here
+    // allowed it (curtainAllow: turned on here only, never during a remote session). Any real input at this PC lifts it.
+    // An isolated run never covers this PC's screens: a stand-in answers (the self-test reads curtain.T.helper), unless
+    // --curtain-check asks for the real windows (a test PC).
+    const CURTAIN_CHECK = SELFTEST && process.argv.includes('--curtain-check');
+    Object.assign(curtain.T, {
+      rects: () => screen.getAllDisplays().map(physicalRect),
+      allowed: () => !!cfg.curtainAllow,
+      live: () => sessionLive,
+      cursors: (hide) => { if (!ISOLATED || CURTAIN_CHECK) try { wantCursorsHidden('curtain', hide); } catch (e) { console.error('curtain cursors', e); } },
+      spawn: () => {
+        if (ISOLATED && !CURTAIN_CHECK) return (curtain.T.helper = curtain.standIn());
+        const { spawn } = require('child_process');
+        // This program as Node, attached: the job object Node puts its children in ends it with this process, and its
+        // stdin closing ends it too.
+        const c = spawn(process.execPath, [path.join(__dirname, 'curtain-win.js')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+        let buf = '', onMsg = () => {}, onExit = () => {};
+        c.stdout.setEncoding('utf8');
+        c.stdout.on('data', (d) => {
+          buf += d;
+          let i;
+          while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); try { onMsg(JSON.parse(line)); } catch {} }
+        });
+        c.stderr.setEncoding('utf8');
+        c.stderr.on('data', (d) => console.log('[host] privacy screen helper: ' + String(d).trim().slice(0, 500)));
+        c.on('exit', (code) => onExit(code));
+        c.on('error', (e) => { console.log('[host] privacy screen helper: ' + e.message); onExit(-1); });
+        c.stdin.on('error', () => {});
+        return (curtain.T.helper = {
+          send: (o) => { try { c.stdin.write(JSON.stringify(o) + '\n'); } catch {} },
+          onMessage: (fn) => { onMsg = fn; }, onExit: (fn) => { onExit = fn; },
+          kill: () => { try { c.stdin.end(); } catch {} setTimeout(() => { try { c.kill(); } catch {} }, 2000).unref(); },
+        });
+      },
+    });
+    const curtainInfo = () => ({ no: curtain.unsupported(), allowed: !!cfg.curtainAllow, on: curtain.isOn() });
+    // Every change in the access log, the host window's log (the page) and to the client (the page tells it).
+    curtain.onChange((o) => {
+      const w = o.who || {};
+      try { accessLog.add({ ev: 'curtain', via: w.via, dev: w.dev, name: w.name, relay: w.relay, on: !!o.on, how: o.on ? '' : o.why }); } catch {}
+      if (win && !win.isDestroyed()) win.webContents.send('curtain', { on: !!o.on, why: o.why || '' });
+    });
+    ipcMain.handle('curtain-info', curtainInfo);
+    // The switch in the host window: on only here (not during a remote session nor a moment after), off always (and the
+    // curtain up now goes).
+    ipcMain.handle('curtain-allow', async (_e, on) => {
+      on = !!on;
+      if (on && curtain.unsupported()) return { ...curtainInfo(), ok: false, why: curtain.unsupported() };
+      if (on && remoteNow() && !ISOLATED) return { ...curtainInfo(), ok: false, why: 'remote' };
+      const before = { ...savedCfg }, had = cfg.curtainAllow;
+      cfg.curtainAllow = savedCfg.curtainAllow = on;
+      if (!ISOLATED) {
+        try { await saveConfig(cfg.key); } catch (e) { savedCfg = before; cfg.curtainAllow = had; return { ...curtainInfo(), ok: false, why: e.message }; }
+      }
+      console.log(`[host] privacy screen ${on ? 'allowed' : 'not allowed'} at this PC`);
+      if (!on) curtain.lift('setting', 'not allowed any more');
+      if (win && !win.isDestroyed()) win.webContents.send('curtain-allowed', !!cfg.curtainAllow);
+      return { ...curtainInfo(), ok: true };
+    });
+    // The page: the client asks (who: the session's owner and route), a session begins or ends.
+    ipcMain.handle('curtain-set', (_e, on, who) => curtain.set(!!on, who && typeof who === 'object' ? who : {}));
+    ipcMain.on('curtain-session', (_e, who) => curtain.session(who && typeof who === 'object' ? who : {}));
+    ipcMain.on('curtain-ended', (_e, who, deliberate) => curtain.ended(who && typeof who === 'object' ? who : {}, !!deliberate));
     // Updates of the installed app (see updateInfo above). A required update restarts the host by
     // itself: not in the middle of a remote session (the shell waits for it to end, half an hour at most).
     ipcMain.handle('update-status', updateInfo);
@@ -2039,7 +2114,7 @@ else {
     const displaysChanged = () => {
       forgetSources();
       clearTimeout(displayTimer);
-      displayTimer = setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('displays-changed'); }, 1500);
+      displayTimer = setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('displays-changed'); curtain.displays(); }, 1500);
     };
     screen.on('display-added', displaysChanged);
     screen.on('display-removed', displaysChanged);

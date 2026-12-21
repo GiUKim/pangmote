@@ -334,6 +334,57 @@ the client app instead).
   at the host's level in 0.1 s. A Task Manager at the host's level that had just come up also took 13-15 s to close, so
   the check waits as long as the host does. Not tried yet: the whole way from a real client (the keys, the menu, the
   note's button, the toasts), Windows 11's Task Manager, a standard account.
+- **The privacy screen** (`host/curtain.js`, `host/curtain-win.js`; 2026-12-21, the user's go-ahead after the feasibility
+  tests in both test VMs, on their conditions: never on a one-time code, allowed at the PC only and off by default, any
+  real input at the PC lifts it as a screen saver, gone with the session (a grace for a lost one), logged, Windows first and
+  Linux only after a test on real screens). The 작업 menu's 프라이버시 보호 covers every monitor of a Windows host with black
+  while the client keeps its picture; the person at the host sees a black screen, as if it were off.
+  - How: a helper (this program as Node, `curtain-win.js`, attached, so Node's job object ends it with the host, and its
+    stdin closing ends it too) puts up one window per monitor of a class of its own (`DefWindowProcW` itself as the window
+    procedure, the black stock brush: no JavaScript runs for it), WS_POPUP, ex TOPMOST|TRANSPARENT|TOOLWINDOW|LAYERED|
+    NOACTIVATE, alpha 255, and `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`, read back before it is shown (else it puts
+    nothing up: `fail`). Desktop Duplication, GDI and the engine's capturer leave such windows out, so the host's picture is
+    the desktop under them; clicks go through. Windows 10 2004 (build 19041) and later (`unsupported` 'old' before, 'os'
+    elsewhere for now). Topmost again every 250 ms (wins back from an elevated topmost window; UIPI does not stop that). The
+    rectangles are main's physical ones (`physicalRect`), the helper per-monitor DPI aware; new ones when the displays change.
+    The system cursors are hidden meanwhile (`wantCursorsHidden('curtain')`), as for a session.
+  - What still shows on the screen (measured with QEMU's screendump as the monitor, both VMs): what Windows draws above every
+    topmost window: the Start menu, the taskbar once used, the action centre and quick settings, widgets, Alt+Tab; the lock
+    screen and UAC (the secure desktop); a program's own cursor. Tried and not taken: windows made with UpdateLayeredWindow
+    (Windows 10 refuses them the exclusion), an Electron window with content protection (invisible on Windows 10, the taskbar
+    above it on 11), the Magnification API's full-screen colour effect (the capture is black too).
+  - Lifted by input at the PC: raw input (`RegisterRawInputDevices` with `RIDEV_INPUTSINK` on a hidden window of the
+    helper) of mice, keyboards, touchpads, touch screens and pens. What the host injects (`SendInput`) comes with no device
+    and does not count, nor does the assist service's. A relative mouse needs 4 counts within 0.5 s (a desk's shake does
+    not lift it), an absolute one (a VM's tablet, another remote tool's) a move of more than 64 of 65536 after its first
+    report, a key a press, a digitizer any report.
+  - Whose it is (`curtain.js`): a session on the key (its page's own key, `pk:`) or a device token (`dev:`) may turn it on
+    (`via` otherwise: a one-time code, a QR pairing, a page without its own key) when `curtainAllow` is on (the host window's
+    card; turning it on is refused during a remote session and 3 s after, as the gate's settings are; off always, and that
+    lifts it). It is that session's: its client back within a minute after a lost connection keeps it (`GRACE_MS`, the
+    client does not ask again by itself), anyone else's session lifts it at once (`other`), and so does a session ended on
+    purpose (연결 끊기, 끝내기, a device blocked or removed: `CURTAIN_END_NOW` in host.js). The host page going away, the host
+    quitting and the helper ending take it down; a helper that hears no beat from the host for 10 s takes its windows down by
+    itself (`stall`), and ends 2 minutes after the curtain went (`IDLE_MS`). Every change goes into the access log
+    (`curtain`, `on`, `how` = why it went), the host window's log and to the client (a toast each time, and the badge
+    "● 화면 가림" in the bar, which lifts it when pressed). Texts in the card are plain (the user: no word like "fraud").
+  - An isolated run never covers this PC's screens: a stand-in answers (`curtain.standIn`, kept as `curtain.T.helper` for the
+    self-test), unless `--curtain-check` (a test PC).
+  - Checked: `release/test-curtain.js` (11, the rules with a clock of its own; `--real` the helper itself: placed where
+    asked, excluded, click-through, not activated, gone without a beat and with its stdin; in CI's Windows job too), the self-test (the view-only page
+    sends nothing; the menu greyed out until allowed, a refusal explained; allowed in the card, on from the menu with every
+    monitor, the badge and the card's state; lifted by a key acted out, by the badge, by the setting; the access log and the
+    host's log; a one-time code's page told `via`). In both test VMs (Windows 10 22H2 and
+    Windows 11 25H2, one 1280x800 monitor each, QEMU's screendump as the monitor): `test-curtain.js --real --inject` 14 of 14,
+    and the whole self-test with `--curtain-check --curtain-wait=60` ALL PASS: the monitor pure black (mean 0.0, the
+    taskbar's strip too) for as long as it was on, the client's picture the desktop all the while (0 and 0.8% of it
+    changed: the counters), lifted by QEMU's own mouse (Windows 10: "moved 40 counts", its PS/2 mouse) and keyboard
+    (Windows 11: "a key"), 13 s after it went up, i.e. at that input. Bit while testing: the Windows 10 VM had stayed locked
+    since an earlier experiment, its screendumps showed the lock screen and the picture stood still, which the first check
+    took for a pass; `--curtain-check` now refuses a locked PC (`lockedNow`). Not tried: several monitors, HiDPI scaling,
+    a person's mouse and keyboard, a touch screen or pen, a client on another PC end to end.
+    Not built: Linux (X11: a black gamma ramp was accepted on Xvfb only; GNOME Wayland: Mutter's SetCrtcGamma, untried; both
+    need real screens first), Windows before 2004 (`WCA_EXCLUDED_FROM_DDA` would do for Desktop Duplication only).
 - **Another remote-control program connected at the same time.** In that session the host's main
   thread stalled three times (57, 71, 19 s), each stall ending when a Chrome Remote Desktop session
   to the same PC (re)connected (Windows Application log, source `chromoting`). Clicks did nothing
@@ -2155,9 +2206,9 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
-  `Windows self-test` (`test-assist.js`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
+  `Windows self-test` (`test-assist.js`, `test-curtain.js --real --inject`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb), `Linux X11 packaged app` (`test-app.js --packaged`), `Android app` (the test APK, the bundle and lint; Gradle's downloads kept between runs with `actions/cache`) and the `performance
   gate` on both (`release/bench-gate.js --profile=ci`).
   **No job waits for another** (the user's go-ahead 2026-12-18, after a review of how CI could be faster): until then the
@@ -2300,6 +2351,8 @@ Run from `host/` with Electron's env var cleared.
 | `node release/test-dbus.js` | GNOME on Wayland without GNOME: `host/dbus.js` (signatures, the wire format both ways, a call, an error, a signal) against a fake session bus of its own, `platform/mutter.js`'s session as the host starts it (layout, every monitor recorded, the nodes) and what each input sends, and `platform/wayland.js`. A second |
 | `node release/test-report.js` | The problem report (`host/report.js`) in plain Node: the log's tail, what `scrub` takes out (keys, tokens, topics, one-time codes, the home folder, names, e-mail and the ends of addresses) and what it leaves (versions, times, file:line, loopback), the report kept under its size. A second |
 | `node release/test-taskmgr.js` | Task Manager at the host's own level (`host/taskmgr.js`) in plain Node with stand-ins for the windows and the start: none open (started with RunAsInvoker, brought forward), one at this level (brought forward), an elevated one (closed first; minimized when it will not close), a start answered by the closing one (started again), started as administrator all the same, no start, no window, one at a time. Touches no real Task Manager. A second |
+| `node release/test-curtain.js [--real [--inject]]` | The privacy screen's rules (`host/curtain.js`) with a stand-in helper and a clock of its own. `--real` (Windows): the real helper puts two small black windows near the top of the primary monitor for about 15 s over a white one of the test's (checked: where asked, left out of the capture, click-through, not activated; gone without a beat, gone with its stdin). `--inject` also injects a mouse move and Shift as the host does (must not lift them): CI or a test PC only |
+| `electron . --selftest --curtain-check [--curtain-wait=<s>]` | Windows, a test PC: the privacy screen with the real helper in the self-test's session. Every monitor goes black for some seconds (the system cursors hidden too); checked that each is covered where Windows has it and left out of the capture, and that the client's picture still shows the desktop. `--curtain-wait` then waits for the mouse or a key at the PC (nothing is injected), which must lift it |
 | `electron . --selftest --taskmgr-check` | Windows, a test PC (or with the user's agreement): only Task Manager at the host's own level for real. Starts one as at the PC (elevated on an administrator's account with UAC on), lets the host's way replace it with one at its own level, then once more with none open, and closes what it opened. Windows open and close on the screen for some seconds; no input is injected. A Task Manager open already is left alone (nothing checked) |
 | `node release/test-restart.js` | The host PC restarted from the client (`host/restart.js`) in plain Node with a stand-in for the Win32 call: the ARSO flags with and without force, the Win32 errors as the client reads them, what the person is told before (`plan`), the pass for after the restart (written before the call, taken away when it fails, read once, expired, broken, too long). Restarts nothing. A second |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
@@ -2370,6 +2423,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/assist.js` | The host's side of that service (main process): installed/current/running, install and remove (elevated), and during a session the overlapped pipe client with its server-session checks, the input sink while locked, frames to the page |
 | `native/shellops.cpp`, `host/bin/shellops.dll` (+ `.json`) | `so_drop`: drops files onto whatever is under the pointer as a real drag-and-drop (see Gotchas). Committed like `capture.dll` |
 | `host/report.js`, `release/test-report.js` | The problem report: the tails of the logs, the text scrubbed of keys, tokens, codes, names and full addresses, kept under its size; its test, plain Node (see "The problem report") |
+| `host/curtain.js`, `host/curtain-win.js`, `release/test-curtain.js` | The privacy screen: who may cover the host's monitors black and when it goes (Electron-free), the Win32 helper that puts the black windows up (left out of the capture) and lifts them at real input; its test, plain Node (see "The privacy screen") |
 | `host/taskmgr.js`, `release/test-taskmgr.js` | Task Manager opened at the host's own level for the client (Windows: RunAsInvoker, an elevated one closed first), so that it can be used remotely; its test, plain Node (see "A window running as administrator in front") |
 | `host/restart.js`, `release/test-restart.js` | The host PC restarted from the client the way Windows Update does it (ARSO: signed in and locked after it), what the client is told before, the pass that lets the asking page back in once without 허용; its test, plain Node (see "The host PC restarted from the client") |
 | `host/cycle.js`, `release/test-cycle.js` | Whether a hello comes back on itself (`self`: this PC's own client app; `loop`: the client app of a PC this PC's client app controls), from the hello's `from`, this start's id and the client app's `live.json`; its test, plain Node. See "Connections that come back on themselves" |
@@ -2567,6 +2621,8 @@ Data channel `input` (JSON text):
 | host -> client | `elev` | (Windows hosts, 2026-11-30) A window of a program running above the host's level (as administrator: Task Manager, an installer) is in front, and Windows keeps all injected input out meanwhile: `on`, `title` (at most 120 chars), `exe`, `d` (the monitor of its top middle, or null), `hit` (input was just held back because of it). Sent when it changes (checked every second during a session) and on held-back input at most every 1.5 s; `on: false` when it is gone. The windows showing `d` (else the main one) show a note with `이 창 최소화` (see "A window running as administrator in front") |
 | client -> host | `elevmin` | That note's button: the host posts `WM_SYSCOMMAND SC_MINIMIZE` to the window in front when it is still one above the host's level. Not sent by a view-only client |
 | client -> host | `taskmgr` | (Windows hosts, 2026-12-21) Open Task Manager at the host's own level (`host/taskmgr.js`): the 작업 menu's 작업 관리자 and the elevated-window note's `조종할 수 있게 다시 열기` (shown when the window is Taskmgr.exe). Ctrl+Shift+Esc as keys does the same on the host (`input.js` `taskKeys`). Not sent by a view-only client |
+| client -> host | `curtain` | (Windows hosts, 2026-12-21) The 작업 menu's 프라이버시 보호 and the badge: `on`, cover this PC's monitors black or lift it (`host/curtain.js`). Refused unless the session is on the key or a device token and the person at the host allowed it there. Not sent by a view-only client |
+| host -> client | `curtain` | When the channel opens, at every change and as the answer to the client's: `can` (this session may have it), `no` (why not: `os`, `old`, `via`), `allowed` (the host's setting), `on`, `why` (why it went: `remote`, `local`, `end`, `other`, `setting`, `gone`, `helper`, `stall`, `failed`; or why a request was refused: `denied`, `via`, `old`, `nosession`), `req`/`ok` on the answer. The client shows a toast and the badge |
 | host -> client | `taskmgr` | How it went: `state` `closing` (on the way: an elevated one is slow to close), `front` (one at the host's level was open), `opened`, `reopened` (an elevated one closed first), `stuck` (an elevated one would not close: minimized), `above` (Windows started it as administrator all the same), `failed`; the client says so in a toast |
 | host -> client | `ime` | (0.10.1) The 한/영 key just injected cannot work on the host: `os` (`linux`, `windows`), `why` (`missing`, `stopped`, `disabled`, `inactive`; from 0.10.3 also `notcurrent`, `nokey`), `im` (the input method), `fix` (a command, at most 200 chars, or empty), `at` (`{d, x, y}`: the host's text cursor, monitor and 0..1, or null). At most every 1.5 s; the window of that key shows it (see "The 한/영 and 한자 keys") |
 | client -> host | `pair` | Right after the channel opened, when the hello asked for a token: `install`, the app's own random id (the host replaces the token of an app that pairs again). Here, not in the hello: key holders can read hellos on the relay |

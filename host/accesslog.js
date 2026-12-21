@@ -4,10 +4,11 @@
 // host's profile, on this PC only, never sent anywhere. Entries older than 90 days are dropped when the
 // host starts, and the file is kept under 2 MB.
 //
-// Entry: { t (ms), ev: 'connect' | 'end' | 'denied' | 'paired' | 'asked' | 'approved' | 'restart' (this PC restarted from the client, restart.js), via: 'key' | 'device' | 'code' (a one-time code) | 'qr' (a phone added with the QR code of the host window),
+// Entry: { t (ms), ev: 'connect' | 'end' | 'denied' | 'paired' | 'asked' | 'approved' | 'restart' (this PC restarted from the client, restart.js) | 'curtain' (the privacy screen, curtain.js: on, or off with how), via: 'key' | 'device' | 'code' (a one-time code) | 'qr' (a phone added with the QR code of the host window),
 // dev?, name?, app?, ip?, kind? (the address's ICE candidate type), dur? (s), in?, out? (files), why?, how?
 // (how a new device was allowed: 'host', 'otp', 'recovery', 'first', 'again'; a one-time code with 자동 허용 on: 'auto'),
 // (a restart: 'force' when programs were closed without asking, 'ask'; why: what refused it, when it was refused),
+// (the privacy screen: on true or false; how it went: 'remote', 'local' (input at this PC), 'end', 'other', 'setting', 'gone', 'helper', 'stall', 'failed'),
 // relay? ('lan': it came through this host's own relay for its network, lanrelay.js; from 2026-11-30) }
 //
 // Electron-free (release/test-devices.js runs it under plain Node).
@@ -15,7 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const EVENTS = new Set(['connect', 'end', 'denied', 'paired', 'asked', 'approved', 'restart']);
+const EVENTS = new Set(['connect', 'end', 'denied', 'paired', 'asked', 'approved', 'restart', 'curtain']);
 const clean = (s, max) => Array.from(String(s == null ? '' : s), (c) => { const n = c.codePointAt(0); return n < 32 || n === 127 || n === 0x2028 || n === 0x2029 ? ' ' : c; }).join('').trim().slice(0, max);
 
 // Only known fields, as plain values: the page that asks for an entry is the host's own, but what it
@@ -26,6 +27,7 @@ function entry(e, t) {
   if (/^[0-9a-f]{16}$/.test(String(e.dev || ''))) o.dev = e.dev;
   if (e.relay === 'lan') o.relay = 'lan';
   for (const [k, max] of [['name', 60], ['app', 20], ['ip', 64], ['kind', 12], ['why', 40], ['how', 12]]) if (e[k] != null && clean(e[k], max)) o[k] = clean(e[k], max);
+  if (e.ev === 'curtain') o.on = !!e.on;
   for (const k of ['dur', 'in', 'out']) if (Number.isFinite(Number(e[k])) && Number(e[k]) >= 0) o[k] = Math.round(Number(e[k]));
   return o;
 }

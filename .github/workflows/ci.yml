@@ -63,6 +63,8 @@ jobs:
         run: node release/ci-run.js node release/test-restart.js
       - name: Task Manager at the host's own level (closed when elevated, started with RunAsInvoker, one at a time)
         run: node release/ci-run.js node release/test-taskmgr.js
+      - name: The privacy screen (who may cover the host's monitors, when the cover goes, the helper's protocol)
+        run: node release/ci-run.js node release/test-curtain.js
       - name: The host's own relay for its network (its topics only, who may come, limits, keepalive, a busy port)
         run: node release/ci-run.js node release/test-lanrelay.js
       - name: The signaling channel (chunks within ntfy's limit, the client page as one attachment, older chunks, NAT kinds)
@@ -156,6 +158,8 @@ jobs:
           node node_modules/electron/install.js
       - name: Assist service protocol (fake service, no input)
         run: node release/ci-run.js node release/test-assist.js
+      - name: The privacy screen's helper for real (black windows left out of the capture; injected input does not lift them)
+        run: node release/ci-run.js node release/test-curtain.js --real --inject
       - name: The check of a signed Pangmote.exe (with Windows' own Authenticode verdict, on node.exe's real signature)
         run: node release/ci-run.js node release/test-signed-exe.js
       - name: The shell replaced by a newer package (the PowerShell swap script on fake folders)

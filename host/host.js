@@ -499,6 +499,7 @@ function teardown(reason, silent) {
   clearTimeout(s.dropTimer);
   api.input('{"t":"reset"}');
   api.session(false);
+  api.curtain.ended(curtainWho(s), CURTAIN_END_NOW.has(reason)); // the privacy screen: now, or after a minute
   api.hideCursor(false);
   for (const st of s.streams) st.getTracks().forEach((t) => (s.native && t.kind === 'audio' ? keepSpareAudio(t) : t.stop())); // the sound waits for the next session
   // Tell the client this was deliberate so it does not auto-reconnect, then close.
@@ -803,6 +804,33 @@ async function restartPc(s, dc, force) {
   say({ t: 'restartfail', why, code: (r && r.code) || 0 });
 }
 
+// ---- the privacy screen (main.js, curtain.js) ----------------------------------------------------------------------
+// A client on the key or a device token may cover this PC's monitors black (the 작업 menu's 프라이버시 보호) when the
+// person here allowed it (the card below). It belongs to the session that turned it on: its client coming back after a
+// lost connection keeps it, anyone else's session ends it, and so does a session ended on purpose. The client hears
+// what it can do when its channel opens and at every change: { t: 'curtain', can, no, allowed, on, why?, req?, ok? }.
+const CURTAIN_VIAS = ['key', 'device'];
+// Ended on purpose: the curtain goes at once (else it waits a minute for the client to come back).
+const CURTAIN_END_NOW = new Set(['클라이언트 연결 종료', '사용자가 끊음', '기기 차단', '기기 삭제', '1회용 접속 끝냄']);
+// Why it went (the host's log, the access log).
+const CURTAIN_WHY = { remote: '클라이언트가 끔', local: '이 PC 앞에서 마우스나 키보드를 씀', end: '원격 접속이 끝남', other: '다른 원격 접속이 시작됨', setting: '이 PC에서 허용을 끔', gone: '호스트 화면이 다시 시작됨', helper: '가림 창이 닫힘', stall: '호스트가 응답하지 않음', failed: '화면을 가리지 못함' };
+const curtainWho = (s) => ({
+  owner: s.route.kind === 'device' ? 'dev:' + s.route.id : s.route.kind === 'key' && s.pk ? 'pk:' + s.pk.slice(-64) : '',
+  via: s.route.kind, dev: s.route.id, name: s.who, relay: s.route.relay,
+});
+// One after the other, in the order asked: a change and what follows it (a setting's own word) reach the client in that
+// order, so it says why the curtain went, not that it went while the connection was lost.
+let curtainTold = Promise.resolve();
+function curtainTell(s, extra) {
+  curtainTold = curtainTold.then(async () => {
+    const i = await api.curtain.info().catch(() => null);
+    if (!i || session !== s || !s.dc || s.dc.readyState !== 'open') return;
+    const via = CURTAIN_VIAS.includes(s.route.kind);
+    try { s.dc.send(JSON.stringify({ t: 'curtain', can: !i.no && via, no: i.no || (via ? '' : 'via'), allowed: !!i.allowed, on: !!i.on, ...extra })); } catch {}
+  });
+  return curtainTold;
+}
+
 function onClientMessage(s, dc, data) {
   if (session !== s || typeof data !== 'string') return;
   let m;
@@ -847,6 +875,9 @@ function onClientMessage(s, dc, data) {
     api.restartPlan(s.route.kind).then((p) => { if (session === s && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'restartinfo', ...p })); }).catch(() => {});
   } else if (m.t === 'restart') {
     restartPc(s, dc, !!m.force);
+  } else if (m.t === 'curtain') {
+    // The 작업 menu's 프라이버시 보호: main decides (allowed here, this session's route, this PC's Windows).
+    api.curtain.set(!!m.on, curtainWho(s)).then((r) => curtainTell(s, { req: 1, ok: !!(r && r.ok), why: (r && r.why) || '' }), () => {});
   } else if (m.t === 'clipget') {
     clipGet(s, Number(m.seq));
   } else if (m.t === 'pair') {
@@ -1030,6 +1061,7 @@ async function sendFiles(s, files) {
 
 function startChannelTasks(s, dc) {
   const tx = (o) => { if (dc.readyState === 'open') dc.send(JSON.stringify(o)); };
+  curtainTell(s); // what the 작업 menu's 프라이버시 보호 can do for this client
   // Whether the screen is locked right now (the session may have started on a locked PC).
   api.hostLocked().then((v) => { screenGone.lock = !!v; screenGone.lockFrom = 'query'; }, () => {}).then(() => { if (session === s) sendLock(true); });
   // Cursor shape (or picture) -> the client draws the cursor itself.
@@ -1172,6 +1204,7 @@ async function startSession(hello, route) {
     pk: hello.bind && typeof hello.pk === 'string' ? hello.pk : '', // its own key, signed (for a restart's pass: restart.js)
   });
   s.who = whoOf(route, s.pair);
+  api.curtain.session(curtainWho(s)); // the privacy screen stays only for the session that turned it on, coming back
   log(t('접속 요청 수신 ({0}) — 화면 캡처 시작', whoText(s.who)) + (route.relay === 'lan' ? ' · ' + t('같은 망') : ''));
   status('연결 협상 중…', 'wait');
   const sources = await (s.sourcesP = api.getSources());
@@ -2183,6 +2216,8 @@ function renameDevice(d, el) {
 // "접속 기록": what came to this host, the newest first (main.js keeps it in access.log, 90 days).
 // (Words of their own, not the buttons' '허용'/'거부' or the tray's '종료': a translation reads them as what happened.)
 const ACCESS_WHAT = { connect: '접속', end: '접속 종료', denied: '거부됨', paired: '기기 등록', asked: '허용 요청', approved: '허용됨', restart: '원격으로 PC 다시 시작' };
+// The privacy screen's entries say on or off.
+const accessWhat = (e) => (e.ev === 'curtain' ? (e.on ? '프라이버시 보호 켜짐' : '프라이버시 보호 꺼짐') : ACCESS_WHAT[e.ev]);
 // A restart from the client (restart.js): how programs were closed, or what refused it.
 const RESTART_WHY = { force: '프로그램을 기다리지 않고 닫음', ask: '프로그램에 물어봄', others: '다른 사용자가 로그인해 있어 거부됨', already: '이미 다시 시작하거나 종료하는 중', denied: '권한이 없어 거부됨', failed: '다시 시작하지 못함' };
 const ACCESS_WHY = { blocked: '차단된 기기', refused: '거부함', timeout: '2분 안에 허용하지 않음', busy: '요청이 겹치거나 너무 잦음', locked: '코드를 여러 번 틀림', self: '이 PC 자신에 접속', loop: '서로를 조종' };
@@ -2248,6 +2283,37 @@ function lanFollow(st) {
   if (!was || was.listening !== st.listening || was.url !== st.url || was.only !== st.only) { subscribe(); if (!session) idle(); }
 }
 $('lanOn').onclick = () => lanSetTo({ on: !(lanNow && lanNow.on), only: false });
+// ---- the card "프라이버시 보호" (main.js 'curtain-allow'): whether a client may cover this PC's monitors ------------------
+// Off by default; turned on at this PC only (not during a remote session nor a moment after), off always (and a curtain
+// up now goes). Hidden where this PC cannot have it (not Windows); Windows before 10 2004 says why.
+const CURTAIN_NO = { remote: '원격 접속 중에는 켤 수 없습니다. 이 PC 앞에서 켜세요.', old: 'Windows 10 버전 2004 이상에서 쓸 수 있습니다.' };
+let curtainSaid = '';
+async function showCurtain(i) {
+  i = i && 'allowed' in i ? i : await api.curtain.info().catch(() => null);
+  if (!i) return;
+  $('cur').style.display = i.no === 'os' ? 'none' : '';
+  $('curOn').setAttribute('aria-checked', String(!!i.allowed));
+  $('curOn').disabled = !!i.no;
+  $('curState').textContent = i.no ? t('쓸 수 없음') : !i.allowed ? t('꺼짐') : i.on ? t('켜짐 · 지금 화면을 가리는 중') : t('켜짐');
+  $('curNote').textContent = curtainSaid || (i.no === 'old' ? t(CURTAIN_NO.old)
+    : t('켜 두면 원격으로 조종하는 사람이 툴바의 작업 메뉴에서 이 PC의 모니터를 검게 가릴 수 있습니다. 이 PC 앞에서 마우스를 움직이거나 키를 누르면 바로 풀립니다. 1회용 코드로 접속한 사람은 쓸 수 없습니다. 켜기는 이 PC 앞에서 하세요.'));
+}
+relabel.add(() => showCurtain());
+$('curOn').onclick = async () => {
+  curtainSaid = '';
+  const i = await api.curtain.info().catch(() => null);
+  const r = await api.curtain.allow(!(i && i.allowed)).catch((e) => ({ ok: false, why: e.message }));
+  if (!r.ok) curtainSaid = CURTAIN_NO[r.why] ? t(CURTAIN_NO[r.why]) : t('바꾸지 못했습니다: {0}', r.why || '?');
+  else log(r.allowed ? t('프라이버시 보호를 허용했습니다') : t('프라이버시 보호 허용을 껐습니다'));
+  showCurtain(r && 'allowed' in r ? r : null);
+};
+api.curtain.onAllowed(() => { showCurtain(); if (session) curtainTell(session); });
+api.curtain.onChange((o) => {
+  log(o.on ? t('원격에서 이 PC의 모니터를 검게 가렸습니다 (프라이버시 보호)') : t('프라이버시 보호를 풀었습니다: {0}', t(CURTAIN_WHY[o.why] || '원격 접속이 끝남')));
+  if (session) curtainTell(session, { why: o.why || '' });
+  showCurtain();
+});
+showCurtain();
 $('lanOnly').onclick = () => lanSetTo({ on: true, only: !(lanNow && lanNow.only) });
 
 async function showAccess() {
@@ -2263,7 +2329,7 @@ async function renderAccess() {
   box.textContent = '';
   if (!list.length) { const p = document.createElement('small'); p.textContent = t('기록이 없습니다.'); box.append(p); }
   for (const e of list) {
-    const parts = [fmtTime(e.t), ACCESS_WHAT[e.ev] ? t(ACCESS_WHAT[e.ev]) : e.ev, e.name ? whoText(e.name) : e.via === 'device' ? t('기기') : e.via === 'code' ? t('1회용 코드') : e.via === 'qr' ? t('QR로 추가') : t('키로 접속')];
+    const parts = [fmtTime(e.t), accessWhat(e) ? t(accessWhat(e)) : e.ev, e.name ? whoText(e.name) : e.via === 'device' ? t('기기') : e.via === 'code' ? t('1회용 코드') : e.via === 'qr' ? t('QR로 추가') : t('키로 접속')];
     if (e.ip) parts.push(e.ip);
     if (e.relay === 'lan') parts.push(t('같은 망'));
     if (e.ev === 'end') {
@@ -2273,6 +2339,7 @@ async function renderAccess() {
     if (e.ev === 'denied') parts.push(ACCESS_WHY[e.why] ? t(ACCESS_WHY[e.why]) : e.why || '');
     if (e.ev === 'approved') parts.push(GATE_HOW[e.how] ? t(GATE_HOW[e.how]) : e.how || '');
     if (e.ev === 'restart' && (RESTART_WHY[e.why] || RESTART_WHY[e.how])) parts.push(t(RESTART_WHY[e.why] || RESTART_WHY[e.how]));
+    if (e.ev === 'curtain' && !e.on && CURTAIN_WHY[e.how]) parts.push(t(CURTAIN_WHY[e.how]));
     const line = document.createElement('div');
     line.textContent = parts.filter(Boolean).join(' · ');
     box.append(line);

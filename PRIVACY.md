@@ -29,6 +29,9 @@ the Android app" below). The PC program has no ads.
   does anyway.
 - **Stays on your PC:** the access key (encrypted by the system), the list of PCs, the access log of the host,
   the diagnostics log (`diag.log`: figures about the connection) and the settings. None of it is sent anywhere.
+- **Privacy mode (Windows hosts):** while it covers the host's monitors, the program watches the host PC's mouse,
+  keyboard, touchpad, touch screen and pen only for whether one is used, to uncover them at once. Which key or what was
+  typed is not read; the host's own log notes the kind of device that lifted it. Nothing of it is sent anywhere.
 - **Adding a phone with a QR code:** the code the host window shows is a link to `giukim.github.io` (GitHub Pages) with a
   one-time code after `#`. The Pangmote app reads it without opening the link; opened in a browser, the phone asks
   GitHub for that page (GitHub sees its IP address), and the part after `#` is never sent there.
@@ -92,6 +95,9 @@ Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, �
   PC의 IP 주소만 보입니다.
 - **이 PC에만 남는 것:** 접속 키(시스템이 암호화), PC 목록, 호스트의 접속 기록, 진단 기록(`diag.log`: 연결에 대한
   숫자), 설정. 어디로도 보내지 않습니다.
+- **프라이버시 보호(Windows 호스트):** 호스트의 모니터를 가리는 동안 그 PC의 마우스, 키보드, 터치패드, 터치스크린, 펜이 쓰였는지만
+  살펴 바로 풉니다. 어떤 키를 눌렀는지, 무엇을 입력했는지는 읽지 않으며, 호스트 자체 기록에 무슨 장치로 풀렸는지만 적습니다.
+  어디로도 보내지 않습니다.
 - **QR 코드로 휴대폰 추가:** 호스트 창의 QR은 `giukim.github.io`(GitHub Pages) 주소에 `#` 뒤로 1회용 코드를 붙인 링크입니다.
   Pangmote 앱은 링크를 열지 않고 읽기만 합니다. 브라우저로 열면 휴대폰이 GitHub에 그 페이지를 요청하고(GitHub에는 IP 주소가
   보임), `#` 뒤의 코드는 보내지 않습니다.
