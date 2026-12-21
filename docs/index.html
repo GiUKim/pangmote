@@ -561,12 +561,11 @@
   .confetti i { position: absolute; left: 55cqw; top: 14cqw; width: .9cqw; height: .5cqw; border-radius: .12cqw; background: var(--c); animation: conf var(--d) cubic-bezier(.2, .6, .4, 1) forwards; }
   @keyframes conf { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 35% { transform: translate(calc(var(--dx) * .55), var(--up)) rotate(calc(var(--r) * .4)); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
   .trap { position: absolute; left: 20%; top: 30%; width: 2px; height: 2px; padding: 0; border: 0; opacity: 0; resize: none; font-size: 16px; pointer-events: none; }
-  .shint, .etoast { position: absolute; left: 50%; z-index: 8; max-width: min(92%, 720px); width: max-content; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; line-height: 1.45; text-align: center; pointer-events: none;
+  .shint { position: absolute; left: 50%; z-index: 8; max-width: min(92%, 720px); width: max-content; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; line-height: 1.45; text-align: center; pointer-events: none;
     background: rgba(13, 18, 26, .94); border: 1px solid #2d3a4f; color: #cfe0ff; box-shadow: 0 14px 34px -14px rgba(0, 0, 0, .9); opacity: 0; transform: translate(-50%, 6px); transition: opacity .35s, transform .35s; }
   .shint { top: 100%; margin-top: max(3.4cqw, 16px); }
-  .etoast { bottom: 100%; margin-bottom: 14px; border-color: rgba(61, 220, 132, .45); color: #d8ffe9; font-weight: 600; }
-  .shint.on, .etoast.on { opacity: 1; transform: translate(-50%, 0); }
-  @media (max-width: 640px) { .shint, .etoast { border-radius: 14px; font-size: 12.5px; padding: 7px 12px; } }
+  .shint.on { opacity: 1; transform: translate(-50%, 0); }
+  @media (max-width: 640px) { .shint { border-radius: 14px; font-size: 12.5px; padding: 7px 12px; } }
 
   footer .brandf .logo { width: 28px; height: 28px; border-radius: 8px; box-shadow: none; }
   footer .brandf .logo svg { width: 17px; height: 17px; }
@@ -657,9 +656,7 @@
       </div>
       <div class="confetti"></div>
       <textarea class="trap" tabindex="-1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-      <p class="shint h1" data-i18n>창의 제목줄을 끌어 보세요. 세 화면이 함께 움직입니다.</p>
-      <p class="shint h2" data-i18n>숨은 동작이 더 있습니다. 제목줄 두 번 클릭, 창 흔들기, 휴대폰 트랙패드부터 해 보세요.</p>
-      <p class="etoast"></p>
+      <p class="shint" data-i18n>창의 제목줄을 끌어 보세요. 세 화면이 함께 움직입니다.</p>
     </div>
   </div>
 </section>
@@ -1014,22 +1011,19 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
   const desks = $$('.desk', scene), pad = scene.querySelector('.pad'), trap = scene.querySelector('.trap');
   const H = 56.25, TOP = H - 4.6, TB = 4.5, PREV = (w) => ({ x: w.x, y: w.y, w: w.w, h: w.h });
   const HOME = { a: { x: 5, y: 4.5, w: 44, h: 31, z: 2 }, b: { x: 53, y: 13, w: 41, h: 31, z: 4 } };
-  const EGGS = [['max', '창 최대화'], ['shake', '창 흔들기'], ['snap', '가장자리에 붙이기'], ['fling', '창 던지기'], ['pad', '휴대폰 트랙패드'],
-    ['type', '원격 입력'], ['lock', '잠금 화면'], ['wall', '배경 바꾸기'], ['chart', '차트 새로 고침'], ['konami', '코나미 코드']];
   const S = { a: { k: 'a' }, b: { k: 'b' }, cx: 62, cy: 33, bars: [0.3, 0.3, 0.3, 0.3, 0.3], wall: 0, locked: false };
   const home = () => {
     for (const k of ['a', 'b']) Object.assign(S[k], HOME[k], { min: false, max: false, half: '', prev: null });
     Object.assign(S, { cx: 62, cy: 33, bars: [0.3, 0.3, 0.3, 0.3, 0.3], wall: 0, locked: false });
   };
   home();
-  let manual = false, over = false, down = null, drag = null, flung = null, lastClick = null, zone = '', padMoved = 0, kpos = 0;
-  let lastAct = 0, tok = 0, shown = '', unlocking = false, hinted = 0, wantType = false;
+  let manual = false, over = false, down = null, drag = null, flung = null, lastClick = null, zone = '', kpos = 0;
+  let lastAct = 0, tok = 0, shown = '', unlocking = false, hinted = false, wantType = false;
   const T0 = {}, cls = (c, on) => scene.classList.toggle(c, on);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const later = (k, ms, f) => { clearTimeout(T0[k]); T0[k] = setTimeout(f, ms); };
   const icon = (i) => 44.15 + i * 3.9;
-  let found = new Set();
-  try { found = new Set(JSON.parse(localStorage.getItem('mr_site_eggs') || '[]')); } catch {}
+  try { localStorage.removeItem('mr_site_eggs'); } catch {} // what an earlier version of this page counted
 
   function put() {
     const st = scene.style;
@@ -1133,7 +1127,6 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
       if (z) { snap(g.w, z); return; }
       const a = g.trail[0], dt = Math.max(16, t - a[0]), vx = (p.x - a[1]) / dt, vy = (p.y - a[2]) / dt;
       if (!CALM && !g.shook && Math.hypot(vx, vy) > 0.22) fling(g.w, vx, vy);
-      if (hinted < 2) hint(2);
       return;
     }
     if (!d0.moved) click(d0.h, p, t);
@@ -1155,22 +1148,21 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
   function toggleMax(w) {
     ease();
     if (w.max) Object.assign(w, w.prev, { max: false });
-    else { if (!w.half) w.prev = PREV(w); Object.assign(w, { x: 0, y: 0, w: 100, h: TOP, max: true, half: '' }); egg('max'); }
+    else { if (!w.half) w.prev = PREV(w); Object.assign(w, { x: 0, y: 0, w: 100, h: TOP, max: true, half: '' }); }
   }
   function snap(w, z) {
     ease();
     if (!w.max && !w.half) w.prev = PREV(w);
-    if (z === 'M') { Object.assign(w, { x: 0, y: 0, w: 100, h: TOP, max: true, half: '' }); egg('max'); }
-    else { Object.assign(w, { x: z === 'L' ? 0 : 50, y: 0, w: 50, h: TOP, max: false, half: z }); egg('snap'); }
+    if (z === 'M') Object.assign(w, { x: 0, y: 0, w: 100, h: TOP, max: true, half: '' });
+    else Object.assign(w, { x: z === 'L' ? 0 : 50, y: 0, w: 50, h: TOP, max: false, half: z });
     put();
   }
   function shake(w) {
     const others = [S.a, S.b].filter((o) => o !== w), open = others.some((o) => !o.min);
     for (const o of others) o.min = open;
-    egg('shake');
   }
   function fling(w, vx, vy) {
-    let last = performance.now(), bounced = false;
+    let last = performance.now();
     flung = w;
     const step = (now) => {
       if (flung !== w) return;
@@ -1178,13 +1170,12 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
       last = now;
       w.x += vx * dt; w.y += vy * dt;
       const mx = Math.max(0, 100 - w.w), my = Math.max(0, TOP - w.h);
-      if (w.x < 0 || w.x > mx) { w.x = clamp(w.x, 0, mx); vx = -vx * 0.62; bounced = true; }
-      if (w.y < 0 || w.y > my) { w.y = clamp(w.y, 0, my); vy = -vy * 0.62; bounced = true; }
+      if (w.x < 0 || w.x > mx) { w.x = clamp(w.x, 0, mx); vx = -vx * 0.62; }
+      if (w.y < 0 || w.y > my) { w.y = clamp(w.y, 0, my); vy = -vy * 0.62; }
       const f = Math.pow(0.9935, dt);
       vx *= f; vy *= f;
       act();
       put();
-      if (bounced) egg('fling');
       if (Math.hypot(vx, vy) > 0.005) requestAnimationFrame(step); else flung = null;
     };
     requestAnimationFrame(step);
@@ -1195,18 +1186,16 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
     const w = i === 0 ? S.a : S.b;
     if (w.min) { w.min = false; front(w); } else if (w.z < 4) front(w); else w.min = true;
   }
-  function chart() { S.bars = S.bars.map(() => 0.22 + Math.random() * 0.78); egg('chart'); }
+  function chart() { S.bars = S.bars.map(() => 0.22 + Math.random() * 0.78); }
   function wall() {
     S.wall = (S.wall + 1) % 4;
     for (const n of [1, 2, 3]) cls('wp' + n, S.wall === n);
-    egg('wall');
   }
   function lock() {
     if (document.activeElement === trap) trap.blur();
     const d = new Date(), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     for (const b of $$('.lk b', scene)) b.textContent = hm;
     S.locked = true; cls('locked', true);
-    egg('lock');
   }
   function unlock() {
     if (unlocking || !S.locked) return;
@@ -1236,7 +1225,7 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
     shown = s;
     for (const el of $$('.txt span', scene)) el.textContent = s;
   }
-  trap.addEventListener('input', () => { enterManual(); text(); if (trap.value.trim()) egg('type'); });
+  trap.addEventListener('input', () => { enterManual(); text(); });
   trap.addEventListener('blur', () => { if (!trap.value) cls('typing', false); });
 
   // The phone's trackpad, as in the app: a finger moves the pointer by how far it moves, a tap clicks,
@@ -1260,8 +1249,6 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
     if (pd.moved < 4 && !pd.held) return;
     const r = pad.getBoundingClientRect(), g = 100 / r.width * (1.1 + Math.min(1.6, Math.hypot(dx, dy) / 10));
     const p = { x: clamp(S.cx + dx * g, 0, 100), y: clamp(S.cy + dy * g, 0, H - 0.5) };
-    padMoved += Math.hypot(p.x - S.cx, p.y - S.cy);
-    if (padMoved > 30) egg('pad');
     act();
     move(p, e.timeStamp);
   });
@@ -1308,20 +1295,20 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
 
   scene.addEventListener('pointerenter', (e) => {
     over = true;
-    if (e.pointerType === 'mouse') { cls('hold', true); if (!hinted) hint(1); }
+    if (e.pointerType === 'mouse') { cls('hold', true); if (!hinted) hint(); }
   });
   scene.addEventListener('pointerleave', (e) => {
     over = false;
     if (e.pointerType === 'mouse' && !manual) cls('hold', false);
   });
-  scene.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !hinted) hint(1); });
+  scene.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !hinted) hint(); });
 
   document.addEventListener('keydown', (e) => {
     if (!over && document.activeElement !== trap) { kpos = 0; return; }
     const KON = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     kpos = k === KON[kpos] ? kpos + 1 : k === KON[0] ? 1 : 0;
-    if (kpos === KON.length) { kpos = 0; party(); egg('konami'); }
+    if (kpos === KON.length) { kpos = 0; party(); }
     if (S.locked && over && !e.repeat) unlock();
     if (e.key === 'Escape' && document.activeElement === trap) trap.blur();
   });
@@ -1340,26 +1327,11 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
       setTimeout(() => el.remove(), 2200);
     }
   }
-  function toast(msg) {
-    const el = scene.querySelector('.etoast');
-    el.textContent = msg;
-    el.classList.add('on');
-    clearTimeout(el.t);
-    el.t = setTimeout(() => el.classList.remove('on'), 2800);
-  }
-  function hint(n) {
-    hinted = n;
-    const a = scene.querySelector('.shint.h1'), b = scene.querySelector('.shint.h2');
-    a.classList.toggle('on', n === 1); b.classList.toggle('on', n === 2);
-    later('hint', n === 1 ? 5000 : 7000, () => { a.classList.remove('on'); b.classList.remove('on'); });
-  }
-  function egg(id) {
-    if (found.has(id)) return;
-    found.add(id);
-    try { localStorage.setItem('mr_site_eggs', JSON.stringify([...found])); } catch {}
-    const e = EGGS.find((x) => x[0] === id);
-    toast(T('숨은 동작을 찾았습니다: {0} ({1}/{2})', T(e[1]), found.size, EGGS.length));
-    if (found.size === EGGS.length) setTimeout(() => { toast(T('숨은 동작을 모두 찾았습니다!')); party(); }, 1500);
+  function hint() {
+    hinted = true;
+    const a = scene.querySelector('.shint');
+    a.classList.add('on');
+    later('hint', 5000, () => a.classList.remove('on'));
   }
 
   // Left alone for a while (the pointer gone, nothing typed), it glides back and the loop plays again.
