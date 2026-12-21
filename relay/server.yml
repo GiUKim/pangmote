@@ -8,10 +8,11 @@ behind-proxy: true
 cache-file: "/var/cache/ntfy/cache.db"
 cache-duration: "3h"
 
-# Long handshake messages (the client page) go as one attachment.
+# Long handshake messages (the client page) go as one attachment: about 100 KB, and never over 160 KB
+# (the chunked way, which older loaders need, stops at 40 chunks). Kept small so that the relay is no file host.
 attachment-cache-dir: "/var/cache/ntfy/attachments"
 attachment-total-size-limit: "1G"
-attachment-file-size-limit: "2M"
+attachment-file-size-limit: "512K"
 attachment-expiry-duration: "3h"
 
 keepalive-interval: "45s"
@@ -29,8 +30,8 @@ visitor-request-limit-burst: 300
 visitor-request-limit-replenish: "1s"
 visitor-message-daily-limit: 20000
 visitor-topic-creation-limit-burst: 300
-visitor-attachment-total-size-limit: "100M"
-visitor-attachment-daily-bandwidth-limit: "2G"
+visitor-attachment-total-size-limit: "20M"
+visitor-attachment-daily-bandwidth-limit: "500M"
 
 # No client addresses in the log.
 log-level: "warn"

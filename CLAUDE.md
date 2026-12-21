@@ -2456,7 +2456,12 @@ The server: a DigitalOcean droplet in Singapore (1 vCPU, 512 MB, Ubuntu 24.04; b
 billed to the user; the domain pangmote.com at Gabia, its `relay` A record), ntfy 2.38.4 on 127.0.0.1 behind Caddy
 2.11.9 (Let's Encrypt), set up by `relay/setup.sh` over ssh as root with this PC's key. Caddy answers 403 to any request
 whose `Origin` is a website's (only `null`, `file://`, the Android app's origin and `giukim.github.io` pass): the relay
-must not become what ntfy.sh had to close. Pages loaded from files in Electron 33 and 45 published and subscribed through
+must not become what ntfy.sh had to close. That alone does not stop a website (a sandboxed iframe or a `data:` page sends
+`null` too; found in a review of what the public repository shows, 2026-12-21), so only Pangmote's own requests pass, whatever
+the Origin (`@notours`): topics `mr` + 32 hex digits, several with `/sse`, `/file/<id>.<ext>`, `/v1/account`; anything else
+(ntfy's other paths, `/v1/health` included, and topics of other names) gets 404. **A new kind of relay request in `signal.js`
+or the host must be added to `relay/Caddyfile` first.** Attachments at most 512 KB (the page is about 100 KB), 20 MB stored
+and 500 MB fetched a day per address. Pages loaded from files in Electron 33 and 45 published and subscribed through
 it; headless Edge gave no output (not checked). Loaders handed out before keep ntfy.sh and cannot be changed: browsers
 need the new `pangmote-client.html`, the client app and hosts take the new loader and page with their update, the
 Android app with a new bundle (it copies the loader at build time).

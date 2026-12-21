@@ -9,6 +9,7 @@ relay.pangmote.com {
 	# Pangmote's pages are local files (Origin "null", or "file://" in some engines) or the
 	# Android app's own origin. A page of any other website gets nothing: no relay for
 	# phishing pages, the abuse that made ntfy.sh refuse web pages on 2026-12-16.
+	# That alone does not stop a website: a sandboxed iframe or a data: page sends "null" too.
 	@foreign {
 		header Origin *
 		not header Origin null
@@ -16,9 +17,21 @@ relay.pangmote.com {
 		not header Origin https://appassets.androidplatform.net
 		not header Origin https://giukim.github.io
 	}
-	respond @foreign "This relay serves Pangmote only." 403
 
-	reverse_proxy 127.0.0.1:2586 {
-		flush_interval -1
+	# So only what Pangmote itself asks for passes (host/signal.js; reviewed 2026-12-21):
+	# - a topic, "mr" and 32 hex digits (HKDF of the key, a device token or a code), to publish to;
+	# - several of them joined by commas, then /sse, to subscribe (how many: ntfy's own limits);
+	# - /file/<id>.<ext>, an attachment the relay itself named;
+	# - /v1/account, the visitor's own limits (the host window shows them when the relay refuses).
+	# Anything else (ntfy's other paths, a topic of any other name: what a phishing kit made for
+	# ntfy would use) is answered 404. A new kind of request in Pangmote must be added here first.
+	@notours not path_regexp ^/(mr[0-9a-f]{32}(,mr[0-9a-f]{32})*(/sse)?|file/[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9]{1,8})?|v1/account)$
+
+	route {
+		respond @foreign "This relay serves Pangmote only." 403
+		respond @notours "Not found." 404
+		reverse_proxy 127.0.0.1:2586 {
+			flush_interval -1
+		}
 	}
 }
