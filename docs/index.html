@@ -561,11 +561,6 @@
   .confetti i { position: absolute; left: 55cqw; top: 14cqw; width: .9cqw; height: .5cqw; border-radius: .12cqw; background: var(--c); animation: conf var(--d) cubic-bezier(.2, .6, .4, 1) forwards; }
   @keyframes conf { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 35% { transform: translate(calc(var(--dx) * .55), var(--up)) rotate(calc(var(--r) * .4)); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
   .trap { position: absolute; left: 20%; top: 30%; width: 2px; height: 2px; padding: 0; border: 0; opacity: 0; resize: none; font-size: 16px; pointer-events: none; }
-  .shint { position: absolute; left: 50%; z-index: 8; max-width: min(92%, 720px); width: max-content; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; line-height: 1.45; text-align: center; pointer-events: none;
-    background: rgba(13, 18, 26, .94); border: 1px solid #2d3a4f; color: #cfe0ff; box-shadow: 0 14px 34px -14px rgba(0, 0, 0, .9); opacity: 0; transform: translate(-50%, 6px); transition: opacity .35s, transform .35s; }
-  .shint { top: 100%; margin-top: max(3.4cqw, 16px); }
-  .shint.on { opacity: 1; transform: translate(-50%, 0); }
-  @media (max-width: 640px) { .shint { border-radius: 14px; font-size: 12.5px; padding: 7px 12px; } }
 
   footer .brandf .logo { width: 28px; height: 28px; border-radius: 8px; box-shadow: none; }
   footer .brandf .logo svg { width: 17px; height: 17px; }
@@ -656,7 +651,6 @@
       </div>
       <div class="confetti"></div>
       <textarea class="trap" tabindex="-1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-      <p class="shint" data-i18n>창의 제목줄을 끌어 보세요. 세 화면이 함께 움직입니다.</p>
     </div>
   </div>
 </section>
@@ -1018,7 +1012,7 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
   };
   home();
   let manual = false, over = false, down = null, drag = null, flung = null, lastClick = null, zone = '', kpos = 0;
-  let lastAct = 0, tok = 0, shown = '', unlocking = false, hinted = false, wantType = false;
+  let lastAct = 0, tok = 0, shown = '', unlocking = false, wantType = false;
   const T0 = {}, cls = (c, on) => scene.classList.toggle(c, on);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const later = (k, ms, f) => { clearTimeout(T0[k]); T0[k] = setTimeout(f, ms); };
@@ -1295,13 +1289,12 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
 
   scene.addEventListener('pointerenter', (e) => {
     over = true;
-    if (e.pointerType === 'mouse') { cls('hold', true); if (!hinted) hint(); }
+    if (e.pointerType === 'mouse') cls('hold', true);
   });
   scene.addEventListener('pointerleave', (e) => {
     over = false;
     if (e.pointerType === 'mouse' && !manual) cls('hold', false);
   });
-  scene.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && !hinted) hint(); });
 
   document.addEventListener('keydown', (e) => {
     if (!over && document.activeElement !== trap) { kpos = 0; return; }
@@ -1326,12 +1319,6 @@ for (const s of $$('.qr-slot')) s.append($('qrTpl').content.cloneNode(true));
       box.append(el);
       setTimeout(() => el.remove(), 2200);
     }
-  }
-  function hint() {
-    hinted = true;
-    const a = scene.querySelector('.shint');
-    a.classList.add('on');
-    later('hint', 5000, () => a.classList.remove('on'));
   }
 
   // Left alone for a while (the pointer gone, nothing typed), it glides back and the loop plays again.
