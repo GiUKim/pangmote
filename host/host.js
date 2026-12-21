@@ -2398,7 +2398,7 @@ $('otpCancel').onclick = () => otpForm(false);
   // how it went (host/taskmgr.js), which the client says in a toast.
   api.onTaskmgr((o) => {
     if (!session) return;
-    const state = ['front', 'opened', 'reopened', 'stuck', 'above', 'failed'].includes(o.state) ? o.state : 'failed';
+    const state = ['closing', 'front', 'opened', 'reopened', 'stuck', 'above', 'failed'].includes(o.state) ? o.state : 'failed';
     txTo(session, { t: 'taskmgr', state });
   });
   api.onHostLock((on) => {

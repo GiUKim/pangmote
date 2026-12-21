@@ -319,13 +319,15 @@ the client app instead).
   key held, nor while the assist service takes the input), the 작업 menu's 작업 관리자 (`{t:'taskmgr'}`, no keys) and the
   note's `조종할 수 있게 다시 열기` (only when the window in front is Taskmgr.exe) make main open it that way
   (`openTaskManager`): one at this level is brought forward; an elevated one is closed first (`WM_SYSCOMMAND SC_CLOSE` goes
-  through, as SC_MINIMIZE does; Task Manager is one window per session and a second start only brings the first forward),
-  else minimized (`stuck`); one started as administrator all the same is reported (`above`); when it cannot be started
+  through, as SC_MINIMIZE does; Task Manager is one window per session and a second start only brings the first forward;
+  waited for up to 20 s, the client told `closing` after 1.5 s: on this PC an elevated Task Manager asked to close the
+  moment its window came was gone 11.4 s later, asked 4 s after that 4.9 s later, since its window comes long before it
+  reads its messages; the first real `--taskmgr-check` failed on the 3 s wait there was before), else minimized (`stuck`); one started as administrator all the same is reported (`above`); when it cannot be started
   that way at all, Ctrl+Shift+Esc goes in as keys after all (`input.tap`, not in isolated runs), as before this, and the
   client hears `above`. Its window by class
   `TaskManagerWindow` (seen on this PC's Windows 10), else the first visible window of a Taskmgr.exe. The client is told
   (`taskmgr`) and says so in a toast. Isolated runs never touch the PC's Task Manager (stand-ins in `taskmgr.T`);
-  `--taskmgr-check` does, on a test PC. Checked: `release/test-taskmgr.js` (12), the self-test (the dry run of the keys;
+  `--taskmgr-check` does, on a test PC. Checked: `release/test-taskmgr.js` (14), the self-test (the dry run of the keys;
   the note's button end to end with stand-ins; the menu). Not tried yet: RunAsInvoker on a real host with UAC on (the test
   VMs are gone; `--taskmgr-check` is the way), Windows 11's Task Manager, a standard account.
 - **Another remote-control program connected at the same time.** In that session the host's main
@@ -2556,7 +2558,7 @@ Data channel `input` (JSON text):
 | host -> client | `elev` | (Windows hosts, 2026-11-30) A window of a program running above the host's level (as administrator: Task Manager, an installer) is in front, and Windows keeps all injected input out meanwhile: `on`, `title` (at most 120 chars), `exe`, `d` (the monitor of its top middle, or null), `hit` (input was just held back because of it). Sent when it changes (checked every second during a session) and on held-back input at most every 1.5 s; `on: false` when it is gone. The windows showing `d` (else the main one) show a note with `이 창 최소화` (see "A window running as administrator in front") |
 | client -> host | `elevmin` | That note's button: the host posts `WM_SYSCOMMAND SC_MINIMIZE` to the window in front when it is still one above the host's level. Not sent by a view-only client |
 | client -> host | `taskmgr` | (Windows hosts, 2026-12-21) Open Task Manager at the host's own level (`host/taskmgr.js`): the 작업 menu's 작업 관리자 and the elevated-window note's `조종할 수 있게 다시 열기` (shown when the window is Taskmgr.exe). Ctrl+Shift+Esc as keys does the same on the host (`input.js` `taskKeys`). Not sent by a view-only client |
-| host -> client | `taskmgr` | How it went: `state` `front` (one at the host's level was open), `opened`, `reopened` (an elevated one closed first), `stuck` (an elevated one would not close: minimized), `above` (Windows started it as administrator all the same), `failed`; the client says so in a toast |
+| host -> client | `taskmgr` | How it went: `state` `closing` (on the way: an elevated one is slow to close), `front` (one at the host's level was open), `opened`, `reopened` (an elevated one closed first), `stuck` (an elevated one would not close: minimized), `above` (Windows started it as administrator all the same), `failed`; the client says so in a toast |
 | host -> client | `ime` | (0.10.1) The 한/영 key just injected cannot work on the host: `os` (`linux`, `windows`), `why` (`missing`, `stopped`, `disabled`, `inactive`; from 0.10.3 also `notcurrent`, `nokey`), `im` (the input method), `fix` (a command, at most 200 chars, or empty), `at` (`{d, x, y}`: the host's text cursor, monitor and 0..1, or null). At most every 1.5 s; the window of that key shows it (see "The 한/영 and 한자 keys") |
 | client -> host | `pair` | Right after the channel opened, when the hello asked for a token: `install`, the app's own random id (the host replaces the token of an app that pairs again). Here, not in the hello: key holders can read hellos on the relay |
 | host -> client | `device` | Answer to `hello.pair` (after `pair`): `ok`, `id`, `secret` (the device token: 32 bytes, base64url) or `why` (`full`, `nostore`, `unreadable`). Only over this channel, never through the relay |

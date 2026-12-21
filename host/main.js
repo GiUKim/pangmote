@@ -547,7 +547,8 @@ if (ISOLATED && !TASKMGR_CHECK) {
 // it as administrator, which the client can at least see (and the note about it offers to minimize it).
 function openTaskManager() {
   console.log('[host] Task Manager asked for from the client: opening it at this program\'s level');
-  taskmgr.open().then((r) => {
+  const tell = (state) => { if (win && !win.isDestroyed()) win.webContents.send('taskmgr', { state }); };
+  taskmgr.open(process.env, tell).then((r) => {
     console.log(`[host] Task Manager: ${r.state}${r.why ? ' (' + r.why + ')' : ''} after ${r.ms} ms`);
     if (r.state === 'failed' && !ISOLATED) {
       console.log('[host] Task Manager: Ctrl+Shift+Esc pressed instead (Windows starts it as administrator)');
@@ -555,7 +556,7 @@ function openTaskManager() {
       r = { ...r, state: 'above' };
     }
     if (r.state === 'above' || r.state === 'stuck') elevKey = ''; // the client hears again of the window in front
-    if (win && !win.isDestroyed()) win.webContents.send('taskmgr', { state: r.state });
+    tell(r.state);
   }, (e) => console.error('taskmgr', e));
 }
 // A Korean key (한/영, 한자) went in: whether it can do anything here is looked at now (host/imecheck.js, after the key,

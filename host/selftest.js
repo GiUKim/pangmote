@@ -177,11 +177,13 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
     require('child_process').spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process taskmgr'], { stdio: 'ignore', windowsHide: true });
     const first = await until(() => T.find(), 10000);
     info(`Task Manager started as at the PC: ${first ? (first.above ? 'above this program (elevated)' : 'at this program\'s level (no elevation here: a standard account, or UAC off)') : 'no window'}`);
-    const r1 = first ? await TM.open() : null;
+    const steps = [];
+    const r1 = first ? await TM.open(process.env, (s) => steps.push(s)) : null;
     const after1 = T.find();
+    if (r1) info(`Task Manager: ${r1.state} after ${r1.ms} ms${steps.length ? ', the client told: ' + steps.join() : ''}`);
     check('--taskmgr-check: an open Task Manager is replaced by one at this program\'s level (an elevated one closed first), brought to the front',
       !!first && !!r1 && r1.state === (first.above ? 'reopened' : 'front') && !!after1 && !after1.above,
-      JSON.stringify({ first, r1, after1 }));
+      JSON.stringify({ first, r1, steps, after1 }));
     if (after1 && !after1.above) { T.close(after1.hwnd); await until(() => !T.find(), 4000); }
     const r2 = !T.find() ? await TM.open() : null;
     const after2 = T.find();
@@ -744,14 +746,15 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
     // never touches its real Task Manager in an isolated run): the note about an elevated Task Manager in front offers to
     // open it again (only for Task Manager, only on a Windows host, never to the view-only page); its button reaches the
     // host, which closes the elevated one, starts one at its own level (RunAsInvoker) and brings it forward; the client
-    // says so. Elsewhere nothing answers. The view-only page sends nothing.
+    // says so; one that takes its time to close (as one that had just come up does) is said to be closing first.
+    // Elsewhere nothing answers. The view-only page sends nothing.
     {
       const TM = require('./taskmgr'), T = TM.T;
       const saved = { find: T.find, close: T.close, minimize: T.minimize, front: T.front, spawn: T.spawn };
       const world = { win: { hwnd: 7, above: true }, did: [] };
       Object.assign(T, {
         find: () => world.win,
-        close: (h) => { world.did.push('close:' + h); world.win = null; return true; },
+        close: (h) => { world.did.push('close:' + h); setTimeout(() => { world.win = null; }, TM.SAY_CLOSING + 400); return true; },
         minimize: (h) => { world.did.push('min:' + h); return true; },
         front: (h) => { world.did.push('front:' + h); return true; },
         spawn: (file, env) => { world.did.push('spawn:' + require('path').win32.basename(file) + ':' + env.__COMPAT_LAYER); world.win = { hwnd: 8, above: false }; },
@@ -771,20 +774,21 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
             gotElev({ on: true, title: 'Device Manager', exe: 'mmc.exe', d: 0, hit: true });
             out.mmc = window.__rd.elev && window.__rd.elev.tm;
             gotElev({ on: true, title: 'Task Manager', exe: 'Taskmgr.exe', d: 0, hit: true });
-            window.__rd.taskmgr = '';
+            window.__rd.taskmgr = ''; window.__rd.taskmgrAll = [];
             const v = liveViews().find((x) => x.elevEl && x.elevEl.el.style.display === 'block');
             if (v) v.elevEl.tm.click();
             out.hidden = !!v && v.elevEl.el.style.display === 'none';
-            for (let i = 0; i < 60 && !window.__rd.taskmgr; i++) await new Promise((r) => setTimeout(r, 100));
+            for (let i = 0; i < 80 && (!window.__rd.taskmgr || window.__rd.taskmgr === 'closing'); i++) await new Promise((r) => setTimeout(r, 100));
             out.state = window.__rd.taskmgr;
+            out.all = window.__rd.taskmgrAll.join();
             return out;
           } finally { gotElev({ on: false }); READONLY = ro0; }
         })()`);
         const win = process.platform === 'win32';
         const ok = win
-          ? !roSend && roDid === 0 && !p.roTm && p.tm && !p.mmc && p.hidden && p.state === 'reopened' && world.did.join() === 'close:7,spawn:Taskmgr.exe:RunAsInvoker,front:8'
+          ? !roSend && roDid === 0 && !p.roTm && p.tm && !p.mmc && p.hidden && p.state === 'reopened' && p.all === 'closing,reopened' && world.did.join() === 'close:7,spawn:Taskmgr.exe:RunAsInvoker,front:8'
           : !roSend && roDid === 0 && !p.roTm && !p.tm && !p.mmc && p.state === '' && world.did.length === 0;
-        check('Task Manager at the host\'s own level: the note about an elevated one offers to open it again (Task Manager only, a Windows host, not the view-only page); the host closes the elevated one, starts one at its own level (RunAsInvoker) and brings it forward; the client is told',
+        check('Task Manager at the host\'s own level: the note about an elevated one offers to open it again (Task Manager only, a Windows host, not the view-only page); the host closes the elevated one (the client told it is closing while that lasts), starts one at its own level (RunAsInvoker) and brings it forward; the client is told',
           ok, JSON.stringify({ platform: process.platform, roSend, roDid, ...p, did: world.did }));
       } finally { Object.assign(T, saved); }
     }

@@ -49,11 +49,25 @@ const ENV = { SystemRoot: 'C:\\Windows', Path: 'C:\\Windows\\System32', ELECTRON
   r = await TM.open(ENV);
   ok('an elevated one open: closed first, one at this level started and brought forward', r.state === 'reopened' && w.did.join() === 'close:7,spawn,front:9', JSON.stringify({ r, did: w.did }));
 
+  // One that had just come up: it reads its messages late (11.4 s measured), so the wait is long and the client is told.
+  let steps = [];
+  w = world({ win: { hwnd: 7, above: true }, onClose: (x) => { x.tick = (y) => { if (y.t >= 11400) y.win = null; }; },
+    onSpawn: (x) => { x.tick = (y) => { if (y.t >= 12000) y.win = { hwnd: 9, above: false }; }; } });
+  r = await TM.open(ENV, (s) => steps.push(s));
+  ok('an elevated one that closes slowly: waited for, "closing" said once on the way, then reopened', r.state === 'reopened' && steps.join() === 'closing'
+    && w.did.join() === 'close:7,spawn,front:9' && TM.CLOSE_WAIT >= 15000, JSON.stringify({ r, steps, did: w.did }));
+  steps = [];
+  w = world({ win: { hwnd: 7, above: true }, onClose: (x) => { x.tick = (y) => { if (y.t >= 200) y.win = null; }; },
+    onSpawn: (x) => { x.tick = (y) => { if (y.t >= 600) y.win = { hwnd: 9, above: false }; }; } });
+  r = await TM.open(ENV, (s) => steps.push(s));
+  ok('one that closes at once: nothing said on the way', r.state === 'reopened' && steps.length === 0, JSON.stringify({ r, steps }));
+
   // An elevated one that does not close: minimized, nothing started (a second start would only bring it forward).
+  steps = [];
   w = world({ win: { hwnd: 7, above: true } });
-  r = await TM.open(ENV);
-  ok('an elevated one that does not close: minimized after the wait, nothing started', r.state === 'stuck' && w.did.join() === 'close:7,min:7' && w.t >= TM.CLOSE_WAIT,
-    JSON.stringify({ r, did: w.did, t: w.t }));
+  r = await TM.open(ENV, (s) => steps.push(s));
+  ok('an elevated one that does not close: "closing" said, minimized after the wait, nothing started', r.state === 'stuck' && w.did.join() === 'close:7,min:7'
+    && w.t >= TM.CLOSE_WAIT && steps.join() === 'closing', JSON.stringify({ r, did: w.did, t: w.t, steps }));
 
   // The closing one took the first start for a second start: started once more.
   let starts = 0;
