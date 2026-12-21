@@ -1,0 +1,8 @@
+{
+  "ko": [
+    "작업 관리자를 원격으로 조종할 수 있습니다(Windows 호스트). 관리자 계정에서는 작업 관리자가 저절로 관리자 권한으로 열리는데, Windows는 원격 입력이 그런 창에 닿지 못하게 막아 보기만 할 수 있었습니다. 이제 클라이언트에서 Ctrl+Shift+Esc를 누르거나 툴바 \"작업\" 메뉴의 작업 관리자를 고르면, 호스트가 작업 관리자를 호스트와 같은 권한으로 열어 원격으로 쓸 수 있습니다. 관리자 권한 작업 관리자가 이미 앞에 떠 있으면 안내의 \"조종할 수 있게 다시 열기\"로 닫고 다시 엽니다(막 열린 것은 닫히는 데 10초쯤 걸립니다). 응답 없는 프로그램 끝내기, CPU와 메모리 보기는 되고, 관리자 권한으로 실행된 프로그램 끝내기와 서비스 관리처럼 관리자 권한이 필요한 기능은 빠집니다"
+  ],
+  "en": [
+    "Task Manager can be used remotely (Windows hosts). On an administrator's account Task Manager opens as administrator by itself, and Windows keeps remote input out of such a window, so it could only be watched. Now Ctrl+Shift+Esc from the client, or Task Manager in the toolbar's \"Actions\" menu, has the host open Task Manager at the host's own level, where you can use it remotely. When a Task Manager running as administrator is already in front, the note's \"Reopen for remote use\" closes it and opens it again (one that has only just opened takes about 10 seconds to close). Ending a program that hangs and watching the processor and memory work; what needs an administrator, such as ending a program that runs as administrator or managing services, does not"
+  ]
+}
