@@ -1,0 +1,16 @@
+{
+  "ko": [
+    "프라이버시 보호(Windows 호스트, Windows 10 2004 이상): 클라이언트 툴바 \"작업\" 메뉴의 프라이버시 보호를 누르면 조종하는 동안 호스트 PC의 모든 모니터가 검게 가려지고, 클라이언트에는 화면이 그대로 보입니다. 호스트 창에서 먼저 허용해야 하며(처음에는 꺼짐), 그 PC의 마우스나 키보드를 쓰면 바로 풀리고, 접속이 끝나도 풀립니다. 1회용 코드로 접속했을 때는 쓸 수 없습니다. 시작 메뉴, 작업 표시줄, 잠금 화면처럼 Windows가 맨 위에 그리는 것은 가려지지 않을 수 있습니다",
+    "보안: 잠금 화면 지원 서비스가 입력을 받는 방식을 더 엄격하게 하고, 비정상 종료되면 스스로 다시 켜지게 했습니다. \"잠금 화면에서도 원격 조종\"을 켠 PC에서는 업데이트 후 호스트 창의 그 카드에서 업데이트를 눌러 주세요(그 PC 앞에서, 관리자 승인 필요)",
+    "연결이 끊기면 더 빨리 다시 연결합니다. 네트워크가 돌아오거나 PC가 절전에서 깨어나면 기다리지 않고 바로 다시 접속합니다",
+    "설정이 드물게 사라지던 문제, 접속 전에 복사한 글이 붙여넣어지지 않던 문제, 잠깐 끊겼다 이어질 때 시작 알림이 또 뜨던 문제, GNOME Wayland에서 모니터 구성이 바뀔 때의 문제를 고쳤습니다",
+    "Electron을 45.8.2로 올려 Chromium의 수정 사항을 반영했습니다. 설치된 앱은 쓰지 않을 때 새 설치 묶음을 한 번 받습니다"
+  ],
+  "en": [
+    "Privacy mode (Windows hosts, Windows 10 2004 or later): Privacy mode in the client toolbar's \"Actions\" menu covers every monitor of the host PC with black while you control it, and the client still shows the screen. It must first be allowed in the host window (off at first), and using that PC's mouse or keyboard lifts it at once, as does the end of the connection. It is not available on a one-time code. What Windows draws above everything, such as the Start menu, the taskbar and the lock screen, may still show",
+    "Security: the lock screen service is stricter about the input it takes, and starts again by itself after a crash. On a PC with \"Remote control on the lock screen\" turned on, press update on that card of the host window after updating (at that PC; it needs an administrator's approval)",
+    "A lost connection comes back sooner: when the network is back or the PC wakes up, it connects again at once instead of waiting",
+    "Fixed: settings that could in rare cases be lost, text copied before connecting that could not be pasted, the start notice shown again after a short interruption, and a change of monitors on GNOME Wayland",
+    "Electron 45.8.2, with Chromium's fixes. An installed app fetches the new package once, while it is not in use"
+  ]
+}
