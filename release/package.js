@@ -231,6 +231,13 @@ function pack({ release = path.join(ROOT, 'dist', 'release'), out = path.join(RO
   const win = process.platform === 'win32', exe = win ? 'electron.exe' : 'electron';
   if (!fs.existsSync(path.join(dist, exe))) throw new Error('Electron is not installed under host/node_modules (run setup first)');
   if (process.platform === 'darwin') throw new Error('macOS packages are not made yet (they must be signed on a Mac)');
+  // The Electron and koffi of the commit (package-lock.json), not whatever this folder was once set up with: the two
+  // packages of a release are made on two machines, and an old one would go out as the newest shell.
+  const locked = JSON.parse(fs.readFileSync(path.join(ROOT, 'host', 'package-lock.json'), 'utf8')).packages;
+  for (const [n, has] of [['electron', electronVersion()], ['koffi', JSON.parse(fs.readFileSync(path.join(ROOT, 'host', 'node_modules', 'koffi', 'package.json'), 'utf8')).version]]) {
+    const want = locked['node_modules/' + n].version;
+    if (has !== want) throw new Error(`host/node_modules has ${n} ${has}, package-lock.json says ${want}: run npm ci in host (and node node_modules/electron/install.js)`);
+  }
 
   const OS = { win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[process.platform] || process.platform;
   const folder = 'Pangmote', name = `Pangmote-${OS}-${process.arch}`, dir = path.join(out, folder);

@@ -47,6 +47,12 @@ Pangmote는 다른 곳에 있는 내 PC를 휴대폰으로 조종하는 무료 �
 • 개인이 만든 오픈소스(MIT) 프로그램이며 보안 감사를 받지 않았습니다.
 ```
 
+**출시 노트** (0.3.1, versionCode 6: 안정성)
+
+```
+Wi-Fi와 모바일 데이터가 바뀌면 더 빨리 다시 연결합니다. 카메라 앱으로 QR 코드를 열면 PC를 추가하기 전에 먼저 묻습니다. PC를 조종하지 않을 때는 휴대폰 화면이 평소처럼 꺼집니다. 메모리가 부족할 때 앱이 꺼지는 대신 PC 목록으로 돌아옵니다.
+```
+
 **출시 노트** (0.3.0, versionCode 5: 광고)
 
 ```
@@ -113,6 +119,12 @@ Pangmote is a free remote desktop: your phone controls your own PC somewhere els
 • The PC must be on, with sleep turned off.
 • Use it with a work PC only where your company's security policy allows it.
 • Open source (MIT), made by one person, not security audited.
+```
+
+**Release notes** (0.3.1, versionCode 6: stability)
+
+```
+Reconnects sooner when the phone moves between Wi-Fi and mobile data. Opening a QR code with the camera app now asks before a PC is added. The phone's screen turns off as usual while no PC is open. When memory runs out, the app comes back with the list of PCs instead of closing.
 ```
 
 **Release notes** (0.3.0, versionCode 5: ads)

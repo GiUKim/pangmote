@@ -2492,6 +2492,31 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       info(`language: the toolbar scrolls sideways at ${await js('innerWidth')} px wide in: ${infos.join(', ') || 'none'}` + (dumpLang ? ` (pictures in ${dumpLang})` : ''));
     }
 
+    // Coming back (netBack in the page): a connection that recovers by itself takes its timer back (it once ran on and
+    // ended a later short faltering early); one that falters when the network says it is back is made anew at once; and
+    // a try that would wait its 10 s and more begins with that word too. The connection's state is acted out.
+    {
+      const act = (st) => js(`(() => { Object.defineProperty(pc, 'connectionState', { value: ${JSON.stringify(st)}, configurable: true }); pc.onconnectionstatechange(); return !!graceTimer; })()`);
+      const c0 = (await state()).connects;
+      const g1 = await act('disconnected'), g2 = await act('connected');
+      const settled = await state();
+      const t1 = Date.now();
+      await act('disconnected');
+      await js(`nowAt = -1e9; window.dispatchEvent(new Event('online')); 1`);
+      const [okA, a] = await until((x) => x.connects > settled.connects && x.state === 'connected' && x.frames > 0, 15);
+      const msA = Date.now() - t1;
+      const t2 = Date.now();
+      await js(`nowAt = -1e9; retry = 9; lost('acted out'); 1`);
+      await sleep(300);
+      const waits = await js('waiting');
+      await js(`window.dispatchEvent(new Event('online')); 1`);
+      const [okB] = await until((x) => x.connects > a.connects && x.state === 'connected' && x.frames > 0, 15);
+      const msB = Date.now() - t2;
+      check('back at once when the network returns: a connection that falters is made anew, a waiting try begins, and one that recovered by itself is left alone',
+        g1 && !g2 && settled.state === 'connected' && okA && msA < 9000 && waits && okB && msB < 9000, `grace ${g1} -> ${g2}; anew after ${msA} ms, from waiting after ${msB} ms (would have waited 13500)`);
+      s = await state();
+    }
+
     // Host program restarted: same.
     before = s.connects;
     hostWin.reload();

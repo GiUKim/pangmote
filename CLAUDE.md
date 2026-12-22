@@ -1238,6 +1238,13 @@ the client app instead).
     nothing in any Wayland session), and 0.16.0 raised `SHELL_REV` to 3 on Linux too (with Pangmote.exe's icon), so
     installed Linux apps take its package once and with it this launcher. `release/test-autostart.js` runs both entries
     through sh (28 on Ubuntu 24.04).
+  - **The monitors changed during a session** (2026-12-22): Mutter's session has the monitors it began with, so the next host
+    session gets a new one (`mutterStale` in `main.js`), and the old one is stopped only then. PipeWire gives a node's number
+    again: each source carries its screen cast's path (`cast`), and streams parked from an older cast are closed
+    (`pwcapture.js`), or the last picture of the old one would have stayed. Seen on a headless GNOME 46 with two virtual
+    monitors, one turned off and on again through DisplayConfig during a session (Electron 45.8.2, host and client app):
+    each time a new session with the right monitors about a second later, its picture sent; the freed node number came
+    back for another monitor.
   - A start that fails half way (a monitor unplugged between the layout and `RecordMonitor`, `Start` refused, no stream
     in 5 s) stops the session it made before the error goes on, and `stop()` takes its two signal rules off the bus
     (2026-12-03, from PR #8). Before, only the time-out stopped it: anything else left GNOME's "screen is shared"
@@ -1293,6 +1300,13 @@ the client app instead).
     the screen, `F` frames (GDI `BitBlt` of the primary monitor, BGRX, change-gated, ~10/s), and injects
     `M`/`K`/`A` (SendInput / SendSAS) only while the session is locked (WTSINFOEX `SessionFlags ==
     WTS_SESSIONSTATE_LOCK`, failing closed): a UAC prompt is never typed into or clicked.
+    **Asked right before each injection** (`mayInject`, 2026-12-22): the helper reads the whole
+    message first, then asks whether the session is locked, follows the input desktop and asks again. Never ask any
+    earlier than that. The control pipe is overlapped, every wait on it ends with the service's stop event, and a program
+    that connects and says nothing is let go after 3 s (`HELLO_MS`). Windows starts the service again after a crash (failure actions, set by an update
+    too), and `assist.log` is kept under 256 KB (`assist.old.log`). Checked in both test VMs (Windows 10 22H2, 11 25H2):
+    updated in place over the one before, stopped in 0.02 s with a silent program connected, back 5 s after being ended,
+    the real lock screen seen, clicked and unlocked with the typed password.
   - **Every monitor** (2026-11-18, the next step the user chose after "only the primary is sent"): the
     service answers four bytes, the fourth `ASSIST_CAPS` 'M'; only then the host sends `V` on the data pipe
     and the helper sends `R` frames instead of `F`: one per monitor (`EnumDisplayMonitors`, the helper per-
@@ -1314,7 +1328,9 @@ the client app instead).
     `host/assist.js` opens the pipes through koffi with overlapped I/O for the same reason (Node's
     pipe sockets would do the I/O but cannot give the handle), and checks each pipe's server session
     (`GetNamedPipeServerSessionId`: 0 for the service, this session for the helper) before anything
-    is sent, so another account's pipe of the same name never receives a typed password.
+    is sent, so another account's pipe of the same name never receives a typed password. A service that is installed but
+    not running yet (the PC has just started) is tried again every few seconds (2026-12-22; before, that session stayed
+    without the lock screen), and the same trouble is logged once, not at every try.
   - In the host: `main.js` starts `assist` when a session goes live (not in `--selftest`/`--bench`; it does
     run in `--localtest`), stops it with the session or the page. While the helper says "locked",
     `input.setSink` sends every injected input to the helper; on another secure desktop the sink drops it.
@@ -1499,7 +1515,8 @@ the client app instead).
   connection starts with the host's text, which the client does not write again when it is what both had
   (the person may have copied something else meanwhile). The client app's first reading of a session is
   only remembered, never sent (on a Mac the change counter changes on every reading, so text is
-  compared), and readings never overlap on either side. Host files fetched onto the client's clipboard
+  compared), and readings never overlap on either side. It is remembered apart (`clipBefore`, 2026-12-22), not as the
+  text both sides have: kept there, a text copied before connecting was never pasted on a host with no text of its own. Host files fetched onto the client's clipboard
   and pasted back into the picture are not sent back: the host's own Ctrl+V pastes its originals.
   **A phone or tablet** (`TOUCH`; 2026-12-03, a Play tester's report from the Android app: Android said "복사했어요" when
   the keyboard first came up after connecting). Android (13 and later) confirms every write to its clipboard on the
@@ -1512,7 +1529,8 @@ the client app instead).
 - **Languages** (2026-11-20, the user's wish; read [docs/i18n.md](docs/i18n.md)): 12 languages, one setting per
   PC (`<appData>/my-remote/settings.json`, `host/settings.js`) that the start screen, the host window, the PC list
   and the toolbar's 🌐 all change, each program following the others' changes. The Korean text in the code is the
-  key: `t('키 복사')` (`tr` in the page, `tl` in the loader, `T` in `client/shell.js`), catalogs in `host/i18n/`,
+  key (settings.json that cannot be read for a moment is no "nothing set": the last known settings stay and are what a
+  change is added to, 2026-12-22; before, one failed reading lost every other setting): `t('키 복사')` (`tr` in the page, `tl` in the loader, `T` in `client/shell.js`), catalogs in `host/i18n/`,
   fallback English then Korean. Rules: never build a sentence from pieces (`t('… {0} …', x)`); a new or changed
   Korean text needs its entry in every language (`node release/i18n-sources.js --missing`), and
   `release/test-i18n.js` (CI) fails otherwise, also when a button quoted in a sentence is not that button's own
@@ -1723,6 +1741,14 @@ the client app instead).
   Chromium, V8, ANGLE, Dawn and Skia; 45.3.3 Node 24.22.3; 45.3.4 a leak fix). A new shell identity: installed
   apps take the new package through the shell swap. The self-test passed on it (78 checks with
   `--client-app-check`). koffi stays 2.16.3 (it belongs to the shell; nothing in 2.16.4 called for a change).
+- **Electron 45.8.2** (2026-12-22, was 45.3.4): Chromium 156.0.8078.159, Node 24.24.0. The same Chromium branch, so the same
+  WebRTC (the field trials in `ENGINE_TRIALS` too). A new shell identity again. The self-test with `--client-app-check`
+  passed on it (Windows 10).
+- **Staying with Electron** (looked at 2026-12-22 at the user's request, with https://areweoverelectronyet.com/): the picture's
+  way depends on Chromium's own media engine (the field trials, AV1 and hardware H.264 encoding, `MediaStreamTrackGenerator`,
+  shared textures) and one client page runs in the app, in browsers and in Android's WebView. A system web view (Tauri,
+  WebView2, WebKitGTK) has none of the host's half and differs per system. So: keep it, and keep it up to date, since its
+  security fixes are ours to ship. `release/package.js` refuses a folder whose Electron or koffi is not package-lock.json's.
 - **The GPU hand-over** (`capture: 'gpu'`, an experiment of 2026-11-18; from 2026-11-30 what same-network mode uses on a Windows host, see "The host's own relay for its network"; off by default otherwise): `mc_next_gpu`
   copies each image on the graphics card into a new texture shared by an NT handle; the preload imports it
   with Electron's `sharedTexture.subtle.importSharedTexture` (the page's process loaded the DLL, so the
@@ -2532,7 +2558,7 @@ many at once, hidden after 3 minutes; gone at the next message that goes through
 question. The self-test's relay refuses on a topic and answers `/v1/account` to check it. Not built (looked at
 the same day): sending the page over the session's own channel instead of the relay, which would take most
 of an update's messages off the relay but put a second step into what decides a page is trusted.
-**The page as one attachment** (2026-12-01, the user's go-ahead for "?곌껐?????섎뒗 寃쎌슦 以꾩씠湲?): ntfy keeps a body
+**The page as one attachment** (2026-12-01, the user's go-ahead for "연결이 안 되는 경우 줄이기"): ntfy keeps a body
 over 4096 bytes, or one sent with a file name, as an attachment (ntfy.sh without an account: 2 MB a file, 20 MB at a
 time per address, kept 3 h; `/v1/account` says so) and counts it as ONE message; its file address answers with
 `Access-Control-Allow-Origin: *`. A loader from that day on says `att: 1` in its `ver`, and the host sends it the
@@ -2548,7 +2574,7 @@ written to host.log once an hour with what `/v1/account` says is left of the day
 (`RD.natOf`: '' no STUN server asked, `none` none answered, `symmetric` two STUN servers saw one socket at different
 ports, `cone` otherwise; Chromium drops a server-reflexive candidate whose address another server gave already, so
 one socket shows one unless the mapping differs); the host sends its kind in the offer (`nat`), the client its own in
-the answer; the page says which network needs a relay (TURN) or another network (`failText`), the 吏꾨떒 report shows
+the answer; the page says which network needs a relay (TURN) or another network (`failText`), the 진단 report shows
 both kinds, connect.log has them on `failed`, host.log on connected and failed. Not seen on a real symmetric NAT yet
 (a phone's mobile data is the person's test).
 
@@ -2579,6 +2605,16 @@ again replaces its question there, and a host takes at most 6 in 10 minutes. Onc
 again on 연결, on a connection up, and at each reconnect). The self-test has its relay lose an offer and an
 answer (`relayDrop`): up again after 8 and 10 s. The loader's own `ver`/`app` exchange (15 s, no second
 try) is unchanged: loaders handed out cannot change, and the client app's loader is the same file.
+
+**Coming back after a lost connection** (2026-12-22, `lost` and `netBack` in the page): the first try begins after 0.3 s,
+then 1.5 s more each time up to 15 s, 20 tries (some ten minutes, the tries themselves included; before: 10, the first after 1.5 s); while the browser says
+there is no network at all, nothing is counted and the windows stay. When the network is back or another one ('online',
+`navigator.connection`'s type on a phone, the page shown again, the clock having jumped by over 20 s: this PC woke up), a
+waiting try begins at once and a connection that falters is made anew without its 4 s of grace, for 15 s after that
+word; at most once in 5 s. The grace's timer is taken back when the connection recovers by itself (it once ran on and
+could end a later short faltering early). The Android app tells its WebView of a change of the phone's network
+(`watchNetwork` in `MainActivity`, `setNetworkAvailable`): a WebView does not say so by itself. Checked by the self-test
+with events acted out; not on a real phone going from Wi-Fi to mobile data.
 
 **Same network** (2026-11-30): the relay may be the host's own on its network (`host/lanrelay.js`, see "The host's own
 relay for its network" under Gotchas), with exactly the messages, topics and keys above. A loader learns its addresses
