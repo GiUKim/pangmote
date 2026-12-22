@@ -444,7 +444,14 @@ async function doAdd(thenOpen) {
   addKey.reset();
   $('addDlg').close();
   await load();
-  if (r.why === 'exists') toast(t(WHY.exists));
+  // In the list already. When it connects with a token of its own (its key was let go), the key given here is not used,
+  // and nothing is thrown away for it: a token that still works needs nobody at the host, a key may. Should the host
+  // have removed this PC, "키 바꾸기" is the way back, so the message names it.
+  if (r.why === 'exists') {
+    const h = hosts.find((v) => v.id === r.id);
+    if (h && h.paired && !h.hasKey) toast(t('이미 목록에 있는 PC입니다. 접속되지 않으면 ⋯ 메뉴의 "키 바꾸기"에 이 키를 넣으세요.'), 9000);
+    else toast(t(WHY.exists));
+  }
   flash(r.id);
   if (thenOpen) connect(r.id);
 }

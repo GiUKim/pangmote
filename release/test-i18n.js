@@ -164,6 +164,26 @@ for (const name of Object.keys(S.SURFACES)) {
     check(s.get().lang === 'ja' && s.get().other === 1, 'settings: a change keeps the rest');
     fs.writeFileSync(file, '{ broken');
     check(JSON.stringify(settings.create(file).get()) === '{}', 'settings: a broken file reads as nothing set');
+    // A file that cannot be read for a moment (a virus scanner holding it) is no "nothing set": a change then keeps
+    // the rest, whether this program had read the file before or not.
+    {
+      settings.create(file).set({ lang: 'fr', autoStart: false, atLogin: 'host' });
+      const real = fs.readFileSync;
+      const busy = (times, fn) => {
+        let left = times;
+        fs.readFileSync = (f, ...a) => { if (f === file && left > 0) { left--; throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); } return real(f, ...a); };
+        try { return fn(); } finally { fs.readFileSync = real; }
+      };
+      const known = settings.create(file); known.get();
+      busy(99, () => known.set({ lang: 'ko' }));
+      const a = JSON.parse(real(file, 'utf8'));
+      const fresh = settings.create(file);
+      busy(2, () => fresh.set({ lang: 'de' }));
+      const b = JSON.parse(real(file, 'utf8'));
+      check(a.lang === 'ko' && a.autoStart === false && a.atLogin === 'host' && b.lang === 'de' && b.autoStart === false && b.atLogin === 'host',
+        'settings: a change while the file cannot be read keeps the other settings', JSON.stringify([a, b]));
+      fs.writeFileSync(file, '{ broken');
+    }
     const s2 = settings.create(file);
     let heard = null;
     const stop = s2.watch((v) => { heard = v; });

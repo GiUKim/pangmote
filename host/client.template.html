@@ -295,7 +295,7 @@ I18N.apply(document, tr);
 // (the self-test's picture of the phone layout).
 const TOUCH = matchMedia('(pointer: coarse)').matches || hash.has('touch');
 if (TOUCH) document.documentElement.classList.add('touch');
-const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'taskmgr', 'restartq', 'restart', 'curtain']);
+const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'taskmgr', 'restartq', 'restart', 'curtain', 'sas']);
 const CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help']);
 const HINT = 'Ctrl+Alt+←/→ 모니터 전환 · ↑ 전체 보기 · ↓ 원본 크기 · Enter 전체화면 끝내기'; // tr(HINT) where shown
 
@@ -1000,14 +1000,18 @@ function gotClip(s, first) {
 // is copied here (below); files, and in a browser also text, when pasted into the picture (the paste
 // event: a browser lets a page read the clipboard only then). What was on this PC's clipboard before
 // the session began is not sent by itself: at the start the host's clipboard counts (it sends its text).
-let clipSeqSeen = null, clipPolling = false;
+// clipBefore: what the first reading of a session found here. Not sent by itself, but the host does not have it either:
+// pasting into the picture sends it (the paste event compares with lastClip only; until 2026-12-22 this was kept in
+// lastClip, and a text copied before connecting was never pasted on a host whose clipboard held no text).
+let clipSeqSeen = null, clipPolling = false, clipBefore = null;
 function gotClientClip(r) {
   if (!r) return;
   const first = clipSeqSeen === null;
   clipSeqSeen = r.seq;
-  // The first reading is what was here before: never sent, only remembered as known (a Mac's app
-  // cannot tell a change from its counter, which changes on every reading there, so text is compared).
-  if (first) { if (lastClip === null && r.text) lastClip = r.text; return; }
+  // (A Mac's app cannot tell a change from its counter, which changes on every reading there, so text is compared.)
+  if (first) { clipBefore = r.text || null; return; }
+  if (clipBefore !== null && r.text === clipBefore) return;
+  clipBefore = null; // something else was copied since: the same text copied again is news
   if (!r.text || r.text === lastClip || r.text.length > CLIP_MAX) return;
   lastClip = r.text;
   window.__rd.clipTx = (window.__rd.clipTx || 0) + 1;
@@ -1235,6 +1239,9 @@ const RECV_MAX_BYTES = 2 * 1024 * 1024 * 1024, RECV_FOLD = 16 * 1024 * 1024;
 // empty folders as {t:'dir'}; the app rebuilds it, a browser saves the files one by one.
 function receiveFiles(ch) {
   ch.binaryType = 'arraybuffer';
+  // Only what was asked for (something dragged out, or files copied on the host and wanted here: 'drop'). Nothing asked,
+  // or given up meanwhile: closed, and the host stops sending. (keepFiles: the self-test reads what arrives.)
+  if (!drop && !window.__rd.keepFiles) { window.__rd.xfer.unasked = (window.__rd.xfer.unasked || 0) + 1; try { ch.close(); } catch {} return; }
   const d = drop, app = canDrop(), ids = [], tops = new Set(), group = Math.random().toString(36).slice(2, 12);
   let cur = null, bytes = 0, shownAt = 0, failed = false, finished = false, files = 0;
   let queue = Promise.resolve(); // the app writes to disk asynchronously; keep the pieces in order

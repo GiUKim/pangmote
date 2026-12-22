@@ -10,28 +10,36 @@ const fs = require('fs');
 const path = require('path');
 
 function create(file) {
-  let cache = null;
+  let cache = null; // what was read or written last; never a failed reading
+  let told = {}; // what watch's callback knows (this program's own changes are no news to it)
+  // {} when there is no file; null when there is one that cannot be read now (a virus scanner or a backup holding
+  // it for a moment, a broken file): that is no "nothing set".
   const read = () => {
-    try { const o = JSON.parse(fs.readFileSync(file, 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; }
+    try { const o = JSON.parse(fs.readFileSync(file, 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch (e) { return e && e.code === 'ENOENT' ? {} : null; }
   };
-  const get = () => cache || (cache = read());
-  // Written to a temporary file and renamed over the old one: the other face may read it at any moment.
+  const get = () => cache || (cache = read()) || {};
+  // Written to a temporary file and renamed over the old one: the other face may read it at any moment. A file that
+  // cannot be read is tried again for a quarter of a second, then what was known of it counts: until 2026-12-22 one
+  // failed reading here wrote the change alone, and every other setting was gone.
   const set = (patch) => {
-    const next = { ...read(), ...patch };
+    let now = read();
+    for (let i = 0; !now && i < 5; i++) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); now = read(); }
+    const next = { ...(now || cache || {}), ...patch };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const tmp = `${file}.tmp-${process.pid}`;
     fs.writeFileSync(tmp, JSON.stringify(next, null, 1) + '\n');
     fs.renameSync(tmp, file);
-    cache = next;
+    cache = told = next;
     return next;
   };
   // cb(now, before) when another program changed the file (polled once a second: fs.watch misses a rename on
   // some systems, and nothing here needs it faster).
   const watch = (cb) => {
-    get(); // what the file says now: a change is told against it (with nothing read yet, the first change was not)
+    told = get(); // what the file says now: a change is told against it (with nothing read yet, the first change was not)
     fs.watchFile(file, { interval: 1000 }, () => {
-      const was = get(), now = read();
-      cache = now;
+      const was = told, now = read();
+      if (!now) return; // not readable at this moment: what is known stays
+      cache = told = now;
       if (JSON.stringify(was) !== JSON.stringify(now)) cb(now, was);
     });
     return () => fs.unwatchFile(file);

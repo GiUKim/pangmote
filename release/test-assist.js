@@ -183,6 +183,28 @@ const frames = () => toPage.filter((m) => m.t === 'frame');
   assist.stop();
   await until(() => helperEnded, 2000);
 
+  // 10d. a service that is installed but not up yet when the session begins (the PC was just turned on): connected to
+  // as soon as it runs, the page told meanwhile; one that is not installed is not asked for at all.
+  {
+    let st = 'other', looks = 0;
+    T.serviceState = () => { looks++; return st; };
+    const c5 = helperConnections, from = toPage.length;
+    assist.start(pageSend);
+    const told = await until(() => toPage.slice(from).some((m) => m.t === 'trouble' && m.why === 'service'), 2000);
+    st = 'running';
+    ok('a service that comes up after the session began is connected to, and the page heard why not until then',
+      told && await until(() => helperConnections === c5 + 1, 4000) && await until(() => toPage.slice(from).some((m) => m.t === 'trouble' && m.why === ''), 2000), JSON.stringify(toPage.slice(from).filter((m) => m.t === 'trouble')));
+    assist.stop();
+    await until(() => helperEnded, 2000);
+    st = 'none'; looks = 0;
+    const from2 = toPage.length;
+    assist.start(pageSend);
+    await sleep(700);
+    ok('a PC without the service: looked for once, nothing said', looks === 1 && toPage.length === from2 && helperConnections === c5 + 1, `${looks} looks`);
+    assist.stop();
+    T.serviceState = () => 'running';
+  }
+
   // 11. installing and removing: never during a remote session (Windows' consent prompt cannot be answered
   // from the client); the offer at the host's first start asks once, and only where the service is not
   // there yet. Nothing runs elevated here: T.elevate stands in for winassist.exe.

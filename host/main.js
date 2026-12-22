@@ -1025,11 +1025,24 @@ function forgetSources() { screenSrcs = null; }
 // through the same session. It is kept a minute after the host session ended (a reconnect takes it over: GNOME's
 // "screen is shared" indicator does not blink at every reconnect), then stopped. Never the engine's capturer there:
 // on Wayland it would ask the person at this PC to pick a screen (the portal), every time.
-let mutterS = null, mutterP = null, mutterTimer = 0;
+// Its monitors are those it began with: after a change of the monitors (mutterStale, displaysChanged) the next session
+// gets a new one. The old one is stopped only then: the host session that still runs on it is about to be renewed, and
+// its streams ending first would count as a failure of the capture.
+let mutterS = null, mutterP = null, mutterTimer = 0, mutterStale = false;
 async function mutterSession() {
   clearTimeout(mutterTimer);
+  if (mutterP) await mutterP.catch(() => {}); // one is being started (or an old one stopped): then look again
+  if (mutterS && mutterStale) {
+    const old = mutterS;
+    mutterS = null;
+    input.setWaylandSession(null);
+    console.log('[host] the monitors changed: a new GNOME remote desktop session');
+    mutterP = old.stop().catch(() => {}).finally(() => { mutterP = null; });
+    await mutterP;
+  }
   if (mutterS && !mutterS.closed) return mutterS;
   if (!mutterP) {
+    mutterStale = false;
     mutterP = require('./platform/mutter').start({ cursor: 'hidden' }).then((s) => {
       mutterS = s;
       input.setWaylandSession(s);
@@ -1055,7 +1068,7 @@ async function waylandSources() {
   let s;
   try { s = await mutterSession(); } catch (e) { console.error('[host] GNOME remote desktop session: ' + e.message); return []; }
   const list = s.streams.slice().sort((a, b) => a.x - b.x || a.y - b.y);
-  const out = list.map((st, i) => ({ id: 'mutter:' + st.connector, idx: i, x: st.x, y: st.y, width: st.w, height: st.h, primary: st.primary, hdr: false, node: st.node, wayland: true }));
+  const out = list.map((st, i) => ({ id: 'mutter:' + st.connector, idx: i, x: st.x, y: st.y, width: st.w, height: st.h, primary: st.primary, hdr: false, node: st.node, cast: s.scPath, wayland: true }));
   input.setMonitors(out.map((o) => ({ x: o.x, y: o.y, width: o.width, height: o.height })));
   return out;
 }
@@ -1178,7 +1191,7 @@ function problemReport(page) {
     const turn = (cfg.iceServers || []).some((s) => [].concat(s && s.urls).some((u) => /^turns?:/.test(String(u))));
     host.push(`relay: ${cfg.server === DEFAULTS.server ? 'the default (relay.pangmote.com)' : 'another relay'}, TURN ${turn ? 'set' : 'none'}; same network: ${yn(cfg.lanRelay)}${cfg.lanRelay ? `, only ${yn(cfg.lanOnly)}, port ${lanPortOf()}, ${lan ? 'listening' : 'not listening' + (lanWhy ? ' (' + lanWhy + ')' : '')}` : ''}, mode ${cfg.lanMode}`);
     host.push(`codec ${cfg.codec}, capture ${cfg.capture}, ${cfg.mbpsPer1080p} Mbps per 1080p (at most ${cfg.maxTotalMbps}), ${cfg.maxFps} fps, refine ${cfg.refine}, keep-alive ${cfg.keepAlive} ms, sound ${yn(cfg.audio)}, clipboard ${yn(cfg.clipboard)}, hide cursor ${yn(cfg.hideHostCursor)}`);
-    host.push(`new devices confirmed: ${yn(cfg.confirmNew)}, authenticator app: ${yn(cfg.otpEnc)}, devices registered: ${devices ? devices.list().length : '?'}${devices && devices.note() ? ' (' + devices.note() + ')' : ''}`);
+    host.push(`new devices confirmed: ${yn(cfg.confirmNew)}, authenticator app: ${yn(savedCfg.otpEnc)}, devices registered: ${devices ? devices.list().length : '?'}${devices && devices.note() ? ' (' + devices.note() + ')' : ''}`);
     if (cfg.viewOnly) host.push('view-only: ' + cfg.viewOnly);
   }
   if (cfgIssue) host.push('config file: ' + cfgIssue);
@@ -1404,12 +1417,17 @@ function runningMark(on) {
 }
 // The client face installed a newer version (host/appsync.js): the host starts again into it once no remote
 // session is on (followNewer is asked again when a session ends). A restart by the shell keeps --host.
-let newerVersion = '';
+let newerVersion = '', followTimer = 0;
 function followNewer() {
-  if (!newerVersion || quitting || sessionLive) return;
+  if (!newerVersion || quitting || sessionLive || followTimer) return;
   console.log(`[host] restarting into version ${newerVersion}`);
   if (win && !win.isDestroyed()) win.webContents.send('update-changed', { ...updateInfo(), state: 'ready', available: { version: newerVersion, required: false, kind: 'bundle', notes: { ko: [], en: [] }, size: 0 } });
-  setTimeout(() => restart(`version ${newerVersion}, which the client app installed`), 1500);
+  // The window shows it for a moment first. A session that came up in that moment is not cut off: asked again when it ends.
+  followTimer = setTimeout(() => {
+    followTimer = 0;
+    if (quitting || sessionLive) return;
+    restart(`version ${newerVersion}, which the client app installed`);
+  }, 1500);
 }
 async function installUpdate() {
   try { if (APP && APP.update) { quitting = true; await APP.update.install(); return true; } } catch (e) { quitting = false; console.error('[host] update:', e.message); }
@@ -2113,8 +2131,14 @@ else {
     let displayTimer = null;
     const displaysChanged = () => {
       forgetSources();
+      mutterStale = true; // GNOME on Wayland
       clearTimeout(displayTimer);
-      displayTimer = setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('displays-changed'); curtain.displays(); }, 1500);
+      displayTimer = setTimeout(() => {
+        // GNOME on Wayland: a session that began since the change has a new screen cast (mutterSession took mutterStale
+        // back), with the monitors as they are now.
+        if (win && !win.isDestroyed() && !(input.wayland && !mutterStale)) win.webContents.send('displays-changed', { sure: !!input.wayland });
+        curtain.displays();
+      }, 1500);
     };
     screen.on('display-added', displaysChanged);
     screen.on('display-removed', displaysChanged);

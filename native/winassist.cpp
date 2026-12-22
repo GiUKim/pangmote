@@ -128,11 +128,19 @@ static bool selfDir(wchar_t* dir, DWORD cap) {
   *slash = 0;
   return true;
 }
+#define LOG_MAX (256 * 1024)
 static void logline(const char* s) { // assist.log next to the program (Program Files when installed); harmless if it cannot
   wchar_t dir[MAX_PATH];
   if (!selfDir(dir, MAX_PATH)) return;
   wchar_t path[MAX_PATH];
   _snwprintf_s(path, MAX_PATH, _TRUNCATE, L"%ls\\assist.log", dir);
+  // At most LOG_MAX, and the one before it as assist.old.log.
+  WIN32_FILE_ATTRIBUTE_DATA fd;
+  if (GetFileAttributesExW(path, GetFileExInfoStandard, &fd) && (fd.nFileSizeHigh || fd.nFileSizeLow > LOG_MAX)) {
+    wchar_t old[MAX_PATH];
+    _snwprintf_s(old, MAX_PATH, _TRUNCATE, L"%ls\\assist.old.log", dir);
+    MoveFileExW(path, old, MOVEFILE_REPLACE_EXISTING);
+  }
   HANDLE f = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (f == INVALID_HANDLE_VALUE) return;
   SYSTEMTIME t; GetLocalTime(&t);
@@ -291,6 +299,15 @@ static void followInputDesktop(HDESK& cur) {
   else CloseDesktop(d);
 }
 
+// Whether input may be injected at this moment: only while the session is locked (never on a UAC consent
+// prompt). Puts the calling thread on the desktop that has the input, and asks again after that, so that
+// nothing but the injection itself comes after the last answer.
+static bool mayInject(DWORD session, HDESK& cur) {
+  if (!sessionLocked(session)) return false;
+  followInputDesktop(cur);
+  return sessionLocked(session);
+}
+
 // The data pipe's security descriptor: LocalSystem and the user signed in to this session, nobody else.
 // As SYSTEM (spawned by the service) the user is the session's (WTSQueryUserToken needs SeTcbPrivilege,
 // which only SYSTEM has); run by hand for a test, it is whoever runs it.
@@ -363,17 +380,19 @@ static int runHelper(DWORD session) {
     HANDLE rev = CreateEventW(nullptr, TRUE, FALSE, nullptr); // this thread's own, for its reads
     uint8_t tag;
     while (!s->stop && rev && readAll(s->pipe, &tag, 1, rev)) {
-      // Input is honoured only while the session is locked (never on a UAC consent prompt).
-      bool allow = sessionLocked(s->session);
-      if (allow) followInputDesktop(mine);
+      // The whole message is read first; whether it may go in is asked right before the injection (mayInject),
+      // never earlier.
+      INPUT in; ZeroMemory(&in, sizeof in);
       if (tag == 'M') {
         MouseMsg m; if (!readAll(s->pipe, &m, sizeof m, rev)) break;
-        if (allow && s->sendInput) { INPUT in; ZeroMemory(&in, sizeof in); in.type = INPUT_MOUSE; in.mi.dwFlags = m.flags; in.mi.dx = m.x; in.mi.dy = m.y; in.mi.mouseData = m.data; s->sendInput(1, &in, sizeof in); }
+        in.type = INPUT_MOUSE; in.mi.dwFlags = m.flags; in.mi.dx = m.x; in.mi.dy = m.y; in.mi.mouseData = m.data;
+        if (s->sendInput && mayInject(s->session, mine)) s->sendInput(1, &in, sizeof in);
       } else if (tag == 'K') {
         KeyMsg k; if (!readAll(s->pipe, &k, sizeof k, rev)) break;
-        if (allow && s->sendInput) { INPUT in; ZeroMemory(&in, sizeof in); in.type = INPUT_KEYBOARD; in.ki.wVk = k.vk; in.ki.wScan = k.scan; in.ki.dwFlags = k.flags; s->sendInput(1, &in, sizeof in); }
+        in.type = INPUT_KEYBOARD; in.ki.wVk = k.vk; in.ki.wScan = k.scan; in.ki.dwFlags = k.flags;
+        if (s->sendInput && mayInject(s->session, mine)) s->sendInput(1, &in, sizeof in);
       } else if (tag == 'A') {
-        if (allow && s->sendSAS) s->sendSAS(FALSE);
+        if (s->sendSAS && mayInject(s->session, mine)) s->sendSAS(FALSE);
       } else if (tag == 'V') {
         InterlockedExchange(&s->multi, 1); // every monitor from now on (pictures only: nothing to allow)
       } else break;
@@ -463,6 +482,7 @@ static int runHelper(DWORD session) {
 static SERVICE_STATUS_HANDLE g_statusHandle = nullptr;
 static SERVICE_STATUS g_status = {};
 static volatile LONG g_stop = 0;
+static HANDLE g_stopEvent = nullptr; // set with g_stop: ends every wait on the control pipe
 
 static void setState(DWORD state) {
   g_status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
@@ -535,47 +555,74 @@ static void serveHost(HANDLE control) {
   if (helper) { TerminateProcess(helper, 0); CloseHandle(helper); }
 }
 
-// The control pipe: a host connects, names its data pipe (a path under \\.\pipe\), and the service
-// serves it until it disconnects. One host at a time (a PC has one person at its secure desktop).
+// Waits for an overlapped call on the control pipe that was just begun ('ok' = what it returned): done, or
+// the service is stopping, or 'ms' passed (INFINITE: no limit). -> whether it was done; 'n' = its bytes
+static bool controlWait(HANDLE pipe, OVERLAPPED& ov, BOOL ok, DWORD ms, DWORD& n) {
+  n = 0;
+  if (!ok) {
+    DWORD e = GetLastError();
+    if (e == ERROR_PIPE_CONNECTED) return true; // ConnectNamedPipe: a host was there already
+    if (e != ERROR_IO_PENDING) return false;
+    HANDLE both[2] = { ov.hEvent, g_stopEvent };
+    if (WaitForMultipleObjects(2, both, FALSE, ms) != WAIT_OBJECT_0) {
+      CancelIoEx(pipe, &ov);
+      GetOverlappedResult(pipe, &ov, &n, TRUE); // 'ov' must outlive the call
+      return false;
+    }
+  }
+  return GetOverlappedResult(pipe, &ov, &n, TRUE) != 0;
+}
+
+// The control pipe: a host connects, asks with one byte, and the service serves it until it disconnects. One
+// host at a time (a PC has one person at its secure desktop). Every wait ends when the service stops, and a
+// program that connects and says nothing is let go after HELLO_MS.
+#define HELLO_MS 3000
 static void controlLoop() {
-  while (!g_stop) {
+  HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  while (!g_stop && ev) {
     // Only an administrator or the interactive user may connect (they are the one at this PC).
     SECURITY_ATTRIBUTES sa; ZeroMemory(&sa, sizeof sa); sa.nLength = sizeof sa;
     ConvertStringSecurityDescriptorToSecurityDescriptorW(CONTROL_SDDL, SDDL_REVISION_1, &sa.lpSecurityDescriptor, nullptr);
-    HANDLE pipe = CreateNamedPipeW(CONTROL_PIPE, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+    HANDLE pipe = CreateNamedPipeW(CONTROL_PIPE, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE | FILE_FLAG_OVERLAPPED,
                                    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 4096, 4096, 0, &sa);
     if (sa.lpSecurityDescriptor) LocalFree(sa.lpSecurityDescriptor);
-    if (pipe == INVALID_HANDLE_VALUE) { Sleep(500); continue; }
-    BOOL connected = ConnectNamedPipe(pipe, nullptr) ? TRUE : (GetLastError() == ERROR_PIPE_CONNECTED);
-    if (connected && !g_stop) {
+    if (pipe == INVALID_HANDLE_VALUE) { WaitForSingleObject(g_stopEvent, 500); continue; }
+    OVERLAPPED ov; DWORD n = 0;
+    ZeroMemory(&ov, sizeof ov); ov.hEvent = ev; ResetEvent(ev);
+    if (controlWait(pipe, ov, ConnectNamedPipe(pipe, &ov), INFINITE, n) && !g_stop) {
       // The host asks to start the secure-desktop helper with one byte, 'S'.
-      char req = 0; DWORD got = 0;
-      if (ReadFile(pipe, &req, 1, &got, nullptr) && got == 1 && req == 'S') {
+      char req = 0;
+      ZeroMemory(&ov, sizeof ov); ov.hEvent = ev; ResetEvent(ev);
+      if (controlWait(pipe, ov, ReadFile(pipe, &req, 1, nullptr, &ov), HELLO_MS, n) && n == 1 && req == 'S') {
         // One write: a host reads the four bytes at once (one that knows only protocol 1 reads three).
-        const char ok[4] = { 'o', 'k', ASSIST_PROTOCOL, ASSIST_CAPS }; DWORD put; WriteFile(pipe, ok, 4, &put, nullptr);
-        logline("service: a host asked for the secure-desktop helper");
-        serveHost(pipe); // keeps a helper alive until the host disconnects or the service stops
-      }
-    }
+        const char ok[4] = { 'o', 'k', ASSIST_PROTOCOL, ASSIST_CAPS };
+        ZeroMemory(&ov, sizeof ov); ov.hEvent = ev; ResetEvent(ev);
+        if (controlWait(pipe, ov, WriteFile(pipe, ok, 4, nullptr, &ov), HELLO_MS, n)) {
+          logline("service: a host asked for the secure-desktop helper");
+          serveHost(pipe); // keeps a helper alive until the host disconnects or the service stops
+        }
+      } else if (!g_stop) logline("service: a program connected without asking for anything");
+    } else if (!g_stop) WaitForSingleObject(g_stopEvent, 200); // connecting failed: never a tight loop
     DisconnectNamedPipe(pipe);
     CloseHandle(pipe);
   }
+  if (ev) CloseHandle(ev);
 }
 
 static DWORD WINAPI onControl(DWORD code, DWORD, LPVOID, LPVOID) {
   if (code == SERVICE_CONTROL_STOP || code == SERVICE_CONTROL_SHUTDOWN) {
     InterlockedExchange(&g_stop, 1);
     setState(SERVICE_STOP_PENDING);
-    // controlLoop may be waiting in ConnectNamedPipe: connect once ourselves so it wakes and sees g_stop.
-    HANDLE h = CreateFileW(CONTROL_PIPE, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    if (g_stopEvent) SetEvent(g_stopEvent); // controlLoop's waits
   }
   return NO_ERROR;
 }
 static VOID WINAPI serviceMain(DWORD, LPWSTR*) {
+  g_stopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   g_statusHandle = RegisterServiceCtrlHandlerExW(SVC_NAME, onControl, nullptr);
   if (!g_statusHandle) return;
   setState(SERVICE_START_PENDING);
+  if (!g_stopEvent) { setState(SERVICE_STOPPED); return; }
   setState(SERVICE_RUNNING);
   logline("service: running");
   controlLoop();
@@ -603,8 +650,8 @@ static bool removeService(SC_HANDLE scm, const wchar_t* name, const wchar_t* fol
   CloseServiceHandle(svc);
   wchar_t dir[MAX_PATH], exe[MAX_PATH], log[MAX_PATH];
   if (installPaths(dir, exe, folder)) {
-    _snwprintf_s(log, MAX_PATH, _TRUNCATE, L"%ls\\assist.log", dir);
-    DeleteFileW(log);
+    const wchar_t* logs[] = { L"assist.log", L"assist.old.log" };
+    for (int i = 0; i < 2; i++) { _snwprintf_s(log, MAX_PATH, _TRUNCATE, L"%ls\\%ls", dir, logs[i]); DeleteFileW(log); }
     bool gone = false;
     for (int i = 0; i < 30 && !gone; i++) { // its helper may take a moment to end
       gone = DeleteFileW(exe) != 0 || GetLastError() == ERROR_FILE_NOT_FOUND;
@@ -614,6 +661,14 @@ static bool removeService(SC_HANDLE scm, const wchar_t* name, const wchar_t* fol
     RemoveDirectoryW(dir);
   }
   return true;
+}
+// Windows starts the service again when it ends without being stopped (a crash): after 5 s, 30 s, then every
+// 5 minutes, counted anew after a day. Before 2026-12-22 it stayed down until the PC's next start.
+static void restartOnCrash(SC_HANDLE svc) {
+  SC_ACTION a[3] = { { SC_ACTION_RESTART, 5000 }, { SC_ACTION_RESTART, 30000 }, { SC_ACTION_RESTART, 300000 } };
+  SERVICE_FAILURE_ACTIONSW fa; ZeroMemory(&fa, sizeof fa);
+  fa.dwResetPeriod = 24 * 60 * 60; fa.cActions = 3; fa.lpsaActions = a;
+  if (!ChangeServiceConfig2W(svc, SERVICE_CONFIG_FAILURE_ACTIONS, &fa)) printf("no restart after a crash (%lu)\n", GetLastError());
 }
 static int installService() {
   SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
@@ -641,6 +696,7 @@ static int installService() {
     SERVICE_DESCRIPTIONW d; d.lpDescription = (LPWSTR)L"Lets Pangmote show and use this PC's lock screen for the authorized remote user. Idle until a session asks for it.";
     ChangeServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, &d);
   }
+  restartOnCrash(svc); // on an update too: a service installed before had none
   // The service of the program's old name goes once this one is in place (a failure above leaves the PC with
   // that one) and before this one starts: it holds the pipes this one makes.
   bool wasOld = removeService(scm, OLD_SVC_NAME, OLD_SVC_FOLDER);

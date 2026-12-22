@@ -457,7 +457,7 @@ async function openNativeLoops(s, sources) {
     const r = await new Promise((done) => {
       nativeOpening.set(i, done);
       port.postMessage({ t: 'open', i, x: sources[i].x + 8, y: sources[i].y + 8, gap: Math.max(0, Number(cfg.captureGap) || 0), gpu: !!s.gpu, keep: keepAliveMs(),
-        rect: { x: sources[i].x, y: sources[i].y, w: sources[i].width, h: sources[i].height }, node: sources[i].node || undefined });
+        rect: { x: sources[i].x, y: sources[i].y, w: sources[i].width, h: sources[i].height }, node: sources[i].node || undefined, cast: sources[i].cast || undefined });
       // A capturer that has not answered in 4 s is not asked again: its answer, should it still come,
       // would be taken for the answer to a later request.
       setTimeout(() => { if (nativeOpening.get(i) === done) { nativeOpening.delete(i); nativeGiveUp('no answer'); } done({ ok: false, error: 'no answer' }); }, 4000);
@@ -1301,7 +1301,10 @@ async function startSession(hello, route) {
       clearTimeout(s.dropTimer);
       if (s.stale) return; // ended as soon as its channel opens (see renew)
       status('원격 접속 중 (화면 전송 중)', 'live');
-      api.session(true);
+      // Once per session. A connection that only faltered ('disconnected', then 'connected' again) is the same
+      // session: told again (until 2026-12-22), main showed "원격 접속이 시작되었습니다." once more and started the
+      // assist service's connection anew, and what was typed on the lock screen meanwhile went nowhere.
+      if (!s.live) { s.live = true; api.session(true); }
       applyEncoding(s);
       if (!s.connectedAt) {
         s.connectedAt = Date.now();
@@ -1310,9 +1313,11 @@ async function startSession(hello, route) {
       }
     } else if (st === 'failed' || st === 'closed') {
       if (st === 'failed') console.log(`[host] the connection failed (no way through between the two networks): NAT here ${s.nat || 'unknown'}, the client's ${s.peerNat || 'unknown'}`);
-      teardown(st === 'failed' ? '연결 실패' : '연결 닫힘');
+      // Silent: the network ended it, not a person. A 'bye' that still got through would tell the client not to
+      // come back by itself.
+      teardown(st === 'failed' ? '연결 실패' : '연결 닫힘', true);
     }
-    else if (st === 'disconnected') { clearTimeout(s.dropTimer); s.dropTimer = setTimeout(() => teardown('연결 끊김'), 15000); }
+    else if (st === 'disconnected') { clearTimeout(s.dropTimer); s.dropTimer = setTimeout(() => teardown('연결 끊김', true), 15000); }
   };
 
   await pc.setLocalDescription(await pc.createOffer());
@@ -1336,7 +1341,10 @@ async function startSession(hello, route) {
   if (session !== s) return; // ended while the offer was being posted: no timers for it
   log(audio ? t('offer 전송 (모니터 {0}개, 소리 포함)', sources.length) : t('offer 전송 (모니터 {0}개)', sources.length));
   // Give up if the client never completes the handshake.
-  s.dropTimer = setTimeout(() => { if (session === s && pc.connectionState !== 'connected') teardown('협상 시간 초과'); }, 30000);
+  if (!s.connectedAt) { // (up already while the offer was being posted: the timer of a connection that faltered stays)
+    clearTimeout(s.dropTimer);
+    s.dropTimer = setTimeout(() => { if (session === s && pc.connectionState !== 'connected') teardown('협상 시간 초과'); }, 30000);
+  }
 
   let last = null;
   s.timers.push(setInterval(async () => {
@@ -2476,7 +2484,7 @@ $('otpCancel').onclick = () => otpForm(false);
     log(on ? t('이 PC가 잠겼습니다') : t('이 PC의 잠금이 풀렸습니다'));
     sendLock();
   });
-  api.onDisplaysChanged(async () => {
+  api.onDisplaysChanged(async (o) => {
     const s = session;
     if (!s) return;
     // A capture loop that saw a monitor change size has renewed the session at once (see 'failed'),
@@ -2484,7 +2492,9 @@ $('otpCancel').onclick = () => otpForm(false);
     // session is being set up. Leave a session alone that started after such a renew and already has
     // the monitors as they are now. (Any other report renews, changed or not: the self-test sends one
     // to have the session renegotiated.)
-    if (sizeRenewAt && s.started > sizeRenewAt && performance.now() - sizeRenewAt < 10000) {
+    // 'sure' (GNOME on Wayland): this session's screen cast has the monitors as they were. Not asked for here: that
+    // would replace the cast the session is still reading.
+    if (!o.sure && sizeRenewAt && s.started > sizeRenewAt && performance.now() - sizeRenewAt < 10000) {
       const [had, now] = await Promise.all([s.sourcesP, api.getSources()]).catch(() => []);
       if (session !== s || (had && now && JSON.stringify(had) === JSON.stringify(now))) return;
     }

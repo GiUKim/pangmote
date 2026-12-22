@@ -124,7 +124,15 @@ function teardownLoop() {
 // handle, or -1 (error() says why).
 const DEBUG = !!process.env.PANGMOTE_PW_DEBUG;
 const dbg = (s) => { if (DEBUG) console.log(`[pwcapture] ${performance.now().toFixed(0)} ${s}`); };
-function openNode(node, rect) {
+// cast: the screen cast the node belongs to (mutter.js scPath). PipeWire gives a node's number again once it is free, so
+// after a new screen cast (the monitors changed) the same number is another stream: what was kept of an older cast is
+// dead and must not be taken over (its last picture would stay for good).
+let castNow = '';
+function openNode(node, rect, cast) {
+  if ((cast || '') !== castNow) {
+    castNow = cast || '';
+    for (const [n, c] of [...parked]) if (c.cast !== castNow) { parked.delete(n); close1(c); }
+  }
   dbg(`open ${node} (parked: ${[...parked.keys()].join() || "none"}, live ${live})`);
   try { return openNode1(node, rect); } catch (e) { return fail('opening the PipeWire stream: ' + (e && e.stack ? e.stack.split(/\r?\n/).slice(0, 3).join(' | ') : e)); }
 }
@@ -148,7 +156,7 @@ function openNode1(node, rect) {
     close1(kept);
   }
   if (!ensureLoop()) return -1;
-  const c = { node, w: rect.w | 0, h: rect.h | 0, stream: null, busy: false, closed: false, lastBuf: null, fresh: false, gen: 0, parkBuf: null, drain: 0 };
+  const c = { node, w: rect.w | 0, h: rect.h | 0, stream: null, busy: false, closed: false, lastBuf: null, fresh: false, gen: 0, parkBuf: null, drain: 0, cast: castNow };
   let opened = false;
   try {
     f.pw_thread_loop_lock(loop);
@@ -242,6 +250,7 @@ function close1(c) {
 // Let go of by its loop: kept connected a while for the same node opened again (see PARK_MS).
 function park(c) {
   if (c.freed) return;
+  if (c.cast !== castNow) return close1(c); // its screen cast has been replaced: nobody opens it again
   const old = parked.get(c.node);
   if (old && old !== c) close1(old);
   parked.set(c.node, c);

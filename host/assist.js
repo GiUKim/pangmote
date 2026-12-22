@@ -301,7 +301,8 @@ function trouble(c, code, why) {
 }
 function again(c, why, code = 'helper') {
   if (conn !== c) return;
-  log(why);
+  if (c.said !== why) log(why); // once, not at every try (every 30 s for as long as the session lasts)
+  c.said = why;
   trouble(c, code, why);
   if (c.data) { c.data.close(); c.data = null; }
   if (c.control) { c.control.close(); c.control = null; }
@@ -315,7 +316,10 @@ async function connect(c) {
   if (conn !== c) return;
   let state = 'none';
   try { state = serviceState(); } catch {}
-  if (state !== 'running') return; // not installed (or stopped): the host works as before, the client is told about locks only
+  if (state === 'none') return; // not installed: the host works as before, the client is told about locks only
+  // Installed but not running: still starting (the PC has just been turned on, an update of it) or stopped. Tried
+  // again: until 2026-12-22 a session that began in that moment was without the lock screen until its end.
+  if (state !== 'running') return again(c, `the service is installed but not running (${state})`, 'service');
   if (ownSession < 0) { const id = [0]; ownSession = win().ProcessIdToSessionId(process.pid, id) ? id[0] : -2; }
   const control = Pipe.open(T.control);
   if (!control) return again(c, `the service did not answer (open error ${Pipe.lastError}${OPEN_WHY[Pipe.lastError] ? ': ' + OPEN_WHY[Pipe.lastError] : ''})`, 'service');
@@ -349,6 +353,7 @@ async function connect(c) {
   if (there !== ownSession) { data.close(); return again(c, `the data pipe is not the helper's in this session (its session ${there}, this host's ${ownSession}): not used`, 'session'); }
   c.data = data;
   c.backoff = 0;
+  c.said = '';
   trouble(c, '', '');
   // Every monitor's picture, where the helper can (see CAP_MONITORS); before anything else is read.
   if (monitors && !data.write(Buffer.from('V'))) { data.close(); return again(c, 'could not write to the helper'); }

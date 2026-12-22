@@ -1265,6 +1265,16 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         && s.files[2].name === 'proj/sub/note.txt' && s.files[2].sha === sha(small),
         ok ? s.files.map((f) => `${f.name}: ${f.size} bytes`).join(', ') : JSON.stringify(s.files));
       await js(`window.__rd.keepFiles = false; 1`);
+      // Files nobody here asked for (nothing dragged out, no copied files wanted) are not taken.
+      {
+        const u0 = await js('window.__rd.xfer.unasked || 0'), n0 = (await state()).files.length;
+        await hostWin.webContents.executeJavaScript(`sendFiles(session, ${JSON.stringify([await offerFile(small)])}); 1`);
+        let u = u0;
+        for (let i = 0; i < 40 && u === u0; i++) { await sleep(100); u = await js('window.__rd.xfer.unasked || 0'); }
+        await sleep(300);
+        s = await state();
+        check('files the client did not ask for are turned away', u === u0 + 1 && s.files.length === n0 && s.state === 'connected', `turned away ${u - u0}, files ${n0} -> ${s.files.length}`);
+      }
 
       // What a dragged folder becomes on the host: its files with their paths, its empty folders,
       // and nothing behind a link (a junction pointing at the folder itself must not loop).
@@ -1593,6 +1603,18 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       await sleep(600);
       const open = await hostWin.webContents.executeJavaScript('session && session.native && api.nativeOpen ? api.nativeOpen() : -1');
       if (open >= 0) check(input.wayland ? 'Wayland: the PipeWire streams of the session before are taken over or let go' : 'X11: the capturers of the session before are let go', open === s.monitors, `${open} open for ${s.monitors} monitor(s)`);
+    }
+    // A connection that falters and comes back by itself ('disconnected', 'connected') is the same session: main is not
+    // told of a new one (it would say "원격 접속이 시작되었습니다" again and start the assist service's connection anew).
+    {
+      const { ipcMain } = require('electron');
+      let begun = 0;
+      const onSession = (_e, live) => { if (live) begun++; };
+      ipcMain.on('session', onSession);
+      const up = await hostWin.webContents.executeJavaScript(`(() => { const p = session && session.pc; if (!p || p.connectionState !== 'connected') return false; p.onconnectionstatechange(); p.onconnectionstatechange(); return !!session; })()`);
+      await sleep(300);
+      ipcMain.removeListener('session', onSession);
+      check('a connection that falters and comes back is the same session', up && begun === 0, `up ${up}, sessions begun ${begun}`);
     }
     // An encoder that stops taking frames (stalled() in host.js; what CI saw on Linux, where the engine took
     // every frame for one out of order and dropped it), acted out: the encoder is given an empty track of its
@@ -2123,15 +2145,25 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         gotClientClip({ seq: 101, text: 'before the session' }); gotClientClip({ seq: 102, text: 'before the session' });
         gotClientClip({ seq: 103, text: 'copied here' }); gotClientClip({ seq: 104, text: 'copied here' });
         out.clip = window.__rd.trace.filter((m) => m.t === 'clip').map((m) => m.s);
+        // Pasted into the picture, what was there before the session goes to the host, which does not have it; and once
+        // something else was copied, the same text copied again is news.
+        window.__rd.trace = []; clipSeqSeen = null; lastClip = null;
+        gotClientClip({ seq: 111, text: 'copied before connecting' });
+        const dt = new DataTransfer(); dt.setData('text/plain', 'copied before connecting');
+        document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, cancelable: true, bubbles: true }));
+        out.clipPaste = window.__rd.trace.filter((m) => m.t === 'clip').map((m) => m.s);
+        window.__rd.trace = []; clipSeqSeen = null; lastClip = null;
+        for (const [seq, text] of [[121, 'one'], [122, 'two'], [123, 'one']]) gotClientClip({ seq, text });
+        out.clipAgain = window.__rd.trace.filter((m) => m.t === 'clip').map((m) => m.s);
         lastClip = 'the same text'; pendingClip = null; gotClip('the same text'); out.sameKept = pendingClip === null;
         clipSeqSeen = null; lastClip = keepLast; pendingClip = null; window.__rd.trace = null; window.__rd.forceFull = false;
         return out;
       })()`);
       const masked = input.simulate([{ x: 0, y: 0, width: 1920, height: 1080 }], [{ t: 'kd', c: 'AltLeft', k: 'Alt' }, { t: 'reset' }]).log.map((e) => e.key + (e.up ? '-up' : ''));
       check('fullscreen is the host: in a window the system keys stay here (Alt+Space lets go of the Alt already sent), in fullscreen they go; the clipboard is shared; a lone Alt let go is masked', same(r.window, ['kd:KeyA', 'ku:KeyA'])
-        && same(r.full, ['kd:MetaLeft', 'kd:KeyD', 'ku:KeyD', 'ku:MetaLeft']) && same(r.altSpace, ['kd:AltLeft', 'reset']) && same(r.clip, ['copied here']) && r.sameKept
+        && same(r.full, ['kd:MetaLeft', 'kd:KeyD', 'ku:KeyD', 'ku:MetaLeft']) && same(r.altSpace, ['kd:AltLeft', 'reset']) && same(r.clip, ['copied here']) && r.sameKept && same(r.clipPaste, ['copied before connecting']) && same(r.clipAgain, ['two', 'one'])
         && same(masked, ['AltLeft', 'mask', 'AltLeft-up']),
-        `window ${r.window} | fullscreen ${r.full} | Alt+Space in a window ${r.altSpace} | clipboard ${JSON.stringify(r.clip)}${r.sameKept ? '' : ', the same text written again'} | reset ${masked}`);
+        `window ${r.window} | fullscreen ${r.full} | Alt+Space in a window ${r.altSpace} | clipboard ${JSON.stringify(r.clip)}, pasted ${JSON.stringify(r.clipPaste)}, again ${JSON.stringify(r.clipAgain)}${r.sameKept ? '' : ', the same text written again'} | reset ${masked}`);
       // A phone's clipboard (2026-12-03: Android said "복사했어요" when the keyboard first came up): the host's text from
       // before the session is never written there, text that came without the focus is not kept for a later focus,
       // text copied on the host while the page has the focus is; a computer's browser keeps both for its focus.

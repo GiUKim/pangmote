@@ -56,7 +56,7 @@ contextBridge.exposeInMainWorld('hostApi', {
   onKick: (fn) => ipcRenderer.on('kick', () => fn()),
   onHostLock: (fn) => ipcRenderer.on('host-lock', (_e, on) => fn(!!on)),
   hostLocked: () => ipcRenderer.invoke('host-locked'),
-  onDisplaysChanged: (fn) => ipcRenderer.on('displays-changed', () => fn()),
+  onDisplaysChanged: (fn) => ipcRenderer.on('displays-changed', (_e, o) => fn(o || {})),
   copyKey: () => ipcRenderer.invoke('copy-key'),
   copyLog: (text) => ipcRenderer.invoke('copy-log', text),
   // The problem report (main.js problemReport): made with what the page says of itself, copied, saved; the tray opens it.
@@ -348,7 +348,7 @@ window.addEventListener('message', (e) => {
       // The DLL finds the monitor from a point inside it; X11 is told its rectangle on the root window.
       // GNOME on Wayland: the stream of Mutter's screen cast (its node; the rectangle gives the picture's size).
       let handle;
-      try { handle = !c ? -1 : c.openNode ? (m.node ? c.openNode(m.node, m.rect) : -1) : c.openRect ? (m.rect ? c.openRect(m.rect) : -1) : c.open(m.x, m.y); }
+      try { handle = !c ? -1 : c.openNode ? (m.node ? c.openNode(m.node, m.rect, m.cast) : -1) : c.openRect ? (m.rect ? c.openRect(m.rect) : -1) : c.open(m.x, m.y); }
       catch (e) { return port.postMessage({ t: 'opened', i: m.i, ok: false, error: 'opening threw: ' + e.message }); } // answered: else the page waits 4 s and gives native capture up
       if (handle < 0) return port.postMessage({ t: 'opened', i: m.i, ok: false, error: c ? c.error() : 'no native capturer' });
       // waiting: the lock screen or a permission prompt has the screen; the loop reports 'paused' until it can read it.
