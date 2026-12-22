@@ -19,4 +19,8 @@
     <string name="scan_hint">把電腦螢幕上的 Pangmote QR 碼放進框內</string>
     <string name="scan_no_camera">無法使用相機。請在設定中允許 Pangmote 使用相機。</string>
     <string name="scan_not_ours">這不是 Pangmote QR 碼。請掃描主機視窗「新增手機」中的 QR 碼。</string>
+    <string name="add_question">要將此 QR 碼對應的電腦加入清單並連線嗎？</string>
+    <string name="add_question_open">要將此 QR 碼對應的電腦加入清單並連線嗎？目前的連線將會中斷。</string>
+    <string name="add_yes">加入</string>
+    <string name="page_gone">已重新載入畫面。</string>
 </resources>

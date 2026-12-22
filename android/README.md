@@ -25,9 +25,14 @@ inject input only through an accessibility service).
 - `HostStore`: the list (`hosts.json` in the app's storage); a token's secret only encrypted with a key of the Android
   Keystore (AES-256-GCM). No backup, no transfer to another phone (`res/xml/data_extraction_rules.xml`): there it would not
   decrypt anyway, and the PC is added again with its QR code.
-- The whole screen is the picture (the system bars hidden), the screen stays on, turning or folding the phone keeps the
+- The whole screen is the picture (the system bars hidden), the screen stays on while a PC is open, turning or folding the phone keeps the
   session, the keyboard's height shrinks the page (which keeps the picture's size and moves the text caret above it), back
   asks before it ends a session. Texts in 12 languages (`res/values-*`).
+- From 0.3.1 (versionCode 6, 2026-12-22): a QR code's link opened from outside the app asks before it adds the PC (and says
+  so when it would end the open session; the app's own scanner does not ask); the page hears when the phone's network
+  changed (`watchNetwork`) and connects anew at once; when Android ends the process the pages run in, the app comes back
+  with the list instead of ending (`onRenderProcessGone`; twice within 10 s: it closes); the scanner asks for the camera
+  once per opening; a page opens the browser only for a link the person tapped. Built and linted, not tried on a phone yet.
 
 - `HomeAds` (0.3.0, versionCode 5; the user's request, 2026-12-18): one Google AdMob anchored adaptive banner (the large
   kind) under the list of PCs, never in a session: it is destroyed when a PC opens (no ad requests while the picture runs)

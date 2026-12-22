@@ -20,4 +20,8 @@
     <string name="scan_hint">Point the camera at the Pangmote QR code on the PC\'s screen</string>
     <string name="scan_no_camera">The camera cannot be used. Allow camera access for Pangmote in Settings.</string>
     <string name="scan_not_ours">This is not a Pangmote QR code. Scan the code of \"Add a phone\" in the host window.</string>
+    <string name="add_question">Add the PC of this QR code to the list and connect to it?</string>
+    <string name="add_question_open">Add the PC of this QR code to the list and connect to it? The connection that is open now will be closed.</string>
+    <string name="add_yes">Add</string>
+    <string name="page_gone">The screen had to be loaded again.</string>
 </resources>

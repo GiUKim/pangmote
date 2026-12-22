@@ -19,4 +19,8 @@
     <string name="scan_hint">Richte die Kamera auf den Pangmote-QR-Code am PC-Bildschirm</string>
     <string name="scan_no_camera">Die Kamera kann nicht genutzt werden. Erlaube Pangmote in den Einstellungen den Kamerazugriff.</string>
     <string name="scan_not_ours">Das ist kein Pangmote-QR-Code. Scanne den Code unter „Handy hinzufügen“ im Hostfenster.</string>
+    <string name="add_question">Den PC dieses QR-Codes zur Liste hinzufügen und verbinden?</string>
+    <string name="add_question_open">Den PC dieses QR-Codes zur Liste hinzufügen und verbinden? Die offene Verbindung wird getrennt.</string>
+    <string name="add_yes">Hinzufügen</string>
+    <string name="page_gone">Die Ansicht wurde neu geladen.</string>
 </resources>

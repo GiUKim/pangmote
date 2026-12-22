@@ -5,9 +5,12 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,6 +20,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -25,6 +29,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import org.json.JSONObject;
@@ -72,6 +77,10 @@ public class MainActivity extends Activity {
     private View fullscreenView;
     private WebChromeClient.CustomViewCallback fullscreenDone;
     private int imeBottom, cutL, cutT, cutR, cutB;
+    private ConnectivityManager.NetworkCallback netWatch;
+    private AlertDialog addQuestion;
+    private boolean restarting; // this activity is being made anew (onRenderProcessGone)
+    private static long goneAt; // when the pages' process ended last (SystemClock.elapsedRealtime)
 
     /** What the open session is for: a PC of the list, one being added with a QR code, or a key typed in. */
     private static final class Session {
@@ -96,7 +105,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setNavigationBarColor(Color.BLACK);
         store = new HostStore(this);
         store.dropUnpaired();
@@ -134,7 +142,32 @@ public class MainActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         }
         immersive();
+        watchNetwork();
         handle(getIntent());
+    }
+
+    /**
+     * Another network became the phone's (Wi-Fi lost, mobile data taken): the page of a session hears it as going offline
+     * and online again, and connects anew at once instead of waiting for the old way to time out (netBack in the client
+     * page). A WebView does not find that out by itself.
+     */
+    private void watchNetwork() {
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        if (cm == null) return;
+        netWatch = new ConnectivityManager.NetworkCallback() {
+            private Network last;
+            @Override public void onAvailable(Network n) {
+                boolean other = last != null && !last.equals(n);
+                last = n;
+                runOnUiThread(() -> {
+                    if (session == null) return;
+                    if (other) session.setNetworkAvailable(false);
+                    session.setNetworkAvailable(true);
+                });
+            }
+            @Override public void onLost(Network n) { runOnUiThread(() -> { if (session != null) session.setNetworkAvailable(false); }); }
+        };
+        try { cm.registerDefaultNetworkCallback(netWatch); } catch (RuntimeException e) { netWatch = null; }
     }
 
     private static FrameLayout.LayoutParams full() {
@@ -160,7 +193,16 @@ public class MainActivity extends Activity {
         if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) return;
         String code = codeFrom(intent.getData().toString());
         setIntent(new Intent(this, MainActivity.class)); // used once: a restart does not add it again
-        if (code != null) startQr(code);
+        if (code == null) return;
+        // Asked first: any page or app can open such a link, and it would end the session that is open and add a PC to
+        // the list. (The app's own scanner does not ask: the person has just pointed it at the code.)
+        if (addQuestion != null) addQuestion.dismiss();
+        addQuestion = new AlertDialog.Builder(this)
+            .setMessage(session != null ? R.string.add_question_open : R.string.add_question)
+            .setPositiveButton(R.string.add_yes, (d, w) -> startQr(code))
+            .setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener((d) -> { if (addQuestion == d) addQuestion = null; })
+            .show();
     }
 
     @Override
@@ -201,11 +243,26 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 if (HOST.equals(u.getHost())) return false;
+                if (!req.hasGesture()) return true; // only what the person tapped, never a page by itself
                 // A link a page opens (help, reporting a problem): the phone's browser, never this window.
                 String scheme = u.getScheme();
                 if ("https".equals(scheme) || "http".equals(scheme)) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 }
+                return true;
+            }
+
+            // Android ended the process the pages run in (short of memory), or it crashed. Unanswered, it ends the whole
+            // app. The activity starts anew with the list; the WebViews of that process are of no use any more.
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                long now = SystemClock.elapsedRealtime();
+                if (isFinishing() || isDestroyed() || restarting) return true;
+                restarting = true;
+                if (goneAt != 0 && now - goneAt < 10000) { finish(); return true; } // again at once: no endless loop
+                goneAt = now;
+                Toast.makeText(getApplicationContext(), R.string.page_gone, Toast.LENGTH_LONG).show();
+                root.post(MainActivity.this::recreate);
                 return true;
             }
         });
@@ -297,6 +354,8 @@ public class MainActivity extends Activity {
         fit(session);
         homePane.setVisibility(View.GONE);
         ads.onList(false); // no ad while a PC is open: the banner is destroyed
+        // Only while a PC is open: on the list the phone's screen goes off as ever (until 0.3.0 it stayed on there too).
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         session.loadUrl(ORIGIN + "/web/loader.html" + fragment);
     }
 
@@ -319,6 +378,7 @@ public class MainActivity extends Activity {
             session.destroy();
             session = null;
         }
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         current = null;
     }
 
@@ -400,6 +460,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (addQuestion != null) addQuestion.dismiss();
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        if (cm != null && netWatch != null) { try { cm.unregisterNetworkCallback(netWatch); } catch (RuntimeException ignored) { } }
+        netWatch = null;
         if (ads != null) ads.destroy();
         closeSession();
         if (home != null) { root.removeView(home); home.destroy(); home = null; }

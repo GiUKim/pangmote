@@ -19,4 +19,8 @@
     <string name="scan_hint">PC 画面の Pangmote QR コードを枠の中に写してください</string>
     <string name="scan_no_camera">カメラを使用できません。設定で Pangmote のカメラへのアクセスを許可してください。</string>
     <string name="scan_not_ours">Pangmote の QR コードではありません。ホストウィンドウの「スマートフォンを追加」の QR コードを写してください。</string>
+    <string name="add_question">このQRコードのPCを一覧に追加して接続しますか?</string>
+    <string name="add_question_open">このQRコードのPCを一覧に追加して接続しますか? 現在の接続は切断されます。</string>
+    <string name="add_yes">追加</string>
+    <string name="page_gone">画面を読み込み直しました。</string>
 </resources>

@@ -19,4 +19,8 @@
     <string name="scan_hint">Hướng camera vào mã QR Pangmote trên màn hình PC</string>
     <string name="scan_no_camera">Không dùng được camera. Hãy cho phép Pangmote dùng camera trong Cài đặt.</string>
     <string name="scan_not_ours">Đây không phải mã QR Pangmote. Hãy quét mã ở mục \"Thêm điện thoại\" trong cửa sổ máy chủ.</string>
+    <string name="add_question">Thêm PC của mã QR này vào danh sách và kết nối?</string>
+    <string name="add_question_open">Thêm PC của mã QR này vào danh sách và kết nối? Kết nối đang mở sẽ bị ngắt.</string>
+    <string name="add_yes">Thêm</string>
+    <string name="page_gone">Màn hình đã được tải lại.</string>
 </resources>

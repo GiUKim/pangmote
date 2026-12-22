@@ -19,4 +19,8 @@
     <string name="scan_hint">Apunta la cámara al código QR de Pangmote en la pantalla del PC</string>
     <string name="scan_no_camera">No se puede usar la cámara. Permite el acceso a la cámara para Pangmote en Ajustes.</string>
     <string name="scan_not_ours">No es un código QR de Pangmote. Escanea el código de «Añadir un teléfono» en la ventana del host.</string>
+    <string name="add_question">¿Añadir a la lista el PC de este código QR y conectarse?</string>
+    <string name="add_question_open">¿Añadir a la lista el PC de este código QR y conectarse? La conexión abierta se cerrará.</string>
+    <string name="add_yes">Añadir</string>
+    <string name="page_gone">Se ha vuelto a cargar la pantalla.</string>
 </resources>

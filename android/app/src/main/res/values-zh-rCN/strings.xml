@@ -19,4 +19,8 @@
     <string name="scan_hint">把电脑屏幕上的 Pangmote 二维码放进框内</string>
     <string name="scan_no_camera">无法使用相机。请在设置中允许 Pangmote 使用相机。</string>
     <string name="scan_not_ours">这不是 Pangmote 二维码。请扫描主机窗口“添加手机”中的二维码。</string>
+    <string name="add_question">要将此二维码对应的电脑添加到列表并连接吗？</string>
+    <string name="add_question_open">要将此二维码对应的电脑添加到列表并连接吗？当前的连接将断开。</string>
+    <string name="add_yes">添加</string>
+    <string name="page_gone">已重新加载画面。</string>
 </resources>

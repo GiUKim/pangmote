@@ -19,4 +19,8 @@
     <string name="scan_hint">Arahkan kamera ke kode QR Pangmote di layar PC</string>
     <string name="scan_no_camera">Kamera tidak bisa dipakai. Izinkan akses kamera untuk Pangmote di Setelan.</string>
     <string name="scan_not_ours">Ini bukan kode QR Pangmote. Pindai kode di bagian \"Tambah ponsel\" pada jendela host.</string>
+    <string name="add_question">Tambahkan PC dari kode QR ini ke daftar dan sambungkan?</string>
+    <string name="add_question_open">Tambahkan PC dari kode QR ini ke daftar dan sambungkan? Sambungan yang sedang terbuka akan ditutup.</string>
+    <string name="add_yes">Tambahkan</string>
+    <string name="page_gone">Layar dimuat ulang.</string>
 </resources>

@@ -19,4 +19,8 @@
     <string name="scan_hint">Наведите камеру на QR-код Pangmote на экране ПК</string>
     <string name="scan_no_camera">Камера недоступна. Разрешите Pangmote доступ к камере в настройках.</string>
     <string name="scan_not_ours">Это не QR-код Pangmote. Отсканируйте код из раздела «Добавить телефон» в окне хоста.</string>
+    <string name="add_question">Добавить ПК с этим QR-кодом в список и подключиться?</string>
+    <string name="add_question_open">Добавить ПК с этим QR-кодом в список и подключиться? Открытое соединение будет закрыто.</string>
+    <string name="add_yes">Добавить</string>
+    <string name="page_gone">Экран загружен заново.</string>
 </resources>

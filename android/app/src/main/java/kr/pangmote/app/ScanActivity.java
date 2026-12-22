@@ -67,6 +67,7 @@ public class ScanActivity extends Activity {
     private ImageReader reader;
     private Size preview;
     private volatile boolean done;
+    private boolean asked; // the camera permission: asked once per opening
     private final QRCodeReader qr = new QRCodeReader();
     private final Map<DecodeHintType, Object> hints = new EnumMap<>(DecodeHintType.class);
 
@@ -114,7 +115,10 @@ public class ScanActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) start();
-        else requestPermissions(new String[] { Manifest.permission.CAMERA }, REQ_CAMERA);
+        // Once: Android's question pauses this window, and refused for good it answers at once, so asking at every resume
+        // would go round for ever.
+        else if (!asked) { asked = true; requestPermissions(new String[] { Manifest.permission.CAMERA }, REQ_CAMERA); }
+        else hint.setText(R.string.scan_no_camera);
     }
 
     @Override
@@ -172,10 +176,14 @@ public class ScanActivity extends Activity {
             runOnUiThread(this::transform);
             if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
             m.openCamera(id, new CameraDevice.StateCallback() {
-                @Override public void onOpened(CameraDevice cam) { camera = cam; session(cam); }
+                @Override public void onOpened(CameraDevice cam) {
+                    if (thread == null) { cam.close(); return; } // left meanwhile (stop): not kept open behind the app
+                    camera = cam;
+                    session(cam);
+                }
                 @Override public void onDisconnected(CameraDevice cam) { cam.close(); camera = null; }
                 @Override public void onError(CameraDevice cam, int error) { cam.close(); camera = null; }
-            }, handler);
+            }, new Handler(getMainLooper())); // the scanner's own thread may have ended by then, and nobody would hear it
         } catch (CameraAccessException | RuntimeException e) {
             hint.setText(R.string.scan_no_camera);
         }
