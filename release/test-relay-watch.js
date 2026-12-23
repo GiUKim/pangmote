@@ -87,6 +87,11 @@ async function github(req, res) {
   x = await run('ok', '--issue');
   check('back: said and closed', x.code === 0 && made.state === 'closed' && x.calls.some((c) => c.path.endsWith('/comments')), x.text);
   check('a person\'s issue of the same title is left alone', issues[0].state === 'open' && !x.calls.some((c) => /\/7(\/|$)/.test(c.path)));
+  x = await run('down', '--issue', '--drill');
+  const drill = issues[issues.length - 1];
+  check('a drill: an issue of its own that says so', issues.length === 3 && /^Drill:/.test(drill.title) && /A drill: nothing is wrong/.test(drill.body), x.text);
+  x = await run('ok', '--issue');
+  check('... which the watch itself leaves alone, and the drill closes', drill.state === 'open' && (await run('ok', '--issue', '--drill')).code === 0 && drill.state === 'closed', x.text);
   g.close(); g.closeAllConnections();
   await new Promise((d) => setTimeout(d, 50));
   x = await run('down', '--issue');

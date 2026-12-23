@@ -4,3 +4,5 @@
 # Shell scripts run on Linux: LF line endings in every checkout, also on Windows.
 *.sh text eol=lf
 .githooks/* text eol=lf
+# The relay's files go onto a Linux server as they are.
+relay/* text eol=lf

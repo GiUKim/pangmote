@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: '7,37 * * * *'
   workflow_dispatch:
+    inputs:
+      drill:
+        description: Try the alert out (opens an issue marked as a drill, and closes it)
+        type: boolean
+        default: false
 
 concurrency:
   group: relay-watch
@@ -28,7 +33,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Ask the relay
+        if: ${{ !inputs.drill }}
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node relay/watch.js --issue
+      # A relay that is none: an issue; still none: no second issue; the real relay: said and closed.
+      - name: Try the alert out
+        if: ${{ inputs.drill }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node relay/watch.js --issue --drill --wait=1000 --relay=https://drill.invalid
+          node relay/watch.js --issue --drill --wait=1000 --relay=https://drill.invalid
+          sleep 20
+          node relay/watch.js --issue --drill

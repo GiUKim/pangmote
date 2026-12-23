@@ -5,6 +5,8 @@
 //   node relay/watch.js              says so and ends with 1 when something is wrong
 //   node relay/watch.js --issue      in GitHub Actions (.github/workflows/relay-watch.yml): opens an issue when it is
 //                                    wrong three times in a row, closes it when it is right again; never fails
+//   --drill                          the issue says that it is only a trial of the alert (its own title, so that a real
+//                                    outage meanwhile opens its own); the workflow's `drill` runs it with a relay that is none
 //
 // What is sent is a random word on a random topic: nothing of anybody's.
 const https = require('https');
@@ -13,7 +15,8 @@ const crypto = require('crypto');
 
 const arg = (name, def) => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : def; };
 const RELAY = arg('relay', 'https://relay.pangmote.com');
-const TITLE = 'The relay does not answer as it should';
+const DRILL = process.argv.includes('--drill');
+const TITLE = DRILL ? 'Drill: trying out the alert about the relay (nothing is wrong)' : 'The relay does not answer as it should';
 const CERT_DAYS = 14; // Caddy renews a 90-day certificate 30 days before its end
 const TIMEOUT = Number(arg('timeout', 15000)), WAIT = Number(arg('wait', 40000));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -78,12 +81,13 @@ async function tell(wrong) {
   if (wrong.length && !open) {
     const owner = process.env.GITHUB_REPOSITORY_OWNER;
     const i = await github('POST', '/issues', { title: TITLE, assignees: [owner], body:
-      `@${owner}\n\n중계 서버를 세 번 연달아 확인했지만 정상이 아니었습니다. 이 상태가 이어지는 동안에는 새로 접속하지 못할 수 있습니다(이미 연결된 원격 화면과 같은 망 접속은 그대로입니다).\n\n`
+      `@${owner}\n\n` + (DRILL ? '**시험입니다. 알림이 도착하는지 보려고 만든 이슈이고, 중계 서버는 정상입니다. / A drill: nothing is wrong.** 실제 장애라면 아래처럼 나옵니다.\n\n' : '')
+      + `중계 서버를 세 번 연달아 확인했지만 정상이 아니었습니다. 이 상태가 이어지는 동안에는 새로 접속하지 못할 수 있습니다(이미 연결된 원격 화면과 같은 망 접속은 그대로입니다).\n\n`
       + `The relay was asked three times in a row and was not right. New connections may fail while this lasts (sessions already up and connections on the same network go on).\n\n`
       + wrong.map((w) => `- ${w}`).join('\n') + '\n\nWhere to look: `relay/README.md`, "When it is down". This issue closes itself once the relay is right again.' });
     console.log(`issue #${i.number} opened`);
   } else if (!wrong.length && open) {
-    await github('POST', `/issues/${open.number}/comments`, { body: '중계 서버가 다시 정상입니다. / The relay is right again.' });
+    await github('POST', `/issues/${open.number}/comments`, { body: DRILL ? '시험을 마쳤습니다. / The drill is over.' : '중계 서버가 다시 정상입니다. / The relay is right again.' });
     await github('PATCH', `/issues/${open.number}`, { state: 'closed', state_reason: 'completed' });
     console.log(`issue #${open.number} closed`);
   }

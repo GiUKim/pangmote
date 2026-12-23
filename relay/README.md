@@ -63,6 +63,9 @@ assigned to the owner, and closes it once all is right again. GitHub sends the m
 notification settings say so. Scheduled runs can start late, and GitHub stops them in a repository without a commit
 for 60 days (it can be turned on again under Actions).
 
+To see whether the alert reaches you: Actions, "Relay watch", "Run workflow", with "Try the alert out" ticked. It opens an
+issue marked as a drill and closes it half a minute later.
+
 `node relay/watch.js` does the same check from any PC and opens nothing.
 
 ## When it is down

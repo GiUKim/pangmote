@@ -2554,7 +2554,7 @@ Android app with a new bundle (it copies the loader at build time).
 **Kept up and watched** (2026-12-23; the user's go-ahead before telling people about Pangmote). ntfy and Caddy start again
 by themselves whatever ended them (`relay/restart.conf`, a systemd drop-in; Caddy's package has no `Restart` at all, so a
 crash would have left the relay down for good; both killed once on the server, Caddy back in 2.4 s). `relay/watch.js`
-runs twice an hour in `.github/workflows/relay-watch.yml` and opens one issue, assigned to the owner, when the relay is
+runs twice an hour in `.github/workflows/relay-watch.yml` (by hand with `drill` it tries the alert out) and opens one issue, assigned to the owner, when the relay is
 wrong three times in a row; it closes it again. Its runs sit on main's head commit, so `ciPassed` in `release/build.js`
 leaves `relay watch` out and reads every page of the check runs. Scheduled workflows of a repository without a commit
 for 60 days are stopped by GitHub. ntfy's store runs in SQLite's WAL mode (`cache-startup-queries` in `server.yml`): on a slow
