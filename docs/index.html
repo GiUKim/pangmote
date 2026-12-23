@@ -13,7 +13,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com https://relay.pangmote.com">
 <title data-i18n>Pangmote – 무료 원격 데스크톱</title>
 <meta name="description" content="Free remote desktop: your own PC elsewhere, as if you sat at it, from a PC or an Android phone. Peer-to-peer, end-to-end encrypted, every monitor.">
 <meta name="theme-color" content="#0a0d12">
@@ -490,6 +490,21 @@
   .qa[open] summary .pm { background: var(--blue); transform: rotate(180deg); }
   .qa[open] summary .pm::after { transform: rotate(0); }
   .qa p { margin: 0; padding: 0 22px 20px; color: var(--muted); font-size: 15.5px; }
+  .askf { display: grid; gap: 12px; padding: 0 22px 22px; }
+  .askf[hidden], .qa p[hidden] { display: none; }
+  .askf textarea, .askf input[type=email] { box-sizing: border-box; width: 100%; padding: 11px 14px; border-radius: 10px; background: #0f141b; border: 1px solid #323c4a; color: var(--text); font-size: 15px; line-height: 1.6; font-family: inherit; }
+  .askf textarea { min-height: 120px; resize: vertical; }
+  .askf textarea:focus, .askf input:focus { outline: 2px solid var(--blue2); outline-offset: 0; border-color: transparent; }
+  .askf .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .askf .row input { flex: 1 1 240px; width: auto; min-width: 0; }
+  .askf .btn { align-self: auto; cursor: pointer; font-family: inherit; background: var(--blue); border-color: var(--blue); color: #fff; }
+  .askf .btn:hover { background: var(--blue2); }
+  .askf .btn[disabled] { opacity: .55; cursor: default; }
+  .askf small { color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+  .askf small a { color: inherit; }
+  .askf .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .qa #askSaid { padding: 0 22px 20px; color: #ffb37a; }
+  .qa #askSaid.good { color: #7fe3a0; }
 
   /* The last call to download, and the rest */
   .final { position: relative; overflow: hidden; border-radius: 28px; padding: 56px 28px; text-align: center; background: radial-gradient(500px 260px at 15% 0%, rgba(91, 149, 255, .35), transparent 70%), radial-gradient(520px 280px at 90% 100%, rgba(139, 92, 246, .3), transparent 70%), #121a28; border: 1px solid #2a3850; }
@@ -843,6 +858,15 @@
       <details class="qa rv"><summary><span data-i18n>설치에 관리자 권한이 필요한가요?</span><i class="pm"></i></summary><p data-i18n>아니요. 압축을 풀고 실행하면 됩니다. Windows의 잠금 화면 기능을 켤 때와, Ubuntu 23.10 이후에서 처음 한 번만 관리자 확인을 거칩니다.</p></details>
       <details class="qa rv"><summary><span data-i18n>PC는 켜 두어야 하나요?</span><i class="pm"></i></summary><p data-i18n>네. 켜져 있어야 하고 절전 모드는 꺼 두어야 합니다. 처음 실행할 때 권하는 잠금 화면 기능을 켜 두면 Windows의 잠금 화면도 원격으로 풀 수 있습니다.</p></details>
       <details class="qa rv"><summary><span data-i18n>회사 PC에서 써도 되나요?</span><i class="pm"></i></summary><p data-i18n>회사의 보안 정책이 허용할 때만 쓰세요. PC를 통째로 맡기는 프로그램이기 때문입니다.</p></details>
+      <details class="qa rv" id="ask"><summary><span data-i18n>찾는 답이 없나요? 개발자에게 문의하기</span><i class="pm"></i></summary>
+        <form class="askf" id="askForm" novalidate>
+          <textarea id="askText" maxlength="5000" placeholder="불편한 점이나 궁금한 점을 적어 주세요. 접속 키나 비밀번호는 적지 마세요." data-i18n-placeholder></textarea>
+          <div class="row"><input id="askMail" type="email" maxlength="200" autocomplete="email" placeholder="답을 받을 이메일 (안 적어도 됩니다)" data-i18n-placeholder><button class="btn" id="askSend" data-i18n>보내기</button></div>
+          <label class="hp" aria-hidden="true">Website <input id="askSite" type="text" tabindex="-1" autocomplete="off"></label>
+          <small><span data-i18n>문의는 공개되지 않습니다. 문제를 찾고 답하는 데만 쓰고, 이메일은 처리가 끝나고 90일 뒤(늦어도 1년 뒤)에 지웁니다.</span> <a href="https://github.com/GiUKim/pangmote/blob/main/PRIVACY.md">Privacy policy</a></small>
+        </form>
+        <p id="askSaid" role="status" hidden></p>
+      </details>
     </div>
   </div>
 </section>
@@ -991,6 +1015,40 @@ for (const b of $$('.copy')) {
     b.classList.add('done');
     clearTimeout(b.t);
     b.t = setTimeout(() => b.classList.remove('done'), 1800);
+  };
+}
+
+// The question sent to the developer (relay/inquiry.py): what is written here goes out when the button is pressed, and the
+// server is not even asked whether it is there before that. Nothing else about the visitor goes with it.
+{
+  const WHY = {
+    text: () => T('10자 이상 적어 주세요.'),
+    email: () => T('이메일 주소를 확인해 주세요.'),
+    size: () => T('내용이 너무 깁니다. 조금 줄여 주세요.'),
+    limit: () => T('한 시간에 보낼 수 있는 수를 넘었습니다. 잠시 뒤에 다시 보내 주세요.'),
+    off: () => T('지금은 문의를 받을 수 없습니다. 잠시 뒤에 다시 보내 주세요.'),
+    net: () => T('보내지 못했습니다. 인터넷 연결을 확인하고 다시 보내 주세요.'),
+  };
+  let busy = false;
+  const say = (text, good) => { $('askSaid').textContent = text; $('askSaid').className = good ? 'good' : ''; $('askSaid').hidden = !text; };
+  $('askForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const text = $('askText').value.trim(), email = $('askMail').value.trim();
+    if (text.length < 10) { say(WHY.text()); $('askText').focus(); return; }
+    if (email && !$('askMail').checkValidity()) { say(WHY.email()); $('askMail').focus(); return; }
+    busy = true; $('askSend').disabled = true;
+    say(T('보내는 중…'), true);
+    let r = null;
+    try {
+      const res = await fetch('https://relay.pangmote.com/inquiry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: 'web', text, email, website: $('askSite').value }), signal: AbortSignal.timeout(30000), referrerPolicy: 'no-referrer' });
+      r = await res.json().catch(() => null) || { ok: false, why: 'off' };
+    } catch { r = { ok: false, why: 'net' }; }
+    busy = false; $('askSend').disabled = false;
+    if (r.ok && /^PM-[0-9A-Z]{6}$/.test(r.id)) {
+      $('askForm').reset(); $('askForm').hidden = true;
+      say(T('보냈습니다. 고맙습니다. 접수 번호: {0}', r.id), true);
+    } else say((WHY[r.why] || WHY.off)());
   };
 }
 
