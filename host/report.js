@@ -7,7 +7,8 @@
 // and relay topics never are in host.log (see main.js), and on top of that everything goes through scrub(), which
 // takes out long random strings (keys, tokens, topics, hashes, mDNS names), one-time codes, the home folder, the
 // account's and the computer's names, e-mail addresses and the last two parts of IPv4 addresses (the last parts of
-// IPv6 ones). The window shows the whole text before it is copied or saved, and nothing sends it anywhere.
+// IPv6 ones). The window shows the whole text before it is copied, saved or, when the person
+// presses "개발자에게 보내기" (inquiry.js), sent; nothing sends it by itself.
 // Electron-free, so release/test-report.js runs it in plain Node.
 'use strict';
 const fs = require('fs');

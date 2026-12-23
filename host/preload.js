@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld('hostApi', {
   report: (page) => ipcRenderer.invoke('report', page),
   copyReport: (text) => ipcRenderer.invoke('report-copy', text),
   saveReport: (text) => ipcRenderer.invoke('report-save', text),
+  sendInquiry: (o) => ipcRenderer.invoke('inquiry', o),
   onReportOpen: (fn) => ipcRenderer.on('report-open', () => fn()),
   regenKey: () => ipcRenderer.invoke('regen-key'),
   // Client apps with a token of their own (host/devices.js) and what came to this host (host/accesslog.js).

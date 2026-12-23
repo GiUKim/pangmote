@@ -68,6 +68,34 @@ issue marked as a drill and closes it half a minute later.
 
 `node relay/watch.js` does the same check from any PC and opens nothing.
 
+It also asks `/inquiry` whether the inquiries arrive (next section), and opens an issue of its own, "Inquiries do not
+arrive as they should", when they do not.
+
+## Inquiries
+
+What people send with "Send to the developer" (the host window's problem report, the client's diagnostics) and with the form
+on the home page. [inquiry.py](inquiry.py), a small service of the project's own (Python's standard library only), takes
+it behind Caddy at `https://relay.pangmote.com/inquiry`, writes it to its own folder first, answers with a number
+(`PM-XXXXXX`), and then makes it an issue in the **private** repository `GiUKim/pangmote-inquiries`: what was written in a
+code block, the e-mail address and the problem report each as a comment marked for deletion. While GitHub is away an
+inquiry waits on the server and goes on by itself, also after a restart. Limits: 5 an hour and 15 a day from one address
+(in memory only), 60 an hour and 300 a day in all. [inquiry.service](inquiry.service) gives it an account of its own,
+no right to anything else on the server, and at most 96 MB of memory.
+
+Setting it up, by the owner (the server itself: `setup.sh`, which leaves the service closed until it has a token):
+
+1. A private repository `pangmote-inquiries` with the files of [inquiries-repo/](inquiries-repo/): its workflow sends the mail
+   about a new inquiry and deletes addresses and reports when they are due.
+2. A fine-grained token on GitHub (Settings, Developer settings, Personal access tokens, Fine-grained tokens): only that
+   repository, "Issues: Read and write", nothing else, a year at most.
+3. In a terminal of one's own, `ssh -t -l root relay.pangmote.com bash /usr/local/lib/pangmote/inquiry-token.sh`, and paste the
+   token there. It is not shown, is tried first, and is refused when the repository is public.
+
+`GET /inquiry` says how it is: `ok` (takes inquiries), `waiting` and `oldest` (seconds), `failed` (refused by GitHub within
+the last day), `tokenDays` (until the token ends; the watch says so 14 days before). When the watch reports it:
+`journalctl -u pangmote-inquiry -n 50` on the server; a token that has ended: steps 2 and 3 again. Nothing is lost
+meanwhile: people are told that inquiries cannot be taken, and what was taken waits.
+
 ## When it is down
 
 While it is down nobody can start a connection over the internet; sessions already connected go on, and so do

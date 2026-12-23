@@ -1,0 +1,46 @@
+# In the PRIVATE repository of the inquiries (relay/README.md, "Inquiries"), not in Pangmote's own.
+# Issues are written with the owner's token, and GitHub tells nobody about their own issues: so this comment, by GitHub's
+# bot, brings the mail. And once a day what need not be kept is deleted: e-mail addresses and problem reports, 90 days
+# after an issue was closed, a year after it came at the latest (PRIVACY.md promises that).
+# Nothing a person wrote is put into a command: only the issue's number.
+name: Inquiries
+
+on:
+  issues:
+    types: [opened]
+  schedule:
+    - cron: '23 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+
+jobs:
+  tell:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          NUMBER: ${{ github.event.issue.number }}
+          OWNER: ${{ github.repository_owner }}
+        run: gh issue comment "$NUMBER" --repo "$REPO" --body "@$OWNER 새 문의입니다. / A new inquiry."
+  forget:
+    if: github.event_name != 'issues'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - shell: bash
+        run: |
+          set -euo pipefail
+          closed=$(date -u -d '90 days ago' +%FT%TZ) came=$(date -u -d '365 days ago' +%FT%TZ)
+          gh api --paginate "repos/$REPO/issues?state=all&per_page=100" \
+            --jq ".[] | select(.comments > 0) | select((.closed_at != null and .closed_at < \"$closed\") or .created_at < \"$came\") | .number" > old.txt
+          while read -r n; do
+            gh api --paginate "repos/$REPO/issues/$n/comments?per_page=100" --jq '.[] | select(.body | test("^<!-- pangmote:(email|report) -->")) | .id' > ids.txt
+            while read -r id; do gh api -X DELETE "repos/$REPO/issues/comments/$id" --silent < /dev/null; echo "issue $n: a comment deleted"; done < ids.txt
+          done < old.txt

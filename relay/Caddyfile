@@ -27,6 +27,32 @@ relay.pangmote.com {
 	# ntfy would use) is answered 404. A new kind of request in Pangmote must be added here first.
 	@notours not path_regexp ^/(mr[0-9a-f]{32}(,mr[0-9a-f]{32})*(/sse)?|file/[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9]{1,8})?|v1/account)$
 
+	# Inquiries (inquiry.py): the form on pangmote.com and Pangmote's own pages. A program of its own: when it is
+	# down or busy, the relay goes on.
+	@elsewhere {
+		header Origin *
+		not header Origin https://pangmote.com
+		not header Origin https://www.pangmote.com
+		not header Origin null
+		not header Origin file://
+	}
+
+	handle /inquiry {
+		respond @elsewhere "Pangmote's own pages only." 403
+		request_body {
+			max_size 900KB
+		}
+		reverse_proxy 127.0.0.1:2590 {
+			# Only the address Caddy itself saw, whatever the request says.
+			header_up X-Forwarded-For {remote_host}
+			transport http {
+				keepalive off
+				dial_timeout 3s
+				response_header_timeout 60s
+			}
+		}
+	}
+
 	route {
 		respond @foreign "This relay serves Pangmote only." 403
 		respond @notours "Not found." 404

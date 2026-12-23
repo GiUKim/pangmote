@@ -1,8 +1,8 @@
 # Privacy policy
 
 Pangmote (called My Remote up to version 0.9.x) collects no usage data, analytics, crash reports or anything else about you. The one server this project runs is
-the relay below, which passes encrypted messages and keeps no record of who sent them. The program connects to other
-systems only for what it does. One exception, in the Android app only: its list of PCs shows a Google AdMob banner ad,
+the relay below, which passes encrypted messages and keeps no record of who sent them; it also takes the questions you
+choose to send to the developer (see "Questions to the developer"). The program connects to other systems only for what it does. One exception, in the Android app only: its list of PCs shows a Google AdMob banner ad,
 and Google's ad software in the app processes data about the phone for it, under Google's privacy policy (see "Ads in
 the Android app" below). The PC program has no ads.
 
@@ -13,6 +13,7 @@ the Android app" below). The PC program has no ads.
 | The same handshake on a network without the internet, when "Connect on the same network" is on in the host window (off by default) | the host itself: it listens on TCP port 7264 (`lanPort`) for PCs of its own network and passes only the messages of its own access key, devices and one-time codes, still encrypted; such a connection uses no STUN server | while the host runs with it on | the client PCs of the network that connect, and nothing else |
 | The screen, sound, input, clipboard, files, and the client's connection measurements | directly between your PCs (WebRTC, encrypted end to end) | during a connection | nobody but your PCs (a TURN server you add yourself would relay the encrypted stream) |
 | Updates of the installed app | this repository's releases on GitHub (`github.com`) | 20 seconds after the app starts and every 6 hours | GitHub sees the PC's IP address and that it asked for the latest version |
+| A question or problem report you send to the developer yourself (the program: "Send to the developer" under a problem report; the home page: the form under its questions) | `relay.pangmote.com`, which passes it on to a private repository on GitHub that only the developer can open | only when you press the button; nothing is sent before | what you wrote, your e-mail address if you gave one and, from the program, the problem report as it was shown to you with the version, the system and the language |
 | A banner ad under the Android app's list of PCs (not in the PC program, never while a PC is open) | Google AdMob, through the Google Mobile Ads SDK in the app; in the EEA, the UK and Switzerland first Google's consent form (User Messaging Platform) | while the app's list of PCs is on screen | Google: the phone's IP address (an approximate location), the advertising ID, the app set ID and other device identifiers, device and app information, how the ad was shown and tapped, and diagnostics of the ad software; never a PC's screen, sound, input, clipboard or files, nor the list of PCs or any key or token |
 
 - **Updates:** an ordinary update is only announced and is installed when you say so; one marked critical
@@ -22,13 +23,24 @@ the Android app" below). The PC program has no ads.
   only in memory, to limit how much one address may send (20 000 messages a day). It keeps no access log; its error
   log, which may name an address, is kept 7 days. It takes nothing from a web page of another site (only from
   Pangmote's own pages). How it is set up: [relay/](relay/).
+- **Questions to the developer:** a problem report is made on your PC, leaves out the access key, device tokens, one-time
+  codes, the PC's and your account's name and most of every internet address, and is shown to you in full first; it is
+  sent only when you press the button, and only what was shown. All of it is used to find the problem and to answer you,
+  for nothing else, and is not made public; a confirmed bug may become a public issue in the developer's own words. The
+  server passes it on to GitHub (United States), normally within seconds, and then deletes it; one GitHub refuses is kept
+  there for up to 30 days. The internet address it came from is kept in memory only, for up to a day, against floods, and
+  is not passed on. The e-mail address and the problem report are deleted 90 days after the question is dealt with, a year
+  after it came at the latest; what you wrote stays in the private repository until you ask for it to be deleted (give the
+  number you were shown). The developer works on questions with an AI assistant (Claude, by Anthropic), which reads them
+  for that. Do not write your access key or any password. The Android app has no such button.
 - **When the relay refuses the host's messages** (HTTP 429, which the relay answers once an internet address has
   sent its messages of the day): the host asks the same relay how many messages remain and when the limit resets
   (`/v1/account`, without an account), to say so in the host window. It asks when the refusals begin and at most
   every 10 minutes while they last; the question carries nothing, and the relay sees the PC's IP address as it
   does anyway.
 - **Stays on your PC:** the access key (encrypted by the system), the list of PCs, the access log of the host,
-  the diagnostics log (`diag.log`: figures about the connection) and the settings. None of it is sent anywhere.
+  the diagnostics log (`diag.log`: figures about the connection) and the settings. None of it is sent anywhere by itself; the end of some logs is part of a problem report,
+  which you read before you send it.
 - **Privacy mode (Windows hosts):** while it covers the host's monitors, the program watches the host PC's mouse,
   keyboard, touchpad, touch screen and pen only for whether one is used, to uncover them at once. Which key or what was
   typed is not read; the host's own log notes the kind of device that lifted it. Nothing of it is sent anywhere.
@@ -63,14 +75,16 @@ the Android app" below). The PC program has no ads.
   dictionary from Google's servers.
 - A client opened as `pangmote-client.html` in a browser is also subject to that browser's own behaviour.
 
-This policy covers the program as published here. Questions: [open an issue](https://github.com/GiUKim/pangmote/issues).
+This policy covers the program as published here and the home page's form. Questions: the form on [pangmote.com](https://pangmote.com/#faq),
+or [open an issue](https://github.com/GiUKim/pangmote/issues).
 
 ---
 
 ## 개인정보 처리 방침
 
 Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, 오류 보고 등 사용자에 대한 어떤 정보도 모으지 않습니다. 이 프로젝트가 운영하는 서버는
-아래의 중계 서버 하나뿐이며, 암호화된 메시지를 전달할 뿐 누가 보냈는지 기록하지 않습니다. 프로그램은 하는 일에 필요한 곳에만
+아래의 중계 서버 하나뿐이며, 암호화된 메시지를 전달할 뿐 누가 보냈는지 기록하지 않습니다. 사용자가 직접 보내는 문의도 이 서버가
+받습니다(아래 "개발자에게 보내는 문의"). 프로그램은 하는 일에 필요한 곳에만
 접속합니다. 예외는 안드로이드 앱 하나입니다: 앱의 PC 목록 화면에 Google AdMob 배너 광고가 나오고, 이를 위해 앱 안의 Google 광고
 소프트웨어가 Google의 개인정보처리방침에 따라 휴대폰에 대한 데이터를 처리합니다(아래 "안드로이드 앱의 광고"). PC 프로그램에는 광고가
 없습니다.
@@ -82,6 +96,7 @@ Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, �
 | 인터넷 없는 망에서의 같은 연결 절차 (호스트 창에서 "같은 망에서 접속"을 켰을 때. 기본은 꺼짐) | 호스트 자신: 같은 망의 PC를 위해 TCP 포트 7264(`lanPort`)를 열고, 자기 접속 키·기기·1회용 코드의 메시지만 암호화된 그대로 전달합니다. 이렇게 맺은 연결은 STUN 서버를 쓰지 않습니다 | 이 기능을 켠 호스트가 실행 중일 때 | 접속하는 같은 망의 클라이언트 PC만 |
 | 화면, 소리, 입력, 클립보드, 파일, 클라이언트의 연결 측정값 | 두 PC 사이에 직접 (WebRTC, 종단간 암호화) | 연결 중 | 두 PC 외에는 아무도 볼 수 없습니다 (직접 추가한 TURN 서버는 암호화된 흐름을 전달만 합니다) |
 | 설치된 앱의 업데이트 확인 | 이 저장소의 GitHub 릴리스 (`github.com`) | 앱 시작 20초 뒤와 6시간마다 | GitHub에 PC의 IP 주소와 최신 버전을 물었다는 사실 |
+| 사용자가 직접 개발자에게 보내는 문의나 문제 보고서 (프로그램: 문제 보고서의 "개발자에게 보내기", 홈페이지: 자주 묻는 질문 아래의 문의 칸) | `relay.pangmote.com`. 받은 것을 개발자만 볼 수 있는 GitHub 비공개 저장소로 전달합니다 | 버튼을 누를 때만. 그 전에는 아무것도 보내지 않습니다 | 적은 내용, 적었다면 이메일 주소. 프로그램에서 보내면 화면에 보인 그대로의 문제 보고서와 버전, 운영체제, 언어 |
 | 안드로이드 앱 PC 목록 화면 아래의 배너 광고 (PC 프로그램에는 없음. PC를 연 동안에는 나오지 않음) | 앱 안의 Google 모바일 광고 SDK를 통해 Google AdMob. 유럽경제지역(EEA)·영국·스위스에서는 먼저 Google의 동의 양식(User Messaging Platform) | 앱의 PC 목록 화면이 떠 있는 동안 | Google에: 휴대폰의 IP 주소(대략적인 위치), 광고 ID, 앱 세트 ID 등 기기 식별자, 기기와 앱 정보, 광고가 보이고 눌린 기록, 광고 소프트웨어의 진단 정보. PC의 화면, 소리, 입력, 클립보드, 파일, PC 목록, 키나 토큰은 절대 아닙니다 |
 
 - **업데이트:** 일반 업데이트는 알리기만 하고 사용자가 고를 때 설치합니다. 중요 업데이트는 스스로 설치됩니다. 앱
@@ -89,12 +104,19 @@ Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, �
 - **중계 서버 `relay.pangmote.com`**은 암호화된 메시지와 파일을 최대 3시간 보관하고, 인터넷 주소는 주소 하나가 보낼 수 있는 양을
   제한하려고(하루 메시지 20,000개) 메모리에만 둡니다. 접속 기록은 남기지 않습니다. 주소가 적힐 수 있는 오류 기록은 7일 보관합니다.
   다른 사이트의 웹 페이지에서 오는 요청은 받지 않습니다(Pangmote 자신의 페이지만). 구성: [relay/](relay/).
+- **개발자에게 보내는 문의:** 문제 보고서는 사용자의 PC에서 만들어지며 접속 키, 기기 토큰, 1회용 코드, PC와 계정의 이름, 인터넷 주소의
+  대부분을 뺍니다. 먼저 전체를 화면에 보여 주고, 버튼을 눌렀을 때 보인 그대로만 보냅니다. 문제를 찾고 답하는 데만 쓰고 공개하지
+  않습니다. 확인된 버그는 개발자가 새로 쓴 글로 공개 이슈가 될 수 있습니다. 서버는 받은 것을 보통 몇 초 안에 GitHub(미국)로 전달하고
+  지웁니다. GitHub가 거절한 것은 서버에 최대 30일 둡니다. 보낸 쪽의 인터넷 주소는 도배를 막으려고 메모리에만 최대 하루 두고
+  전달하지 않습니다. 이메일 주소와 문제 보고서는 처리가 끝나고 90일 뒤, 늦어도 받은 지 1년 뒤에 지웁니다. 적은 내용은 비공개 저장소에
+  남으며, 접수 번호를 알려 주시면 지웁니다. 개발자는 문의를 AI 도우미(Anthropic의 Claude)와 함께 살펴보며, 이때 Claude가 내용을
+  읽습니다. 접속 키나 비밀번호는 적지 마세요. 안드로이드 앱에는 이 버튼이 없습니다.
 - **중계 서버가 호스트의 메시지를 거부할 때**(HTTP 429. 중계 서버는 인터넷 주소 하나가 하루 한도를 다 쓰면 이렇게 답합니다):
   호스트 창에 알리려고 같은 중계 서버에 남은 메시지 수와 한도가 풀리는 시각을 묻습니다(`/v1/account`, 계정 없이). 거부가
   시작될 때, 그리고 거부가 이어지는 동안 10분에 한 번까지 묻습니다. 질문에 담아 보내는 것은 없고, 중계 서버에는 원래처럼
   PC의 IP 주소만 보입니다.
 - **이 PC에만 남는 것:** 접속 키(시스템이 암호화), PC 목록, 호스트의 접속 기록, 진단 기록(`diag.log`: 연결에 대한
-  숫자), 설정. 어디로도 보내지 않습니다.
+  숫자), 설정. 스스로 어디로도 보내지 않습니다. 일부 기록의 끝부분은 문제 보고서에 들어가며, 보내기 전에 직접 읽을 수 있습니다.
 - **프라이버시 보호(Windows 호스트):** 호스트의 모니터를 가리는 동안 그 PC의 마우스, 키보드, 터치패드, 터치스크린, 펜이 쓰였는지만
   살펴 바로 풉니다. 어떤 키를 눌렀는지, 무엇을 입력했는지는 읽지 않으며, 호스트 자체 기록에 무슨 장치로 풀렸는지만 적습니다.
   어디로도 보내지 않습니다.

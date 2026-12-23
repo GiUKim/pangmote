@@ -3,12 +3,13 @@
 Pangmote(0.9.x까지의 이름은 My Remote)는 PC의 화면과 입력을 통째로 넘기는 프로그램입니다. 접속 키 없이 PC에 들어오거나, 키를 빼내거나,
 잠금 화면의 비밀번호를 우회하거나, 업데이트에 다른 코드를 끼워 넣을 수 있는 문제를 찾았다면 **공개 이슈로 올리지 말고**
 GitHub의 비공개 신고(저장소의 **Security → Report a vulnerability**)로 알려 주세요. 확인되는 대로 답하고, 고친 버전을
-내보낸 뒤에 공개합니다.
+내보낸 뒤에 공개합니다. GitHub 계정이 없다면 홈페이지의 문의 칸([pangmote.com](https://pangmote.com/#faq))에 적어 주세요. 문의는 공개되지 않습니다.
 
 Pangmote (called My Remote up to 0.9.x) hands over a PC's screen and input. If you find a way in without the access key, to read the key,
 to get past the lock screen's password, or to slip other code into an update, please **do not open a public
 issue**: report it privately through GitHub (**Security → Report a vulnerability** on this repository). It
-will be answered as soon as it is checked and made public once a fixed version is out.
+will be answered as soon as it is checked and made public once a fixed version is out. Without a GitHub account, use
+the form on [pangmote.com](https://pangmote.com/#faq); what you send there is not public either.
 
 What the design relies on (details in the README's "보안" section):
 

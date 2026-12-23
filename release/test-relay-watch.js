@@ -13,6 +13,8 @@ const listen = (handler) => new Promise((r) => { const s = http.createServer(han
 const body = (req) => new Promise((r) => { let t = ''; req.on('data', (d) => { t += d; }); req.on('end', () => r(t)); });
 
 let mode = 'ok', looks = 0;
+const QUIET = { ok: true, waiting: 0, oldest: 0, failed: 0, tokenDays: 200 };
+let inquiries = QUIET; // what /inquiry says; null: not there
 const kept = new Map();
 async function relay(req, res) {
   const t = await body(req), url = new URL(req.url, 'http://x'), end = (code, text) => { res.statusCode = code; res.end(text); };
@@ -20,6 +22,7 @@ async function relay(req, res) {
   if (req.method === 'POST' && req.headers.origin === 'null') looks++;
   if (mode === 'silent') return;
   if (mode === 'down' || (mode === 'once' && looks === 1)) return end(502, 'bad gateway');
+  if (url.pathname === '/inquiry') return inquiries ? end(200, JSON.stringify(inquiries)) : end(502, '');
   if (req.headers.origin !== 'null' && mode !== 'open') return end(403, 'This relay serves Pangmote only.');
   if (!ours) return end(404, 'Not found.');
   if (req.method === 'POST') { if (mode !== 'loses') kept.set(ours[1], t); return end(200, '{}'); }
@@ -80,16 +83,35 @@ async function github(req, res) {
   issues = [{ number: 7, title: 'The relay does not answer as it should', state: 'open', user: { login: 'somebody' } }];
   x = await run('down', '--issue');
   const made = issues[1];
-  check('down: one issue, assigned to the owner and naming them, and the job does not fail', x.code === 0 && issues.length === 2 && made.assignees[0] === 'o' && made.body.startsWith('@o\n') && /HTTP 502/.test(made.body), x.text);
+  check('down: one issue about the relay, assigned to the owner and naming them, and the job does not fail', x.code === 0 && issues.length === 3 && issues[2].title === 'Inquiries do not arrive as they should' && made.assignees[0] === 'o' && made.body.startsWith('@o\n') && /HTTP 502/.test(made.body), x.text);
   check('the token goes to GitHub only', x.calls.every((c) => c.auth === 'Bearer made-up') && !/made-up/.test(x.text));
   x = await run('down', '--issue');
-  check('still down: no second issue', x.code === 0 && issues.length === 2, x.text);
+  check('still down: no second issue', x.code === 0 && issues.length === 3, x.text);
   x = await run('ok', '--issue');
   check('back: said and closed', x.code === 0 && made.state === 'closed' && x.calls.some((c) => c.path.endsWith('/comments')), x.text);
   check('a person\'s issue of the same title is left alone', issues[0].state === 'open' && !x.calls.some((c) => /\/7(\/|$)/.test(c.path)));
+  issues = [];
+  inquiries = { ok: false, waiting: 0, oldest: 0, failed: 0, tokenDays: null };
+  x = await run('ok', '--issue');
+  check('inquiries without a token yet: nothing to say', x.code === 0 && !issues.length, x.text);
+  inquiries = { ...QUIET, waiting: 2, oldest: 11000 };
+  x = await run('ok', '--issue');
+  const stuck = issues[0];
+  check('inquiries that do not get to GitHub: an issue of their own, which says that connections are not affected', issues.length === 1 && stuck.title === 'Inquiries do not arrive as they should'
+    && /2 inquiries could not be handed to GitHub for 3 hours/.test(stuck.body) && /not affected/.test(stuck.body) && !/New connections may fail/.test(stuck.body), x.text);
+  inquiries = null;
+  x = await run('ok');
+  check('inquiries that do not answer are found', x.code === 1 && /inquiries do not answer \(HTTP 502\)/.test(x.text), x.text);
+  inquiries = { ...QUIET, tokenDays: 9 };
+  x = await run('ok');
+  check('a token about to end is found', x.code === 1 && /token ends in 9 days/.test(x.text), x.text);
+  inquiries = QUIET;
+  x = await run('ok', '--issue');
+  check('... and the issue is closed once they do', stuck.state === 'closed' && issues.length === 1, x.text);
+  issues = [];
   x = await run('down', '--issue', '--drill');
   const drill = issues[issues.length - 1];
-  check('a drill: an issue of its own that says so', issues.length === 3 && /^Drill:/.test(drill.title) && /A drill: nothing is wrong/.test(drill.body), x.text);
+  check('a drill: an issue of its own that says so', issues.length === 1 && /^Drill:/.test(drill.title) && /A drill: nothing is wrong/.test(drill.body), x.text);
   x = await run('ok', '--issue');
   check('... which the watch itself leaves alone, and the drill closes', drill.state === 'open' && (await run('ok', '--issue', '--drill')).code === 0 && drill.state === 'closed', x.text);
   g.close(); g.closeAllConnections();

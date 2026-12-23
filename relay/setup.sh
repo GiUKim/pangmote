@@ -47,6 +47,17 @@ install -d -o ntfy -g ntfy -m 700 /var/cache/ntfy /var/cache/ntfy/attachments
 systemctl enable ntfy >/dev/null 2>&1
 systemctl restart ntfy
 
+# The inquiries: a program of its own (inquiry.py). The owner puts its token in with inquiry-token.sh.
+install -d -m 755 /usr/local/lib/pangmote
+install -m 644 inquiry.py /usr/local/lib/pangmote/inquiry.py
+install -m 755 inquiry-token.sh /usr/local/lib/pangmote/inquiry-token.sh
+install -d -m 700 /etc/pangmote-inquiry
+[ -e /etc/pangmote-inquiry/token ] || install -m 600 /dev/null /etc/pangmote-inquiry/token
+install -m 644 inquiry.service /etc/systemd/system/pangmote-inquiry.service
+systemctl daemon-reload
+systemctl enable pangmote-inquiry >/dev/null 2>&1
+systemctl restart pangmote-inquiry
+
 # Caddy
 [ -f /etc/caddy/Caddyfile.dist ] || cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.dist
 install -m 644 Caddyfile /etc/caddy/Caddyfile
@@ -76,4 +87,4 @@ Unattended-Upgrade::Automatic-Reboot-Time "19:30";
 EOF
 
 sleep 2
-systemctl is-active ntfy caddy
+systemctl is-active ntfy caddy pangmote-inquiry

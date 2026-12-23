@@ -56,6 +56,12 @@
   #ask input { font: 18px Consolas, monospace; width: 9em; padding: 6px 8px; border-radius: 6px; border: 1px solid #3a4350; background: #0e1014; color: #fff; letter-spacing: .1em; }
   #askMsg { color: #e0b341; min-height: 1.4em; margin-top: 6px; }
   #diag textarea { width: 100%; height: 260px; box-sizing: border-box; background: #0e1014; color: #cfd6df; border: 1px solid #3a4350; border-radius: 6px; font: 12px/1.5 Consolas, monospace; padding: 8px; resize: vertical; }
+  #diag .box { max-height: 96vh; overflow: auto; box-sizing: border-box; }
+  #askForm { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  #diag #askText, #askMail { box-sizing: border-box; width: 100%; height: 62px; font-size: 13px; line-height: 1.5; font-family: inherit; background: #0e1014; color: #fff; border: 1px solid #3a4350; border-radius: 6px; padding: 7px 9px; }
+  #askMail { width: auto; height: auto; flex: 1 1 200px; min-width: 0; }
+  #askSaid { margin-top: 8px; font-size: 13px; line-height: 1.5; color: #ffb37a; }
+  #askSaid.good { color: #7fe3a0; }
   .box { width: min(460px, 90vw); background: #1d2229; border: 1px solid #2c333d; border-radius: 10px; padding: 22px; }
   .sublink { color: #8fb4ff; font-size: 13px; text-decoration: none; } .sublink:hover { text-decoration: underline; }
   #panel input[type=password] { width: 100%; box-sizing: border-box; font: 14px Consolas, monospace; padding: 8px; border-radius: 6px; border: 1px solid #3a4350; background: #0e1014; color: #fff; margin: 8px 0; }
@@ -166,7 +172,13 @@
 <div id="diag"><div class="box" style="width:min(640px,92vw)">
   <h3 style="margin:0 0 8px" data-i18n>진단</h3>
   <textarea id="diagText" readonly spellcheck="false"></textarea>
-  <p style="margin:6px 0 0"><small data-i18n>문제가 있을 때 이 내용을 복사해 개발자에게 보내 주세요. 연결되어 있으면 호스트의 보고서도 함께 들어갑니다. 접속 키, 기기 토큰, PC 이름은 들어가지 않습니다.</small></p>
+  <p style="margin:6px 0 0"><small data-i18n>문제가 있을 때 개발자에게 보낼 내용입니다. 연결되어 있으면 호스트의 보고서도 함께 들어갑니다. 접속 키, 기기 토큰, PC 이름은 들어가지 않습니다.</small></p>
+  <div id="askForm">
+    <textarea id="askText" maxlength="5000" placeholder="무엇이 잘 안 되나요? 언제, 무엇을 했을 때 그랬는지 적어 주세요. 접속 키나 비밀번호는 적지 마세요." data-i18n-placeholder></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="askMail" type="email" maxlength="200" autocomplete="off" spellcheck="false" placeholder="답을 받을 이메일 (안 적어도 됩니다)" data-i18n-placeholder><button id="askSend" data-i18n>개발자에게 보내기</button></div>
+    <small data-i18n>적은 내용과 이메일, 이 보고서만 보냅니다. 문제를 찾고 답하는 데만 쓰고, 이메일과 보고서는 처리가 끝나고 90일 뒤(늦어도 1년 뒤)에 지웁니다.</small>
+  </div>
+  <div id="askSaid" role="status" style="display:none"></div>
   <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <button id="diagCopy" data-i18n>복사</button>
     <button id="diagRefresh" style="background:#343c48" data-i18n>새로 고침</button>
@@ -3951,6 +3963,44 @@ $('diagCopy').onclick = async () => {
   catch { $('diagText').select(); document.execCommand('copy'); $('diagCopy').textContent = tr('복사됨'); }
   setTimeout(() => { $('diagCopy').textContent = tr('복사'); }, 1500);
 };
+// "개발자에게 보내기" (relay/inquiry.py): what the person wrote and the text shown above, sent when they press it and
+// never otherwise. Not in the Android app: Google Play has to be told first what an app sends (its "data safety" form).
+const ASK_WHY = {
+  text: () => tr('무엇이 잘 안 되는지 10자 이상 적어 주세요.'),
+  email: () => tr('이메일 주소를 확인해 주세요.'),
+  size: () => tr('내용이 너무 깁니다. 조금 줄여 주세요.'),
+  limit: () => tr('한 시간에 보낼 수 있는 수를 넘었습니다. 잠시 뒤에 다시 보내 주세요.'),
+  off: () => tr('지금은 문의를 받을 수 없습니다. 잠시 뒤에 다시 보내거나, 보고서를 복사해 두세요.'),
+  net: () => tr('보내지 못했습니다. 인터넷 연결을 확인하고 다시 보내거나, 보고서를 복사해 두세요.'),
+};
+let askBusy = false;
+function askSay(text, good) { $('askSaid').textContent = text; $('askSaid').className = good ? 'good' : ''; $('askSaid').style.display = text ? '' : 'none'; }
+function askFresh() { $('askForm').style.display = window.mrAndroid ? 'none' : ''; askSay(''); }
+async function askPost(o) {
+  // The self-test's stand-in; else always Pangmote's own server, whichever relay this page uses.
+  const url = window.__rd.inquiryUrl || 'https://relay.pangmote.com/inquiry';
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o), signal: AbortSignal.timeout(60000), referrerPolicy: 'no-referrer' });
+    const a = await res.json().catch(() => null);
+    if (res.ok && a && a.ok === true && /^PM-[0-9A-Z]{6}$/.test(a.id)) return a;
+    return { ok: false, why: a && ASK_WHY[a.why] ? a.why : 'off' };
+  } catch { return { ok: false, why: 'net' }; }
+}
+$('askSend').onclick = async () => {
+  if (askBusy) return;
+  const text = $('askText').value.trim(), email = $('askMail').value.trim();
+  if (text.length < 10) { askSay(ASK_WHY.text()); $('askText').focus(); return; }
+  if (email && !$('askMail').checkValidity()) { askSay(ASK_WHY.email()); $('askMail').focus(); return; }
+  askBusy = true; $('askSend').disabled = true;
+  askSay(tr('보내는 중…'), true);
+  const r = await askPost({ from: 'client', text, email, report: $('diagText').value, lang: LANG, os: (clientOs && clientOs.name) || '' });
+  askBusy = false; $('askSend').disabled = false;
+  if (r.ok) {
+    $('askText').value = ''; $('askMail').value = '';
+    $('askForm').style.display = 'none';
+    askSay(tr('보냈습니다. 고맙습니다. 접수 번호: {0}', r.id), true);
+  } else askSay(ASK_WHY[r.why]());
+};
 $('hk').onchange = () => { hotkeysOn = $('hk').checked; store.set('mr_hotkeys', hotkeysOn ? 'on' : 'off'); };
 
 // ---- stats and diagnostics ------------------------------------------------------------
@@ -4065,6 +4115,7 @@ function gotHostReport(m) {
 }
 const refreshDiag = () => { if ($('diag').style.display === 'flex') { const el = $('diagText'), top = el.scrollTop; el.value = buildReport(); el.scrollTop = top; } };
 function openDiag() {
+  askFresh();
   askHostReport();
   $('diagText').value = buildReport();
   $('diag').style.display = 'flex';

@@ -81,8 +81,10 @@ const makeReport = () => (reportBusy = reportBusy || Promise.resolve().then(() =
   .catch((e) => `Pangmote problem report (host)\n(could not be made: ${e && e.message})\n`).finally(() => { reportBusy = null; }));
 let reportShown = '';
 async function openReport() {
+  if ($('report').style.display === 'none') askFresh();
   $('report').style.display = 'flex';
   $('reportMsg').textContent = '';
+  reportShown = ''; // nothing is copied or sent but what the box shows
   $('reportText').value = t('보고서를 만드는 중…');
   const text = String(await makeReport());
   if ($('report').style.display === 'none') return;
@@ -94,6 +96,40 @@ const reportSay = (s) => { $('reportMsg').textContent = s; clearTimeout(reportSa
 $('reportBtn').onclick = openReport;
 $('reportAgain').onclick = openReport;
 $('reportClose').onclick = () => { $('report').style.display = 'none'; };
+// "개발자에게 보내기" (host/inquiry.js, relay/inquiry.py): what the person wrote, and the report as it stands in the box
+// above, go out when they press the button, and never otherwise. What was typed stays until it is sent. A host for its
+// own network only sends nothing (closed networks): copy or save, as before.
+const ASK_WHY = {
+  text: () => t('무엇이 잘 안 되는지 10자 이상 적어 주세요.'),
+  email: () => t('이메일 주소를 확인해 주세요.'),
+  size: () => t('내용이 너무 깁니다. 조금 줄여 주세요.'),
+  limit: () => t('한 시간에 보낼 수 있는 수를 넘었습니다. 잠시 뒤에 다시 보내 주세요.'),
+  off: () => t('지금은 문의를 받을 수 없습니다. 잠시 뒤에 다시 보내거나, 보고서를 복사해 두세요.'),
+  net: () => t('보내지 못했습니다. 인터넷 연결을 확인하고 다시 보내거나, 보고서를 복사해 두세요.'),
+};
+let askBusy = false;
+function askSay(text, good) { $('askSaid').textContent = text; $('askSaid').className = good ? 'good' : 'bad'; $('askSaid').style.display = text ? '' : 'none'; }
+function askFresh() {
+  const closed = lanOnlyNow();
+  $('askForm').style.display = closed ? 'none' : 'flex';
+  askSay(closed ? t('이 PC는 "같은 망에서만"으로 되어 있어 여기서 바로 보내지 않습니다. 복사하거나 파일로 저장해 보내 주세요.') : '', true);
+}
+$('askSend').onclick = async () => {
+  if (askBusy || !reportShown) return;
+  const text = $('askText').value.trim(), email = $('askMail').value.trim();
+  if (text.length < 10) { askSay(ASK_WHY.text()); $('askText').focus(); return; }
+  if (email && !$('askMail').checkValidity()) { askSay(ASK_WHY.email()); $('askMail').focus(); return; }
+  askBusy = true; $('askSend').disabled = true;
+  askSay(t('보내는 중…'), true);
+  const r = await Promise.resolve(api.sendInquiry({ text, email, report: reportShown })).catch(() => null);
+  askBusy = false; $('askSend').disabled = false;
+  if (r && r.ok) {
+    $('askText').value = ''; $('askMail').value = '';
+    $('askForm').style.display = 'none';
+    askSay(t('보냈습니다. 고맙습니다. 접수 번호: {0}', r.id), true);
+    log(t('문제 보고서를 개발자에게 보냈습니다 (접수 번호 {0})', r.id));
+  } else askSay((ASK_WHY[r && r.why] || ASK_WHY.net)());
+};
 // A variable, like copyLog: the self-test stands in for the clipboard.
 let copyReport = (text) => api.copyReport(text);
 $('reportCopy').onclick = async () => { const ok = !!reportShown && (await Promise.resolve(copyReport(reportShown)).catch(() => false)); reportSay(ok ? t('복사됨') : t('복사하지 못했습니다')); };

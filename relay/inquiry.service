@@ -1,0 +1,56 @@
+# Pangmote's inquiries (inquiry.py) on the relay's server. setup.sh installs it; it answers "off" until the owner has
+# put a token in with inquiry-token.sh.
+[Unit]
+Description=Pangmote inquiries
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/pangmote/inquiry.py
+DynamicUser=yes
+StateDirectory=pangmote-inquiry
+StateDirectoryMode=0700
+# The token is root's file; only this service gets to see it. Empty (as setup.sh makes it) until the owner puts it in.
+LoadCredential=token:/etc/pangmote-inquiry/token
+Environment=INQUIRY_REPO=GiUKim/pangmote-inquiries INQUIRY_PORT=2590
+Restart=always
+RestartSec=5
+
+# The relay comes first: little memory, the processor and the disk after ntfy and Caddy.
+MemoryHigh=64M
+MemoryMax=96M
+MemorySwapMax=64M
+TasksMax=48
+CPUWeight=20
+IOWeight=20
+Nice=10
+OOMScoreAdjust=700
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

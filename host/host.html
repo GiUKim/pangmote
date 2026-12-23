@@ -65,6 +65,12 @@
   #report .box { box-sizing: border-box; width: min(780px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 8px; background: #1d2229; border: 1px solid #3a4350; border-radius: 10px; padding: 14px 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, .6); }
   #reportText { flex: 1 1 auto; min-height: 200px; height: 52vh; resize: vertical; box-sizing: border-box; font: 12px/1.45 Consolas, monospace; white-space: pre; overflow: auto; background: #0e1014; color: #c5ccd6; border: 1px solid #2c333d; border-radius: 6px; padding: 8px; }
   #reportMsg { color: #7fe3a0; }
+  #askText, #askMail { box-sizing: border-box; width: 100%; font-size: 13px; line-height: 1.5; font-family: inherit; background: #0e1014; color: #fff; border: 1px solid #3a4350; border-radius: 6px; padding: 7px 9px; user-select: text; }
+  #askText { flex: none; height: 66px; resize: vertical; }
+  #askMail { flex: 1 1 220px; width: auto; min-width: 0; }
+  #askSaid { font-size: 13px; line-height: 1.5; }
+  #askSaid.good { color: #7fe3a0; }
+  #askSaid.bad { color: #ffb37a; }
   /* The language (host/i18n.js): a globe and the languages in their own names, found in any language. */
   .lang { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 400; color: #8b94a1; }
   .lang select { font: inherit; font-size: 12px; background: #343c48; color: #fff; border: 0; border-radius: 6px; padding: 2px 4px; cursor: pointer; }
@@ -176,8 +182,14 @@
   </div>
   <div id="report" style="display:none" role="dialog" aria-modal="true" aria-labelledby="reportTitle"><div class="box">
     <div class="row"><b id="reportTitle" data-i18n>문제 보고서</b><span style="flex:1"></span><small id="reportMsg"></small></div>
-    <small data-i18n>문제가 생겼을 때 이 내용을 개발자에게 보내 주시면 원인을 찾는 데 도움이 됩니다. 접속 키, 기기 토큰, 1회용 코드, PC 이름, 사용자 이름은 빼고 만들었습니다. 보내기 전에 한 번 읽어 보세요. 이 창은 아무 데도 보내지 않습니다.</small>
+    <small data-i18n>접속 키, 기기 토큰, 1회용 코드, PC 이름, 사용자 이름은 빼고 만든 보고서입니다. 보내기 전에 한 번 읽어 보세요. 보내기를 누르기 전에는 아무 데도 보내지 않습니다.</small>
     <textarea id="reportText" readonly spellcheck="false"></textarea>
+    <div id="askForm" style="display:flex;flex-direction:column;gap:8px">
+      <textarea id="askText" maxlength="5000" placeholder="무엇이 잘 안 되나요? 언제, 무엇을 했을 때 그랬는지 적어 주세요. 접속 키나 비밀번호는 적지 마세요." data-i18n-placeholder></textarea>
+      <div class="row"><input id="askMail" type="email" maxlength="200" autocomplete="off" spellcheck="false" placeholder="답을 받을 이메일 (안 적어도 됩니다)" data-i18n-placeholder><button id="askSend" data-i18n>개발자에게 보내기</button></div>
+      <small data-i18n>적은 내용과 이메일, 이 보고서만 보냅니다. 문제를 찾고 답하는 데만 쓰고, 이메일과 보고서는 처리가 끝나고 90일 뒤(늦어도 1년 뒤)에 지웁니다.</small>
+    </div>
+    <div id="askSaid" role="status" style="display:none"></div>
     <div class="row"><button id="reportCopy" data-i18n>복사</button><button id="reportSave" class="sub" data-i18n>파일로 저장</button><button id="reportAgain" class="sub" data-i18n>새로 고침</button><span style="flex:1"></span><button id="reportClose" class="sub" data-i18n>닫기</button></div>
   </div></div>
   <script src="signal.js"></script>

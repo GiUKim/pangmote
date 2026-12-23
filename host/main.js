@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const input = require('./input');
 const assist = require('./assist'); // Windows: the lock screen through the assist service (see assist.js)
 const report = require('./report'); // the problem report (see report.js and problemReport below)
+const inquiry = require('./inquiry'); // the report sent to the developer when the person presses the button (see inquiry.js)
 const appsync = require('./appsync'); // the installed app's two faces kept one app (see appsync.js)
 const autostart = require('./autostart'); // the installed app at sign-in: the host when it is on, else the start screen (see autostart.js)
 const comeback = require('./comeback'); // whether a restart Windows plans brings this host back (ARSO)
@@ -1893,7 +1894,8 @@ else {
     });
     // The problem report (host/report.js): built from what this host knows and what its page says of itself (`page`,
     // lines), scrubbed of anything that lets anyone in or names the person, and shown in the host window before it is
-    // copied or saved; the client's 진단 asks for it too ('report' in host.js). Nothing sends it anywhere by itself.
+    // copied, saved or sent; the client's 진단 asks for it too ('report' in host.js). Nothing sends it anywhere by itself:
+    // 'inquiry' is the person's press on "개발자에게 보내기", and what goes is what the window showed them.
     ipcMain.handle('report', async (_e, page) => {
       try { return problemReport(Array.isArray(page) ? page.map((x) => String(x).slice(0, 2000)).slice(0, 80) : []); }
       catch (e) { console.error('[host] problem report: ' + ((e && e.stack) || e)); return `Pangmote problem report (host)\n(could not be made: ${e && e.message})\n`; }
@@ -1901,6 +1903,13 @@ else {
     ipcMain.handle('report-copy', async (_e, text) => {
       if (typeof text !== 'string' || !text || text.length > report.MAX + 1000) return false;
       try { await clipboard.writeText(text); return true; } catch (e) { console.error('report copy', e.message); return false; }
+    });
+    if (ISOLATED) inquiry.T.url = ''; // the self-test names a stand-in of its own
+    ipcMain.handle('inquiry', async (_e, o) => {
+      if (!o || typeof o.text !== 'string' || typeof o.report !== 'string' || o.report.length > report.MAX + 1000) return { ok: false, why: 'size' };
+      const r = await inquiry.send({ from: 'host', text: o.text, email: o.email, report: o.report, lang: LANG, app: appVersion(), os: hostOs().name }, (u, x) => net.fetch(u, x));
+      console.log('[host] problem report ' + (r.ok ? `sent: ${r.id}` : `not sent: ${r.why}`));
+      return r;
     });
     ipcMain.handle('report-save', async (_e, text) => {
       if (ISOLATED || typeof text !== 'string' || !text || text.length > report.MAX + 1000) return null;

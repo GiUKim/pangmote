@@ -615,6 +615,64 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       check('the client\'s 진단 has the steps of the connection and, while connected, the host\'s report (over the session\'s channel), with no key; the start panel links to it',
         steps && c.n > 0 && c.v.includes('Pangmote problem report (host)') && !c.v.includes(cfg.key) && c.link,
         JSON.stringify({ steps, hostReport: c.n, link: c.link, start: c.v.slice(0, 160) }));
+
+      // "개발자에게 보내기" in both (host/inquiry.js, relay/inquiry.py), against a stand-in for the server on 127.0.0.1: an
+      // isolated run has nowhere to send to until the test names it. Nothing goes out before the button is pressed; too
+      // little text and an address that is none stay here; a refusal and a server that does not answer say so and keep
+      // what was typed; taken, exactly the report shown goes with it, the number is shown and the form is gone; a host
+      // for its own network only has no form; none in the Android app.
+      const got = [];
+      let say = { status: 200, body: { ok: true, id: 'PM-7K3QXA' } };
+      const desk = http.createServer((q, a) => {
+        const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+        if (q.method === 'OPTIONS') { a.writeHead(204, cors); return a.end(); }
+        let b = '';
+        q.on('data', (x) => (b += x)).on('end', () => {
+          got.push(JSON.parse(b));
+          a.writeHead(say.status, { ...cors, 'Content-Type': 'application/json' }); a.end(JSON.stringify(say.body));
+        });
+      });
+      await new Promise((r) => desk.listen(0, '127.0.0.1', r));
+      const deskUrl = `http://127.0.0.1:${desk.address().port}/inquiry`, inquiry = require('./inquiry');
+      const FORM = `const el = (id) => document.getElementById(id), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const said = () => (el('askSaid').style.display === 'none' ? '' : el('askSaid').textContent);
+        const shown = () => getComputedStyle(el('askForm')).display !== 'none';
+        const press = async () => { el('askSend').click(); for (let i = 0; i < 100 && (el('askSend').disabled || !said()); i++) await wait(50); return said(); };`;
+      const inHost = (code) => hostWin.webContents.executeJavaScript(`(async () => { ${FORM} ${code} })()`);
+      const inPage = (code) => js(`(async () => { ${FORM} ${code} })()`);
+      const h = { before: inquiry.T.url === '' && got.length === 0 };
+      const h1 = await inHost(`el('reportBtn').click(); for (let i = 0; i < 100 && !/^Pangmote problem report/.test(el('reportText').value); i++) await wait(100);
+        const o = { form: shown(), quiet: said() === '' };
+        el('askText').value = '안 됨'; o.short = await press();
+        el('askText').value = '화면이 멈춥니다. 어제부터 그래요.'; el('askMail').value = 'nobody'; o.mail = await press();
+        el('askMail').value = 'someone@example.com'; o.off = await press(); o.kept = el('askText').value.length > 9 && shown();
+        return o;`);
+      h.asksFirst = h1.form && h1.quiet && /10자/.test(h1.short) && /이메일 주소/.test(h1.mail) && /받을 수 없습니다/.test(h1.off) && h1.kept && got.length === 0;
+      inquiry.T.url = 'http://127.0.0.1:9/inquiry';
+      h.noAnswer = /보내지 못했습니다/.test(await inHost('return press();'));
+      inquiry.T.url = deskUrl;
+      say = { status: 429, body: { ok: false, why: 'limit' } };
+      h.refused = /한 시간에/.test(await inHost('return press();')) && got.length === 1;
+      say = { status: 200, body: { ok: true, id: 'PM-7K3QXA' } };
+      const h2 = await inHost(`const o = { said: await press(), form: shown(), shownText: reportShown, logged: el('log').textContent.includes('PM-7K3QXA') };
+        el('reportClose').click(); el('reportBtn').click(); o.again = shown() && said() === '' && el('askText').value === ''; el('reportClose').click();
+        const was = lanNow; lanNow = { only: true }; el('reportBtn').click(); o.closed = !shown() && /같은 망에서만/.test(said()); lanNow = was; el('reportClose').click();
+        return o;`);
+      const sent = got[1] || {};
+      h.sent = /PM-7K3QXA/.test(h2.said) && !h2.form && h2.logged && h2.again && got.length === 2 && sent.from === 'host' && sent.email === 'someone@example.com' && /어제부터/.test(sent.text) && sent.report === h2.shownText && !!sent.app && !!sent.os;
+      h.closedNetwork = h2.closed;
+      inquiry.T.url = '';
+      const p1 = await inPage(`openDiag(); for (let i = 0; i < 150 && !window.__rd.hostReport; i++) await wait(100);
+        const o = { form: shown(), quiet: said() === '' };
+        window.__rd.inquiryUrl = ${JSON.stringify(deskUrl)};
+        el('askText').value = '연결이 자꾸 끊깁니다. 와이파이예요.'; o.said = await press(); o.gone = !shown(); o.text = el('diagText').value;
+        el('diagClose').click(); window.mrAndroid = {}; openDiag(); o.android = shown(); delete window.mrAndroid; delete window.__rd.inquiryUrl; el('diagClose').click();
+        return o;`);
+      const fromPage = got[2] || {};
+      const pg = p1.form && p1.quiet && /PM-7K3QXA/.test(p1.said) && p1.gone && !p1.android && got.length === 3 && fromPage.from === 'client' && fromPage.email === '' && fromPage.report === p1.text && /와이파이/.test(fromPage.text);
+      desk.close();
+      check('the report is sent to the developer only when the person presses the button (the host window, the client\'s 진단): short texts and bad addresses are held back, a refusal and no answer said with the text kept, then exactly the report shown and the number; no form on a host for its own network only, nor in the Android app',
+        Object.values(h).every(Boolean) && pg, JSON.stringify({ h, h1, page: { ...p1, text: undefined }, got: got.map((g) => ({ ...g, report: (g.report || '').length })) }));
     }
 
     // The host PC restarted from the client (the 작업 menu, host/restart.js). restart.T stands in for the Win32 call in

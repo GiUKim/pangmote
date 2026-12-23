@@ -71,6 +71,8 @@ jobs:
         run: node release/ci-run.js node release/test-signal.js
       - name: The watch of the project's own relay (what counts as wrong, the one issue it opens and closes)
         run: node release/ci-run.js node release/test-relay-watch.js
+      - name: The inquiries (what the server takes, the issue it makes, GitHub away, restarts, limits; the app's side)
+        run: node release/ci-run.js node release/test-inquiry.js
       - name: GNOME on Wayland through a fake session bus (the D-Bus client, Mutter's remote desktop session, the input sent)
         run: node release/ci-run.js node release/test-dbus.js
       - name: Keyboard Lock without stuck modifier keys (the wrapper, the page's copy, no bare lock)

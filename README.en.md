@@ -205,6 +205,9 @@ Diagnostics** in the client makes a report without keys, names or full addresses
 
 ## Support
 
+Something does not work? Open the problem report (host window, under the log) or `Settings ▾` → `Diagnostics` (client), read it, and
+press `Send to the developer`. Nothing is sent before that, and keys and names are left out ([what goes where](PRIVACY.md)).
+
 Pangmote is free. If it is useful to you, you can support it through [GitHub Sponsors](https://github.com/sponsors/GiUKim) or
 [Buy Me a Coffee](https://buymeacoffee.com/pangmote). Using it at work? [Tell us what you need](https://github.com/GiUKim/pangmote/issues/new?template=business.yml).
 
