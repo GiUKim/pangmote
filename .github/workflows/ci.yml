@@ -69,6 +69,8 @@ jobs:
         run: node release/ci-run.js node release/test-lanrelay.js
       - name: The signaling channel (chunks within ntfy's limit, the client page as one attachment, older chunks, NAT kinds)
         run: node release/ci-run.js node release/test-signal.js
+      - name: The watch of the project's own relay (what counts as wrong, the one issue it opens and closes)
+        run: node release/ci-run.js node release/test-relay-watch.js
       - name: GNOME on Wayland through a fake session bus (the D-Bus client, Mutter's remote desktop session, the input sent)
         run: node release/ci-run.js node release/test-dbus.js
       - name: Keyboard Lock without stuck modifier keys (the wrapper, the page's copy, no bare lock)

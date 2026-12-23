@@ -28,6 +28,13 @@ own page. Since then the default relay (`DEFAULT_SERVER` in `host/build-client.j
 - The system log kept a week ([journald.conf](journald.conf)), Ubuntu's security updates installed by themselves
   and the server restarted for them at 04:30 KST when one needs it, ssh with keys only.
 
+- Both programs start again 2 seconds after they end, whatever ended them, as often as it takes
+  ([restart.conf](restart.conf)). Until 2026-12-23 Caddy did not: a crash, or the system ending it for want of memory,
+  would have left the relay down until somebody looked. Tried on the server that day: each ended with SIGKILL once,
+  Caddy was back after 2.4 seconds.
+- ntfy's store of messages uses SQLite's write-ahead log ([server.yml](server.yml)), so publishing does not wait for the
+  disk.
+
 [setup.sh](setup.sh) does all of it on a fresh server; run again, it puts this folder's files in place. ntfy and
 Caddy are not updated by themselves: `apt-get install --only-upgrade ntfy caddy` now and then, then the checks.
 
@@ -46,6 +53,50 @@ What Pangmote needs of it, checked on 2026-12-17 against the server as set up he
 subscription with each message's `topic`, a long body as an attachment at `https://relay.pangmote.com/file/<id>`
 (fetched back byte for byte), CORS for pages (`Access-Control-Allow-Origin: *`), `/v1/account`, and a page loaded
 from a file in Electron 33 and 45 publishing and receiving through it.
+
+## The watch
+
+[relay-watch.yml](../.github/workflows/relay-watch.yml) runs [watch.js](watch.js) twice an hour on GitHub: a random word
+published on a random topic must come back to a subscriber, a website must be turned away, and the certificate must have
+14 days left. Wrong three times in a row, 40 seconds apart, it opens the issue "The relay does not answer as it should",
+assigned to the owner, and closes it once all is right again. GitHub sends the mail about it, if the owner's
+notification settings say so. Scheduled runs can start late, and GitHub stops them in a repository without a commit
+for 60 days (it can be turned on again under Actions).
+
+`node relay/watch.js` does the same check from any PC and opens nothing.
+
+## When it is down
+
+While it is down nobody can start a connection over the internet; sessions already connected go on, and so do
+connections on the same network. In this order:
+
+1. `node relay/watch.js` from a PC: it says what is wrong.
+2. **No answer at all:** is the server there? Look in DigitalOcean's control panel (running, and paid for), and whether
+   `relay.pangmote.com` still points at its address (`nslookup relay.pangmote.com`; the domain is at Gabia and has to be
+   renewed there every year).
+3. **It answers wrongly, or only ssh works:** `systemctl status ntfy caddy`, then `journalctl -u ntfy -u caddy -n 100`,
+   `free -m` and `df -h`. `systemctl restart ntfy caddy` does no harm: hosts subscribe again by themselves.
+4. **The certificate:** `journalctl -u caddy | grep -i certificate`. Caddy renews it 30 days before its end and needs
+   ports 80 and 443 open for that.
+5. **The server is lost:** a new one with `setup.sh` (see "Moving it"). Nothing on the old one is needed.
+
+## How much it carries
+
+Measured 2026-12-23 with [loadtest.js](loadtest.js): a copy of ntfy and Caddy with this folder's settings on another
+machine, held to about this server's processor and to 300 MB of memory plus swap. Never run it against the real relay.
+
+| Hosts waiting | Connections made | Time the relay adds to one (median / 95%) | Memory of both programs |
+|---|---|---|---|
+| 1000 | 10 a second | 15 / 90 ms | about 290 MB |
+| 1500 | 10 a second | 17 / 136 ms | about 350 MB |
+| 2000 | 5 a second | 203 ms / 1.2 s | at the limit, the rest in swap |
+
+Every connection was made in all three. With 3000 hosts and no swap the system ended Caddy at about 1600 of them. So
+this server is comfortable up to about 1500 hosts switched on at the same time; memory is what runs out first, and a server
+with 1 GB should hold about twice as many. Before the write-ahead log, 10 connections a second took a median of 0.8 s
+with 1000 hosts and 3.8 s with 1500, on that machine's slow disk (the real server's is much faster).
+
+    node relay/loadtest.js --bin=<folder with ntfy and caddy> --hosts=1000 --rate=10 --swap=800M     # Linux with systemd
 
 ## Moving it
 

@@ -1,0 +1,217 @@
+<h1 align="center">
+  <img src="docs/img/banner-en.svg" alt="Pangmote" width="880">
+</h1>
+
+<p align="center">
+  <b>Use your own PC somewhere else as if you sat at it</b><br>
+  <sub>Direct P2P connection &nbsp;·&nbsp; End-to-end encrypted &nbsp;·&nbsp; Every monitor in a window of its own &nbsp;·&nbsp; No account &nbsp;·&nbsp; No port to open &nbsp;·&nbsp; Free, MIT</sub>
+</p>
+
+<p align="center">
+  <a href="https://github.com/GiUKim/pangmote/releases/latest/download/Pangmote-Windows-x64.zip"><img src="docs/img/download-windows-en.svg" alt="Download for Windows" width="280"></a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/GiUKim/pangmote/releases/latest/download/Pangmote-Linux-x64.tar.gz"><img src="docs/img/download-linux-en.svg" alt="Download for Linux" width="280"></a>
+</p>
+
+<p align="center">
+  <sub><a href="https://play.google.com/store/apps/details?id=kr.pangmote.app">Android app (Google Play)</a> &nbsp;·&nbsp; <a href="https://github.com/GiUKim/pangmote/releases">All versions</a> &nbsp;·&nbsp; <a href="https://pangmote.com/?lang=en">pangmote.com</a> &nbsp;·&nbsp; <a href="README.md">한국어</a></sub>
+</p>
+
+Pangmote is a remote desktop for your own PCs. It is made for people who work on a PC with several monitors and want
+all of them on the PC in front of them. The picture, the sound and your input go straight from one PC to the other over
+WebRTC. A small relay only introduces the two PCs to each other, and it cannot read what they say.
+
+<p align="center">
+  <img src="docs/img/site/app-list-en.png" alt="The list of PCs: five PCs with their system, computer name and last connection, two of them connected" width="760">
+</p>
+
+| | Host (the PC you control) | Client (what you control it from) |
+|---|---|---|
+| **Windows 10 / 11**, 64-bit | Yes | Yes |
+| **Linux**, X11 session | Yes | Yes |
+| **Linux**, GNOME on Wayland | Screen, mouse and keyboard only so far | Not tested separately |
+| **Android** | No | [App](https://play.google.com/store/apps/details?id=kr.pangmote.app) |
+| **Any PC with Chrome or Edge** | No | One HTML file, nothing to install |
+| **macOS** | No | Browser only, not tested |
+
+Linux is tested on Ubuntu 22.04 and 24.04.
+
+## Getting started
+
+1. **Install it on both PCs.** Download, unpack, and run `Pangmote.exe` on Windows or `./pangmote.sh` on Linux. It is the
+   same app on both.
+2. **On the PC you want to control,** choose **Share this PC**, press **Copy key**, and keep the key in a password manager.
+3. **On the PC in front of you,** choose **Connect to another PC**, press **Add PC**, paste the key, and press
+   **Add and connect**.
+
+You need the key once. After the first connection the host knows this PC as a registered device, and you just press
+**Connect**. If you lose that PC, block it on the host; the others keep working.
+
+**On a phone:** press **Add a phone** in the host window and scan the QR code with the Android app.
+
+On Windows the first start shows "Windows protected your PC", because the program is not code-signed yet
+(see [Code signing](#code-signing-policy)). Press **More info**, then **Run anyway**.
+
+### Ubuntu, from a terminal
+
+```bash
+cd ~ && wget -qO- https://github.com/GiUKim/pangmote/releases/latest/download/Pangmote-Linux-x64.tar.gz | tar -xz
+
+# Ubuntu 23.10 and later, once: Chromium's sandbox needs its helper
+sudo chown root:root ~/Pangmote/chrome-sandbox && sudo chmod 4755 ~/Pangmote/chrome-sandbox
+
+~/Pangmote/pangmote.sh --shortcuts   # an entry in the app menu
+~/Pangmote/pangmote.sh               # start (--host or --client goes straight there)
+```
+
+Run over SSH, it opens on the desktop you are signed in to on that PC, and `~/Pangmote/pangmote.sh --show-key` prints the
+access key in your terminal. The PC needs a signed-in desktop session.
+
+## What it does
+
+- **Monitors.** Spread the host's monitors over yours, one full screen each, and drag them around in **Monitor layout** to
+  change which goes where. Or see all of them in one window, or one at its actual size.
+- **Several PCs at once.** Each PC opens in a window of its own, Windows and Linux side by side.
+- **Files.** Drag files and folders from the remote screen to your PC and the other way round, or copy and paste them.
+- **One clipboard.** Copy on one PC, paste on the other. What a password manager marks as private stays where it is.
+- **Keys go where you expect.** In fullscreen <kbd>Alt</kbd>+<kbd>Tab</kbd> and the <kbd>Win</kbd> key go to the host. In a
+  window they stay on your PC, and the **Actions** menu sends them when you need them.
+- **The lock screen (Windows hosts).** Turn on **Remote control on the lock screen** once, with administrator approval at
+  that PC, and you can type the password from afar. The PC can also be restarted from the client.
+- **Privacy mode (Windows 10 2004 and later).** Turns the host's monitors black while you work on it, once you have allowed
+  it at that PC. Any mouse movement or key press there brings the picture back.
+- **One-time codes.** Let somebody help you without giving them the key: a code works once, for ten minutes, and you
+  confirm the request on your screen.
+- **Networks without the internet.** Turn on **Connect on the same network** and the host does the relay's job itself.
+- **Updates.** The app tells you about a new version and installs it when you say so. If the new one does not start, it goes
+  back to the old one.
+- **12 languages,** switched in the app at any time.
+
+### Keyboard shortcuts
+
+| Keys | |
+|---|---|
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Previous / next monitor |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | That monitor |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> | All monitors in one window |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd> | Fit to window / actual size |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Enter</kbd> | Fullscreen on / off |
+
+These are not sent to the host. Turn them off under **Shortcuts** in the toolbar if a program there needs them.
+
+### On a phone
+
+<img src="docs/img/site/phone-list-en.png" alt="The Android app's list of PCs" width="200" align="right">
+
+The whole screen is a touchpad: the pointer moves as far as your finger, so small buttons are easy to hit. You can switch
+to direct touch instead.
+
+| Fingers | |
+|---|---|
+| Drag one | Move the pointer |
+| Tap | Click |
+| Hold, then let go | Right-click |
+| Hold, then move | Drag |
+| Drag two up or down | Scroll |
+| Swipe two sideways | Next monitor |
+| Pinch | Zoom |
+
+Tap a text field on the PC and the phone's keyboard comes up by itself, in most programs.
+
+The Android app shows one ad banner under its list of PCs, never while a PC is open. The PC program has no ads.
+
+<br clear="right">
+
+## Before you rely on it
+
+- **It hands over the whole PC.** Whoever has the access key can try to connect. New devices have to be approved on the host
+  (on by default in a new install). If a key may have leaked, press **Generate new key** and delete the registered devices.
+- **No independent security audit.** One person makes this. The code is here for you to read, and
+  [SECURITY.md](SECURITY.md) says how to report a problem.
+- **Some networks do not allow a direct connection.** There is no TURN server behind Pangmote, so on such a network it does
+  not connect unless you add your own (see [Settings](#settings)). Mobile networks have not been tested widely.
+- **One client at a time** per host.
+- **After a reboot** a Windows host is back once somebody signs in. A restart from Pangmote or by Windows Update usually signs
+  you in again by itself. After a power cut the PC waits at the sign-in screen, where Pangmote does not run.
+- **Windows' permission prompts (UAC) and programs running as administrator** can be seen but not controlled. Task Manager
+  is an exception: Pangmote opens it so that you can use it.
+- **Tested mostly on 1080p monitors.** 4K, ultrawide, portrait and mixed scaling should work, but have not been verified.
+- **On a work PC,** check that your company allows remote access tools.
+- **Never give your key or a one-time code to somebody who calls you.** No bank, authority or company asks for it.
+
+## How it works
+
+```
+Host PC ──(encrypted handshake)──▶ relay.pangmote.com ◀──(encrypted handshake)── Client
+   └───────────── screen, sound, input, files: directly, WebRTC (DTLS/SRTP) ─────────────┘
+```
+
+- Both sides only make outgoing connections, so there is no port to open on your router.
+- The handshake is sealed with AES-256-GCM, with keys derived from the 256-bit access key or from a device's own token.
+  The relay passes on what it cannot read. It is an [ntfy](https://ntfy.sh) server, and its whole setup is in
+  [relay/](relay/). You can run your own.
+- The certificates that protect the direct connection are part of that sealed handshake, so the relay cannot put itself in
+  the middle.
+- On Windows the screen is captured with DXGI Desktop Duplication and sent as AV1 or H.264. On Linux it comes from XDamage
+  and shared memory, or from PipeWire on GNOME.
+- Installed updates and the page a host sends to the client app are signed with Ed25519, and the app checks them.
+
+What Pangmote sends, and to whom, is in [PRIVACY.md](PRIVACY.md). It collects no usage data.
+
+## Settings
+
+The host reads `%APPDATA%\my-remote-host\config.json` (Linux: `~/.config/my-remote-host/config.json`) when it starts. Quit
+the host from its tray icon before you edit the file. The `keyEnc` entry is your encrypted access key: leave it alone, and do not
+show the file to anyone.
+
+| Entry | Default | |
+|---|---|---|
+| `server` | `https://relay.pangmote.com` | The relay. Any ntfy-compatible server that accepts messages from web pages; export the client file again after changing it |
+| `iceServers` | two public STUN servers | Where a TURN server goes: `[{ "urls": "turn:turn.example.com:3478", "username": "…", "credential": "…" }]` |
+| `codec` | `auto` | `AV1`, `H264`, `H264HQ`, `VP9`, `VP8` |
+| `maxFps` | `60` | |
+| `maxTotalMbps` | `60` | For all monitors you are looking at, together |
+| `audio`, `clipboard` | `true` | |
+
+The [Korean README](README.md#설정) lists all of them. The folders keep the program's old name, My Remote, so that updates do
+not lose your key.
+
+## Building and testing
+
+Windows needs nothing installed first: `setup.ps1` fetches a portable Node.js when there is none and runs `npm install`.
+
+```powershell
+git clone https://github.com/GiUKim/pangmote.git
+cd pangmote
+powershell -ExecutionPolicy Bypass -File setup.ps1    # ends with the self-test
+.\start-host.bat                                      # the host
+.\start-client.bat                                    # the client app
+```
+
+On Linux: `./setup.sh`, `./start-host.sh`, `./start-client.sh`. `local-test.bat` or `./local-test.sh` tries it on one PC
+with a view-only client.
+
+- `npm run selftest` in `host/` runs the host and a client against each other on this PC and sends nothing to the internet.
+- `npm run bench` measures delay, smoothness and picture quality.
+- [CI](.github/workflows/ci.yml) runs the self-test on Windows and Linux for every change, and rebuilds the committed native
+  binaries from their source to compare them byte for byte.
+- [CLAUDE.md](CLAUDE.md) holds the design notes: how each part works, what went wrong before, and what has and has not been
+  tested.
+
+Problems and ideas go to [Issues](https://github.com/GiUKim/pangmote/issues). When a connection fails, **Diagnostics** in the
+client's toolbar makes a report without keys, names or full addresses; read it through, then attach it.
+
+## Support
+
+Pangmote is free. If it is useful to you, you can support it through [GitHub Sponsors](https://github.com/sponsors/GiUKim) or
+[Buy Me a Coffee](https://buymeacoffee.com/pangmote). Using it at work? [Tell us what you need](https://github.com/GiUKim/pangmote/issues/new?template=business.yml).
+
+## License, privacy, code signing
+
+[MIT](LICENSE) · [Privacy policy](PRIVACY.md)
+
+### Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Releases so far carry an unsigned `Pangmote.exe`; the first signed one will say so. Who builds, reviews and approves is in
+the [policy in the main README](README.md#code-signing-policy).

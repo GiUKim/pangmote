@@ -8,7 +8,7 @@ flow peer-to-peer over WebRTC; an ntfy server (the project's own `relay.pangmote
 "The relay is the project's own" under Protocol) is used only to exchange encrypted handshake
 messages. It runs from this source folder (the launchers below) or as an installed app that updates
 itself (`app/`, `release/`; see "The installed app, releases and updates"). User-facing docs are in
-[README.md](README.md) (Korean). Reply to the user in Korean.
+[README.md](README.md) (Korean) and [README.en.md](README.en.md). Reply to the user in Korean.
 
 ## Setting up a host PC (the usual request)
 
@@ -2232,7 +2232,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-relay-watch.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows self-test` (`test-assist.js`, `test-curtain.js --real --inject`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb), `Linux X11 packaged app` (`test-app.js --packaged`), `Android app` (the test APK, the bundle and lint; Gradle's downloads kept between runs with `actions/cache`) and the `performance
@@ -2383,6 +2383,9 @@ Run from `host/` with Electron's env var cleared.
 | `node release/test-restart.js` | The host PC restarted from the client (`host/restart.js`) in plain Node with a stand-in for the Win32 call: the ARSO flags with and without force, the Win32 errors as the client reads them, what the person is told before (`plan`), the pass for after the restart (written before the call, taken away when it fails, read once, expired, broken, too long). Restarts nothing. A second |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
 | `node release/test-signal.js` | The signaling channel (`host/signal.js`) in plain Node against a relay of its own that keeps long bodies as attachments as ntfy.sh does: chunks within 4096 bytes, the client page as one attachment and the receiver fetching only the relay's own file address, a relay that keeps no files, chunks of 3000 characters from older senders, a 429; and `natOf` on made-up candidates. A second |
+| `node release/test-relay-watch.js` | The relay's watch (`relay/watch.js`) in plain Node against a relay and a GitHub of its own: what counts as wrong, three looks before a word, one issue opened, none twice, closed when right again. A few seconds |
+| `node relay/watch.js` | Asks the real relay whether it does what Pangmote needs (a random word on a random topic, a website turned away, the certificate's days). `--issue` is for the workflow only |
+| `node relay/loadtest.js --bin=<folder with ntfy and caddy> --hosts=1000 --rate=10 --swap=800M` | A copy of the relay under load, held to the real server's size; Linux with systemd. Under a minute |
 | `node release/test-watchdog.js` | The host's watchdog (`host/watchdog.js`) in plain Node with a fake host that starts it as `main.js` does: a quit on purpose, an end without a word, `abort()`, an older host's marker, the limit of 3 restarts in 30 minutes. Half a minute |
 | `node release/test-shellswap.js` | The shell replaced by a newer package (`host/shellswap.js`) in plain Node with keys, a feed on 127.0.0.1 and app folders of its own: the signed list, which package replaces which shell, staging (and archives that are not the listed one), and the real swap script (PowerShell / sh) on fake folders whose program is a copy of Node: swapped and confirmed, not confirmed (put back), still running (not swapped), nothing to start, the sweep. About a minute |
 | `node release/build.js --sign-packages=<folder>` | `packages.json` and its signature from the packages' records (`<name>.package.json`) and archives in `<folder>`, each archive hashed again; checked with the keys in `app/update-config.json`. Part of every release from 0.7.0 on |
@@ -2410,6 +2413,8 @@ must then be given the new file). Run `npm run selftest` after either.
 | Path | Role |
 |---|---|
 | `README.md`, `docs/img/*.svg` | The page people see first: download buttons, three steps, features and shortcuts as pictures and short tables; everything longer is folded into `<details>` under "자세히". Keep the top short; put new explanations into the folded part. The pictures are hand-written SVG (each with its own dark panel, so they read on a light and a dark page) |
+| `README.en.md`, `docs/img/*-en.svg` | The English README for people coming from abroad: shorter than the Korean one, and to be kept true with it |
+| `relay/` | The project's own relay: `setup.sh`, `server.yml`, `Caddyfile`, `restart.conf`, `journald.conf`; `watch.js` (with `.github/workflows/relay-watch.yml`) and `loadtest.js`; its README has what to do when it is down |
 | `setup.ps1` | One-shot host setup and self-test |
 | `start-host.bat`, `local-test.bat` | Launchers for the real host and the local trial |
 | `pangmote-client.html` | Built loader: the one file a client PC keeps (generated, committed for convenience; `my-remote-client.html` up to 0.9.x, and copies of that name keep working) |
@@ -2545,6 +2550,18 @@ and 500 MB fetched a day per address. Pages loaded from files in Electron 33 and
 it; headless Edge gave no output (not checked). Loaders handed out before keep ntfy.sh and cannot be changed: browsers
 need the new `pangmote-client.html`, the client app and hosts take the new loader and page with their update, the
 Android app with a new bundle (it copies the loader at build time).
+
+**Kept up and watched** (2026-12-23; the user's go-ahead before telling people about Pangmote). ntfy and Caddy start again
+by themselves whatever ended them (`relay/restart.conf`, a systemd drop-in; Caddy's package has no `Restart` at all, so a
+crash would have left the relay down for good; both killed once on the server, Caddy back in 2.4 s). `relay/watch.js`
+runs twice an hour in `.github/workflows/relay-watch.yml` and opens one issue, assigned to the owner, when the relay is
+wrong three times in a row; it closes it again. Its runs sit on main's head commit, so `ciPassed` in `release/build.js`
+leaves `relay watch` out and reads every page of the check runs. Scheduled workflows of a repository without a commit
+for 60 days are stopped by GitHub. ntfy's store runs in SQLite's WAL mode (`cache-startup-queries` in `server.yml`): on a slow
+disk 1000 hosts and 10 connections a second went from 818 to 15 ms (median). `relay/loadtest.js` measures a copy on
+another machine (Linux, systemd; never the real relay): comfortable up to about 1500 hosts on at once, memory first
+(`relay/README.md`, "How much it carries", and "When it is down" for what to look at). Tried and not taken:
+`GOMEMLIMIT` (worse), `GOGC=50` (10% less memory), ntfy's batched writes (no faster than WAL alone).
 
 **The relay's daily limit** (reported 2026-11-25: the person, at home, could not reach the office PC; the
 host's log had `HTTP 429` on every reply). ntfy.sh takes 250 messages a day from one internet address without

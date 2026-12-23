@@ -33,6 +33,13 @@ if ! command -v ntfy >/dev/null || ! command -v caddy >/dev/null; then
   $APT install -q ntfy caddy
 fi
 
+# Both started again after any end nobody asked for.
+for s in ntfy caddy; do
+  install -d /etc/systemd/system/$s.service.d
+  install -m 644 restart.conf /etc/systemd/system/$s.service.d/90-pangmote.conf
+done
+systemctl daemon-reload
+
 # ntfy
 [ -f /etc/ntfy/server.yml.dist ] || cp /etc/ntfy/server.yml /etc/ntfy/server.yml.dist
 install -m 644 server.yml /etc/ntfy/server.yml

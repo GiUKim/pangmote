@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <sub>🌐 <a href="https://pangmote.com/">홈페이지 pangmote.com (12개 언어)</a> &nbsp;·&nbsp; 💙 <a href="https://github.com/sponsors/GiUKim">GitHub Sponsors</a> &nbsp;·&nbsp; ☕ <a href="https://buymeacoffee.com/pangmote">Buy Me a Coffee</a> &nbsp;·&nbsp; 🏢 <a href="https://github.com/GiUKim/pangmote/issues/new?template=business.yml">업무용 사용 문의</a> &nbsp;·&nbsp; 🔏 <a href="#code-signing-policy">Code signing policy</a> &nbsp;·&nbsp; 📜 <a href="LICENSE">MIT</a></sub>
+  <sub>🇬🇧 <a href="README.en.md">English</a> &nbsp;·&nbsp; 🌐 <a href="https://pangmote.com/">홈페이지 pangmote.com (12개 언어)</a> &nbsp;·&nbsp; 💙 <a href="https://github.com/sponsors/GiUKim">GitHub Sponsors</a> &nbsp;·&nbsp; ☕ <a href="https://buymeacoffee.com/pangmote">Buy Me a Coffee</a> &nbsp;·&nbsp; 🏢 <a href="https://github.com/GiUKim/pangmote/issues/new?template=business.yml">업무용 사용 문의</a> &nbsp;·&nbsp; 🔏 <a href="#code-signing-policy">Code signing policy</a> &nbsp;·&nbsp; 📜 <a href="LICENSE">MIT</a></sub>
 </p>
 
 <p align="center">
@@ -381,7 +381,7 @@ powershell -ExecutionPolicy Bypass -File setup.ps1
 
 #### 접속한 기기와 접속 기록
 
-호스트 창의 **접속한 기기** 카드에는 클라이언트 앱으로 키를 넣어 한 번 접속해 이 PC에 등록된 기기가 보입니다. 기기는 그 PC의 클라이언트 앱 하나를 뜻합니다(브라우저와 휴대폰은 등록되지 않고 매번 키로 접속합니다).
+호스트 창의 **접속한 기기** 카드에는 클라이언트 앱으로 키를 넣어 한 번 접속해 이 PC에 등록된 기기가 보입니다. 기기는 그 PC의 클라이언트 앱 하나를 뜻합니다(휴대폰의 Android 앱은 `휴대폰 추가`의 QR 코드로 등록됩니다. 브라우저는 등록되지 않고 매번 키로 접속합니다).
 
 | 하려는 일 | 방법 |
 |---|---|
@@ -480,18 +480,20 @@ powershell -ExecutionPolicy Bypass -File setup.ps1
 
 | | 클라이언트 앱 (권장) | 브라우저 |
 |---|---|---|
-| 준비 | 이 저장소를 받아 `setup.ps1` 한 번 실행 | 없음. `pangmote-client.html` 파일 하나 |
+| 준비 | [설치형 앱](#앱으로-설치하기-windows-linux)을 받아 `다른 PC에 접속` | 없음. `pangmote-client.html` 파일 하나 |
 | 모니터에 펼치기 | **한 번 클릭**으로 모든 모니터에 전체화면 | 창마다 한 번씩 클릭, 창 위치가 어긋날 수 있음 |
 | 권한 팝업 | 없음 | 팝업·창 관리 등 브라우저가 물어봄 |
 | 호스트에서 끌어내기 | 놓은 폴더·프로그램에 바로 들어감 | 글자는 클립보드로, 파일은 다운로드 폴더로 |
 
-**클라이언트 앱**: 클라이언트 PC에서 저장소를 받은 뒤(GitHub의 Code → Download ZIP도 됩니다) 아래를 한 번 실행하고, 이후에는 `start-client.bat`으로 엽니다.
+**클라이언트 앱**: 호스트와 같은 [설치형 앱](#앱으로-설치하기-windows-linux)입니다. 받아서 풀고 시작 화면에서 `다른 PC에 접속`을 누르면 됩니다. 업데이트도 앱이 알아서 확인합니다.
+
+**소스 폴더로 쓰는 경우**에는 클라이언트 PC에서 저장소를 받은 뒤(GitHub의 Code → Download ZIP도 됩니다) 아래를 한 번 실행하고, 이후에는 `start-client.bat`으로 엽니다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File setup.ps1 -SkipSelfTest
 ```
 
-클라이언트 화면은 접속할 때마다 호스트에서 받아오지만, 클라이언트 앱 자체(`client` 폴더)는 그렇지 않습니다. 저장소가 업데이트되면 클라이언트 PC에서도 다시 받아야(`git pull` 또는 ZIP) 앱 쪽 개선이 적용됩니다. 예전 앱도 그대로 접속은 됩니다.
+클라이언트 화면은 접속할 때마다 호스트에서 받아오지만, 소스 폴더의 클라이언트 앱 자체(`client` 폴더)는 그렇지 않습니다. 저장소가 업데이트되면 클라이언트 PC에서도 다시 받아야(`git pull` 또는 ZIP) 앱 쪽 개선이 적용됩니다. 예전 앱도 그대로 접속은 됩니다.
 
 **2026-11-13 업데이트(Electron 45)를 받은 뒤에는 `setup.ps1`을 한 번 더 실행해야 합니다**(새 Electron을 내려받습니다). 호스트 PC는 먼저 트레이에서 호스트를 `종료`한 뒤 `setup.ps1`, 그다음 `start-host.bat`. 클라이언트 PC는 `setup.ps1 -SkipSelfTest`. 실행 중인 프로그램이 Electron 파일을 쥐고 있으면 설치가 실패합니다.
 
@@ -678,7 +680,7 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -SkipSelfTest
 
 키보드가 저절로 올라오는 것은 Windows 호스트(글자 커서를 시스템이나 UI Automation으로 알 수 있는 프로그램: 메모장, 실행 창, 시작 메뉴 검색, Edge·Chrome 같은 크롬 계열 브라우저, Electron 앱 등)와 한글 입력기 ibus를 쓰는 Linux 호스트에서 됩니다. Chrome·Edge·VS Code 같은 프로그램은 처음 한 번은 1초 가까이 늦게 올라오고, 그 뒤 그 프로그램의 접근성 기능이 켜집니다(Windows 터치 키보드와 같은 방식). 이때 VS Code가 새 창을 "화면 읽기 프로그램 최적화" 모드로 열 수 있는데, 원하지 않으면 VS Code 설정에서 `editor.accessibilitySupport`를 `off`로 두세요. 게임처럼 글자 커서를 알려 주지 않는 프로그램에서는 `⌨ 키보드`를 누르세요.
 
-손가락 동작은 자체 테스트에서 흉내 내어 확인했고, 실제 휴대폰에서는 아직 충분히 써 보지 않았습니다. 휴대폰은 내려받은 HTML 파일을 열기 어렵기 때문에(특히 iPhone), `pangmote-client.html`을 휴대폰에서 여는 방법은 따로 정해야 합니다(안드로이드는 앱으로 해결할 예정입니다).
+손가락 동작은 자체 테스트에서 흉내 내어 확인했고, 여러 기종의 실제 휴대폰에서는 아직 충분히 써 보지 않았습니다. iPhone은 내려받은 HTML 파일을 브라우저로 열기 어렵고 전용 앱도 아직 없습니다.
 
 </details>
 
@@ -717,7 +719,7 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -SkipSelfTest
 
 **화면 앞에 없는 PC(SSH로만 접속하는 서버 등):**
 
-1. 그 PC의 데스크톱에 이 사용자로 한 번 로그인해 둡니다(X11 세션 "Ubuntu on Xorg"이면 클립보드와 파일 끌어 놓기까지 됩니다). 화면 잠금과 화면 끄기는 꺼 둡니다(설정 → 개인 정보 → 화면 잠금, 설정 → 전원 → 화면 끄기 "안 함"). 잠긴 화면은 원격으로 조작할 수 없습니다.
+1. 그 PC의 데스크톱에 이 사용자로 한 번 로그인해 둡니다(X11 세션 "Ubuntu on Xorg"이면 클립보드와 파일 끌어 놓기까지 됩니다). 화면 잠금과 화면 끄기는 꺼 둡니다(설정 → 개인 정보 → 화면 잠금, 설정 → 전원 → 화면 끄기 "안 함"). X11 세션의 GNOME 잠금 화면은 원격에서 비밀번호로 풀 수 있지만, Wayland 세션은 잠기면 원격 접속이 끝납니다.
 2. SSH 터미널(MobaXterm 등)에서 `./start-host.sh`를 실행합니다. 터미널에는 화면이 없으므로 그 PC에 로그인되어 있는 데스크톱에서 호스트가 뜹니다. MobaXterm의 X11 포워딩 화면은 쓰지 않습니다. 데스크톱에 로그인되어 있지 않으면 먼저 로그인하라고 안내합니다.
 3. `./start-host.sh --show-key`를 실행하면 접속 키가 터미널에 출력됩니다. 비밀번호 관리자에 옮겨 두고 `clear`로 터미널에서 지우세요. 키는 화면에만 출력되고 어디에도 기록되지 않습니다.
 
@@ -814,7 +816,7 @@ Windows와 다른 점:
 | 잠금 화면 (Linux 호스트) | X11 세션의 GNOME 잠금 화면은 원격 화면에 그대로 보이고, 비밀번호를 입력해 풀 수 있습니다(가상 화면에서 확인). 로그인 전 화면(GDM 등), Wayland 세션, 잠글 때 다른 화면으로 전환하는 잠금 프로그램(light-locker)은 되지 않습니다 |
 | P2P가 막힌 네트워크 | 접속이 실패합니다. TURN 중계 서버를 설정에 직접 추가해야 합니다 |
 | 인터넷 없는 사내망(폐쇄망) | 호스트 창에서 **같은 망에서 접속**을 켜면 같은 망의 PC가 인터넷 없이 접속합니다(위 "인터넷 없는 사내망에서"). 휴대폰 앱은 아직 인터넷으로만 접속하고, 앱 업데이트는 설치 파일로 직접 해야 합니다 |
-| 화면 가리기 없음 | 원격 중에도 호스트 모니터에 화면이 그대로 보이고 소리도 스피커로 납니다 |
+| 호스트 모니터에 보이는 화면 | 평소에는 원격 중에도 호스트 모니터에 화면이 그대로 보이고 소리도 스피커로 납니다. Windows 10(2004) 이상 호스트는 0.19.0부터 호스트 창에서 미리 허용해 두면 클라이언트의 `작업 ▾` → `프라이버시 보호`로 모니터를 검게 가릴 수 있습니다. 호스트 PC 앞에서 마우스나 키보드를 쓰면 바로 풀립니다. 시작 메뉴나 Alt+Tab처럼 Windows가 맨 위에 그리는 것은 켜져 있어도 보이고, 소리는 그대로 납니다. Linux 호스트에는 아직 없습니다 |
 | 접속 중 호스트 커서 | 네이티브 캡처 모듈이 없는 호스트에서는, 접속해 있는 동안 호스트 PC의 마우스 커서가 보이지 않습니다(영상에서 커서를 빼기 위해 투명 커서로 바꿉니다). 연결이 끝나면 복원되고, 호스트가 비정상 종료돼도 감시 프로세스가 복원합니다. 설정 `hideHostCursor`로 끌 수 있습니다. 네이티브 캡처를 쓰면 커서를 숨기지 않습니다 |
 | 우클릭 붙여넣기 | 이 PC에서 복사한 내용은 `Ctrl+V`를 눌러야 호스트로 넘어갑니다. 호스트에서 마우스 우클릭 → 붙여넣기만 하면 이전 내용이 붙습니다 |
 | HDR이 켜진 호스트 모니터 | 색이 실제보다 밝게, 밝은 부분은 하얗게 전송됩니다. Windows가 캡처에 넘겨주는 화면이 이미 그렇게 되어 있어 프로그램에서 되돌릴 수 없습니다. 호스트 PC의 설정 > 시스템 > 디스플레이에서 그 모니터의 HDR을 끄면 정상으로 보입니다. 호스트 창의 기록과 클라이언트 화면이 해당 모니터를 알려 줍니다 |
@@ -823,7 +825,7 @@ Windows와 다른 점:
 | 창마다 클릭 | 브라우저 제약으로 창마다 한 번은 클릭해야 전체화면이 됩니다. 팝업은 주소창에서 "항상 허용"으로 바꿔야 한 번에 여러 개가 열립니다 |
 | 해상도가 섞인 환경 | 1080p 모니터 3개인 PC에서만 시험했습니다. 4K·울트라와이드·세로 모니터·배율이 다른 모니터 조합은 검증되지 않았습니다 |
 | 파일 전송 | 끌어내기와 복사·붙여넣기(호스트 → 이 PC, 붙여넣기는 클라이언트 앱), 끌어넣기와 붙여넣기(이 PC → 호스트)가 됩니다 |
-| 실사용 검증 | 같은 PC 안에서의 자체 테스트와 지연 측정(회선은 흉내 낸 것)만 거쳤습니다. 서로 다른 네트워크 사이의 속도와 안정성은 검증되지 않았습니다 |
+| 실사용 검증 | 자체 테스트와 지연 측정(흉내 낸 회선, 같은 사내망의 두 PC)을 거쳤고, 만든 사람이 자기 PC들에서 쓰고 있습니다. 통신사 모바일망을 비롯한 여러 네트워크와 다른 사람들의 PC에서는 아직 충분히 검증되지 않았습니다 |
 | 느린 회선 | 호스트의 업로드가 수 Mbps 수준이면 스크롤할 때 화질과 프레임이 크게 떨어지고 지연이 0.3~1초까지 늘 수 있습니다 |
 
 </details>

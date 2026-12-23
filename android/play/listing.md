@@ -20,7 +20,7 @@ Pangmote - 원격 데스크톱
 **자세한 설명**
 
 ```
-Pangmote는 다른 곳에 있는 내 PC를 휴대폰으로 조종하는 무료 원격 데스크톱입니다. PC에는 무료 Pangmote 호스트(Windows 10·11, Linux X11 세션)를 설치해 켜 둡니다.
+Pangmote는 다른 곳에 있는 내 PC를 휴대폰으로 조종하는 무료 원격 데스크톱입니다. PC에는 무료 Pangmote 호스트(Windows 10·11, Linux X11 세션과 GNOME Wayland)를 설치해 켜 둡니다.
 
 ■ 그 앞에 앉은 것처럼
 • 트랙패드 방식: 화면 전체가 노트북 터치패드가 됩니다. 손가락을 끄는 만큼 커서가 움직여서 작은 버튼도 정확하게 누릅니다.
@@ -94,7 +94,7 @@ Use your own PC from your phone as if you sat at it. Direct and encrypted.
 **Full description**
 
 ```
-Pangmote is a free remote desktop: your phone controls your own PC somewhere else. The PC runs the free Pangmote host (Windows 10 or 11, or Linux with an X11 session).
+Pangmote is a free remote desktop: your phone controls your own PC somewhere else. The PC runs the free Pangmote host (Windows 10 or 11, or Linux with an X11 or GNOME Wayland session).
 
 ■ As if you sat at it
 • Trackpad mode: the whole screen is a laptop's touchpad. The pointer moves as far as your finger, so even small buttons are easy to hit.

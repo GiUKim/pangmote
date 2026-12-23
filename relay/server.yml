@@ -7,6 +7,9 @@ behind-proxy: true
 # Messages are kept 3 h (as on ntfy.sh, a little shorter); Pangmote never asks for old ones.
 cache-file: "/var/cache/ntfy/cache.db"
 cache-duration: "3h"
+# Not one wait for the disk per message: with SQLite's defaults the copy in loadtest.js took seconds per connection
+# at 20 a second, on a slow disk (2026-12-23). A power cut may lose the last messages, which nobody asks for again.
+cache-startup-queries: "pragma journal_mode = WAL; pragma synchronous = normal; pragma temp_store = memory; pragma busy_timeout = 15000;"
 
 # Long handshake messages (the client page) go as one attachment: about 100 KB, and never over 160 KB
 # (the chunked way, which older loaders need, stops at 40 chunks). Kept small so that the relay is no file host.

@@ -1,0 +1,34 @@
+# Whether the relay (relay.pangmote.com) does what Pangmote needs of it: twice an hour and by hand (relay/watch.js).
+# When it does not, three tries in a row, an issue is opened and assigned to the owner, whom GitHub then tells; the
+# same script closes it once the relay is back. This job never fails, and release/build.js leaves it out of what a
+# commit must have passed: it runs on main's head commit and says nothing about it.
+# GitHub starts scheduled runs late now and then, and stops them in a repository without a commit for 60 days.
+name: Relay watch
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: relay-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: relay watch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      issues: write # the one issue about the relay, nothing else
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ask the relay
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node relay/watch.js --issue

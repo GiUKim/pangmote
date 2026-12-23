@@ -161,17 +161,27 @@ function signPackages(dir, key = defaultKey()) {
 // A release is made only from a commit that passed CI (.github/workflows/ci.yml) on GitHub: pushed, and
 // every check run of it finished successfully, each of the CI jobs among them. -> { ok, why }
 // The jobs' names begin so (the self-test and the packaged app are jobs of their own since 2026-12-18).
+// The relay's watch runs twice an hour on main's head commit and says nothing about it: left out. It is also why every
+// page of the answer is read (a hundred runs a page, two days of it).
+const NOT_THE_COMMITS = ['relay watch'];
 const CI_JOBS = ['checks', 'native', 'Windows self-test', 'Windows packaged app', 'Linux X11 self-test', 'Linux X11 packaged app', 'performance gate'];
 async function ciPassed(sha) {
   const url = git(['remote', 'get-url', 'origin']).toString().trim();
   const m = /github\.com[/:]([^/]+)\/([^/]+?)(?:\.git)?$/.exec(url);
   if (!m) return { ok: false, why: `origin (${url}) is not on GitHub` };
-  let res;
-  try { res = await fetch(`https://api.github.com/repos/${m[1]}/${m[2]}/commits/${sha}/check-runs?per_page=100`, { headers: { 'User-Agent': 'pangmote-release', Accept: 'application/vnd.github+json' } }); }
-  catch (e) { return { ok: false, why: `GitHub could not be asked (${e.message})` }; }
-  if (res.status === 404 || res.status === 422) return { ok: false, why: `GitHub does not know ${sha.slice(0, 7)}: push it and let CI run` };
-  if (!res.ok) return { ok: false, why: `GitHub answered ${res.status}` };
-  const runs = (await res.json()).check_runs || [];
+  const all = [];
+  for (let page = 1; ; page++) {
+    let res;
+    try { res = await fetch(`https://api.github.com/repos/${m[1]}/${m[2]}/commits/${sha}/check-runs?per_page=100&page=${page}`, { headers: { 'User-Agent': 'pangmote-release', Accept: 'application/vnd.github+json' } }); }
+    catch (e) { return { ok: false, why: `GitHub could not be asked (${e.message})` }; }
+    if (res.status === 404 || res.status === 422) return { ok: false, why: `GitHub does not know ${sha.slice(0, 7)}: push it and let CI run` };
+    if (!res.ok) return { ok: false, why: `GitHub answered ${res.status}` };
+    const got = (await res.json()).check_runs || [];
+    all.push(...got);
+    if (got.length < 100) break;
+    if (page === 40) return { ok: false, why: 'GitHub has more check runs of this commit than are read here' };
+  }
+  const runs = all.filter((r) => !NOT_THE_COMMITS.includes(r.name));
   const pending = runs.filter((r) => r.status !== 'completed').map((r) => r.name);
   const bad = runs.filter((r) => r.status === 'completed' && !['success', 'skipped', 'neutral'].includes(r.conclusion)).map((r) => `${r.name}: ${r.conclusion}`);
   const missing = CI_JOBS.filter((j) => !runs.some((r) => r.name.startsWith(j)));
