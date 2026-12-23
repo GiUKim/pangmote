@@ -22,6 +22,11 @@ all of them on the PC in front of them. The picture, the sound and your input go
 WebRTC. A small relay only introduces the two PCs to each other, and it cannot read what they say.
 
 <p align="center">
+  <img src="docs/img/demo/highlights-en.gif" alt="Working in Blender on a remote Ubuntu PC from Windows, dragging the rendered file into a Windows folder, controlling the same PC from a phone, and working while the office monitor is black" width="800"><br>
+  <sub>Recorded from real sessions. The phone and monitor frames, the finger marks and the captions are drawn in, and waiting times are shortened.</sub>
+</p>
+
+<p align="center">
   <img src="docs/img/site/app-list-en.png" alt="The list of PCs: five PCs with their system, computer name and last connection, two of them connected" width="760">
 </p>
 
@@ -66,6 +71,35 @@ sudo chown root:root ~/Pangmote/chrome-sandbox && sudo chmod 4755 ~/Pangmote/chr
 
 Run over SSH, it opens on the desktop you are signed in to on that PC, and `~/Pangmote/pangmote.sh --show-key` prints the
 access key in your terminal. The PC needs a signed-in desktop session.
+
+## See it in use
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/img/demo/drag-out-en.gif" alt="A file dragged off the remote Ubuntu screen into a Windows folder" width="420"><br>
+      <b>Remote Ubuntu to your Windows PC</b><br>
+      <sub>Drag a file off the remote screen and out of the window.</sub>
+    </td>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/img/demo/drag-in-en.gif" alt="A 3D model file from Windows dropped into Blender on the remote Ubuntu PC" width="420"><br>
+      <b>Your Windows PC to remote Ubuntu</b><br>
+      <sub>Drop a 3D model straight into Blender.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <img src="docs/img/demo/phone-3d-en.gif" alt="A 3D model on the remote PC turned with a finger on a phone, then rendered" width="420"><br>
+      <b>3D work from a phone</b><br>
+      <sub>Turn the model with your finger and render it.</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="docs/img/demo/privacy-en.gif" alt="The office monitor is black while its PC is used from home to write code" width="420"><br>
+      <b>Privacy mode</b><br>
+      <sub>The office monitors stay black while you work.<br>Windows 10 (2004) and later, once allowed at that PC.</sub>
+    </td>
+  </tr>
+</table>
 
 ## What it does
 

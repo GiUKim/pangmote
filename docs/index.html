@@ -212,6 +212,19 @@
   .term .note code, .head code { white-space: nowrap; font-family: ui-monospace, Consolas, monospace; font-size: .92em; padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, .07); color: #e6edf6; }
   .cli { padding-top: 40px; }
   .cli .head { margin-bottom: 28px; }
+
+  /* ---- films of real sessions ---- */
+  .demo .head { margin-bottom: 26px; }
+  .films { max-width: 1000px; margin: 0 auto; }
+  .ftabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 18px; }
+  .ftabs button { font: inherit; font-size: 14.5px; color: #cfd7e3; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1); border-radius: 999px; padding: 7px 16px; cursor: pointer; transition: background .2s, color .2s; }
+  .ftabs button:hover { background: rgba(255, 255, 255, .1); }
+  .ftabs button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  .ftabs button:focus-visible { outline: 3px solid var(--blue2); outline-offset: 2px; }
+  #film { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 18px; border: 1px solid var(--line); background: #0d1523; box-shadow: 0 40px 90px -36px rgba(43, 108, 255, .55); }
+  .fcap { margin-top: 18px; text-align: center; font-size: 17px; min-height: 1.6em; }
+  .fcap p { margin: 0; }
+  .fnote { margin: 8px 0 0; text-align: center; color: #7f8a9a; font-size: 13px; }
   .cli h2 { font-size: clamp(22px, 2.8vw, 30px); display: inline-flex; align-items: center; gap: 12px; }
   .cli h2 svg { width: 34px; height: 34px; }
 
@@ -670,6 +683,30 @@
   </div>
 </section>
 
+<section class="demo" id="demo">
+  <div class="wrap">
+    <div class="head rv"><span class="eyebrow" data-i18n>실제 화면</span><h2 data-i18n>실제로 이렇게 씁니다</h2></div>
+    <div class="films rv">
+      <div class="ftabs">
+        <button type="button" data-film="highlights" aria-pressed="true" data-i18n>한눈에 보기</button>
+        <button type="button" data-film="drag-out" aria-pressed="false" data-i18n>파일 꺼내 오기</button>
+        <button type="button" data-film="drag-in" aria-pressed="false" data-i18n>파일 넣기</button>
+        <button type="button" data-film="phone-3d" aria-pressed="false" data-i18n>휴대폰으로 작업</button>
+        <button type="button" data-film="privacy" aria-pressed="false" data-i18n>프라이버시 보호</button>
+      </div>
+      <video id="film" width="1280" height="720" poster="img/demo/highlights-ko.jpg" muted playsinline controls preload="none" disablepictureinpicture></video>
+      <div class="fcap">
+        <p data-for="highlights" data-i18n>Windows PC에서 원격 Ubuntu로 3D 작업을 하고, 파일을 주고받고, 휴대폰에서도 조종합니다.</p>
+        <p data-for="drag-out" hidden data-i18n>원격 Ubuntu 화면의 파일을 창 밖으로 끌어 내 Windows 폴더에 놓습니다.</p>
+        <p data-for="drag-in" hidden data-i18n>내 Windows PC의 3D 모델을 원격 Ubuntu의 Blender에 끌어다 놓습니다.</p>
+        <p data-for="phone-3d" hidden data-i18n>휴대폰에서 손가락으로 원격 PC의 3D 모델을 돌려 보고 렌더링합니다.</p>
+        <p data-for="privacy" hidden data-i18n>원격으로 일하는 동안 회사 PC의 모니터를 까맣게 가립니다. 그 PC의 마우스나 키보드를 쓰면 바로 풀립니다.</p>
+      </div>
+      <p class="fnote" data-i18n>실제 접속 화면을 녹화했습니다. 휴대폰과 모니터의 테두리, 손가락 표시, 자막은 그려 넣었고, 기다리는 시간은 줄였습니다.</p>
+    </div>
+  </div>
+</section>
+
 <section class="cli" id="cli">
   <div class="wrap">
     <div class="head rv">
@@ -937,6 +974,33 @@ function useLang(l) {
     const src = `img/site/${img.dataset.pic}-${l === 'ko' ? 'ko' : 'en'}.png`;
     if (img.getAttribute('src') !== src) img.setAttribute('src', src);
   }
+  film(FILM.name);
+}
+
+// The films of real sessions: one player, played only while it is on the screen (never with reduced motion or a data
+// saver: the visitor starts it then). They follow one another until the visitor picks one, which then plays over again.
+const FILM = { name: 'highlights', seen: false, held: false, auto: !CALM && !(navigator.connection && navigator.connection.saveData) };
+function film(name) {
+  const v = $('film'), base = `img/demo/${name}-${LANG === 'ko' ? 'ko' : 'en'}`;
+  FILM.name = name;
+  for (const b of $$('.ftabs button')) b.setAttribute('aria-pressed', String(b.dataset.film === name));
+  for (const p of $$('.fcap p')) p.hidden = p.dataset.for !== name;
+  if (v.getAttribute('src') === base + '.mp4') return;
+  v.poster = base + '.jpg';
+  v.src = base + '.mp4';
+  filmPlay();
+}
+function filmPlay() { if (FILM.seen && FILM.auto && !FILM.held) $('film').play().catch(() => {}); }
+{
+  const v = $('film');
+  for (const b of $$('.ftabs button')) b.onclick = () => { v.loop = true; FILM.held = false; film(b.dataset.film); v.currentTime = 0; v.play().catch(() => {}); };
+  v.onended = () => { const all = $$('.ftabs button').map((b) => b.dataset.film); film(all[(all.indexOf(FILM.name) + 1) % all.length]); };
+  v.onpause = () => { if (FILM.seen && !v.ended && v.readyState > 1) FILM.held = true; }; // the visitor's own pause
+  v.onplay = () => { FILM.held = false; };
+  if ('IntersectionObserver' in window) new IntersectionObserver((es) => {
+    FILM.seen = es[es.length - 1].isIntersecting;
+    if (FILM.seen) filmPlay(); else v.pause();
+  }, { threshold: 0.35 }).observe(v);
 }
 
 // What this device is. Android before Linux: its user agent names Linux too.
