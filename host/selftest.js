@@ -643,11 +643,11 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       const h = { before: inquiry.T.url === '' && got.length === 0 };
       const h1 = await inHost(`el('reportBtn').click(); for (let i = 0; i < 100 && !/^Pangmote problem report/.test(el('reportText').value); i++) await wait(100);
         const o = { form: shown(), quiet: said() === '' };
-        el('askText').value = '안 됨'; o.short = await press();
+        o.area = el('askText') instanceof HTMLTextAreaElement; el('askText').value = '안 됨'; o.short = await press();
         el('askText').value = '화면이 멈춥니다. 어제부터 그래요.'; el('askMail').value = 'nobody'; o.mail = await press();
         el('askMail').value = 'someone@example.com'; o.off = await press(); o.kept = el('askText').value.length > 9 && shown();
         return o;`);
-      h.asksFirst = h1.form && h1.quiet && /10자/.test(h1.short) && /이메일 주소/.test(h1.mail) && /받을 수 없습니다/.test(h1.off) && h1.kept && got.length === 0;
+      h.asksFirst = h1.form && h1.quiet && h1.area && /10자/.test(h1.short) && /이메일 주소/.test(h1.mail) && /받을 수 없습니다/.test(h1.off) && h1.kept && got.length === 0;
       inquiry.T.url = 'http://127.0.0.1:9/inquiry';
       h.noAnswer = /보내지 못했습니다/.test(await inHost('return press();'));
       inquiry.T.url = deskUrl;

@@ -1706,7 +1706,7 @@ const ASK_TEXT = '그 기기 화면에도 같은 숫자가 보입니다. 내가 
 function showAsk(p) {
   const byCode = p.route.kind === 'code';
   $('askTitle').textContent = byCode ? t('1회용 코드로 접속하려고 합니다') : t('새 기기가 접속하려고 합니다');
-  $('askText').textContent = byCode ? t('상대 화면에도 같은 숫자가 보입니다. 내가 코드를 알려 준 사람이 맞을 때만 허용하세요. 허용하면 그 사람이 이 PC를 보고 조작할 수 있습니다(기기로 등록되지는 않습니다).') : t(ASK_TEXT);
+  $('askInfo').textContent = byCode ? t('상대 화면에도 같은 숫자가 보입니다. 내가 코드를 알려 준 사람이 맞을 때만 허용하세요. 허용하면 그 사람이 이 PC를 보고 조작할 수 있습니다(기기로 등록되지는 않습니다).') : t(ASK_TEXT);
   $('askWho').textContent = whoText(p.name);
   $('askCode').textContent = p.code;
   $('ask').style.display = '';

@@ -48,6 +48,12 @@ const pass = (what) => console.log(`PASS  ${what}`);
     const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
     [...text.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].forEach((m, i) => { try { new Function(m[1]); } catch (e) { bad.push(`${f}, script ${i + 1}: ${e.message}`); } });
   }
+  // An id twice in a page: $(id) finds the first only (0.21.0's host window could not send an inquiry that way).
+  const twice = [];
+  const ids = (name, html) => { const seen = new Set(); for (const m of String(html).replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, '').matchAll(/<[^>]*\sid="([^"]+)"/g)) { if (seen.has(m[1])) twice.push(`${name}: ${m[1]}`); seen.add(m[1]); } };
+  for (const [name, html] of Object.entries(pages)) ids(name, html);
+  for (const f of tracked.filter((n) => /\.html$/.test(n) && !/template/.test(n) && n !== 'pangmote-client.html')) ids(f, fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  if (twice.length) fail('no id twice in a page', twice.join('\n      ')); else pass('no id twice in a page');
   if (bad.length) fail('JavaScript parses', bad.join('\n      ')); else pass('JavaScript parses (files, the built client page and loader, other pages)');
 }
 
