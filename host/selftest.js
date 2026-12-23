@@ -598,6 +598,9 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         thisHost: text.includes('\n== This host ==\n'),
         session: /\n== The host window ==\n[\s\S]*session: via key/.test(text),
         hostLog: /\n== host\.log \(last \d+ lines\) ==\n/.test(text),
+        // Which way the connection runs and what each side's NAT does (host.js noteConnected): until 0.19.1 only the
+        // page's console had it, which nobody reads.
+        way: /\[host\] connected: the client's end is a \w+ candidate; NAT here \w+, the client's \w+/.test(text),
       };
       check('the host window\'s 문제 보고서 shows a report with the versions, the session and the tail of host.log, with no key, home folder, account or computer name in it; 복사 hands it over, Escape closes it',
         Object.values(out).every(Boolean) && Object.values(has).every(Boolean) && !Object.values(leaks).some(Boolean), JSON.stringify({ out, has, leaks, length: text.length }));
@@ -2540,6 +2543,11 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       const app1 = await appSent();
       check('loader fetches the client page from the host and connects', ok1 && a.boot.updated === true && a.cached, JSON.stringify(a));
       check('the client page goes to a loader that takes attachments as one relay message', ok1 && app1 - app0 === 1, `${app1 - app0} message(s)`);
+      // The hourly count of what went to the relay, asked for now: it reaches host.log.
+      await hjs('relayReport()');
+      await sleep(300);
+      { const f = path.join(app.getPath('userData'), 'host.log'), m = /\[host\] relay: (\d+) message\(s\) sent in the last hour \(([^)]*)\)[^\n]*/.exec(fs.readFileSync(f, 'utf8'));
+        check('what the host sent the relay, by kind, reaches host.log', !!m && +m[1] > 0 && /\bapp \d+/.test(m[2]), m ? m[0] : 'no such line'); }
       await lw.loadFile(lf, { query: { again: '1' }, hash: `k=${cfg.key}&auto&ro` }); // a different URL forces a real reload
       let [ok2, b] = await luntil((x) => x.boot && x.state === 'connected' && x.frames > 20, 45);
       check('loader reuses the cached page when the host version is unchanged', ok2 && b.boot.updated === false, JSON.stringify(b));

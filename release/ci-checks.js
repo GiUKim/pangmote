@@ -75,6 +75,14 @@ const pass = (what) => console.log(`PASS  ${what}`);
   else pass('docs/i18n.js is host/i18n.js (the web page\'s translator)');
 }
 
+// ---- the host page's messages ---------------------------------------------------------------------
+// Its console reaches no file: a line for the log goes through log() or note() (host.log, the problem report).
+{
+  const at = fs.readFileSync(path.join(ROOT, 'host', 'host.js'), 'utf8').split('\n').map((l, i) => (/\bconsole\s*\./.test(l.replace(/\/\/.*$/, '')) ? i + 1 : 0)).filter(Boolean);
+  if (at.length) fail('host/host.js writes to the log, not to its console', `line ${at.join(', ')}: use log() or note()`);
+  else pass('host/host.js writes to the log, not to its console');
+}
+
 // ---- names --------------------------------------------------------------------------------------
 {
   const bad = tracked.filter((n) => /[^\x21-\x7e]/.test(n));

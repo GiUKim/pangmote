@@ -547,6 +547,10 @@ the client app instead).
   not natively, quits and who quit, the input guard's interventions, uncaught exceptions (logged instead of
   Electron's dialog, which nobody can close on a PC reached only remotely). Nothing it prints holds the key
   (`--show-key` keeps no log). Read it with `diag.log` when something went wrong.
+  The page writes through `log()` (the window too) or `note()` (host.log alone); its own console reaches no file. Until 0.19.1
+  three lines went there (which way a connection ran and both NAT kinds, on connected and on failed; the hourly count of relay
+  messages), so no host.log ever had them: found 2026-12-23 when a phone's connection was looked up. `ci-checks.js` refuses a
+  `console.` in host.js, and the self-test reads both lines back from the file.
 - **The problem report** (2026-12-08; the user's go-ahead for "문제 보고서", after a Windows 11 host with the assist
   service installed whose lock screen the client could not reach, and nothing on either side said why). One text in
   English made by `main.js problemReport` with `host/report.js`: the versions (app, shell, Electron, Chromium, Node), the

@@ -1,0 +1,8 @@
+{
+  "ko": [
+    "문제 보고서에 연결 정보가 빠져 있던 문제를 고쳤습니다. 두 PC가 어떤 경로로 연결됐는지, 연결에 실패했다면 양쪽 네트워크가 어떤 종류인지, 중계 서버에 보낸 메시지가 몇 개인지가 이제 호스트 기록(host.log)과 문제 보고서에 남습니다. 주소나 접속 키는 들어가지 않습니다"
+  ],
+  "en": [
+    "Fixed: the problem report lacked how the connection was made. The host's log (host.log) and the problem report now say which way two PCs were connected, what kind of network each side has when a connection fails, and how many messages went to the relay. No address and no access key is in it"
+  ]
+}

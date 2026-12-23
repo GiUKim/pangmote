@@ -10,7 +10,7 @@ function useLang(code) {
   t = I18N.translator(code, api.strings(code));
   I18N.apply(document, t);
   I18N.fillSelect($('lang'), code);
-  for (const f of relabel) { try { f(); } catch (e) { console.error('relabel', e); } }
+  for (const f of relabel) { try { f(); } catch (e) { note(`relabel: ${(e && e.message) || e}`); } }
 }
 // A name this host gives a connection (whoOf, ask; kept in Korean in the access log as the source of the text):
 // a device's own name, or a few words of ours, said in this language.
@@ -43,6 +43,9 @@ function log(s) {
   $('log').textContent = (line + '\n' + $('log').textContent).slice(0, 6000);
   api.log(s);
 }
+// For host.log alone, not for the window: what a person looking for a fault needs (English). The page's own console
+// reaches no file: until 0.19.1 these lines went there, and no host.log said which way a connection ran.
+const note = (s) => api.log(s);
 // The log's 복사 button (shown while the pointer is on the log card, host.html): all the log shows, newest first as shown.
 // copyLog is a variable so that the self-test can stand in for the clipboard.
 let copyLog = (text) => api.copyLog(text);
@@ -154,7 +157,7 @@ async function relayReport() {
   Object.assign(relaySent, { kinds: {}, total: 0, since: Date.now() });
   const a = await relayAccount();
   const what = Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ');
-  console.log(`[host] relay: ${total} message(s) sent in the last hour (${what})${a ? `; ${a.remaining} of ${a.limit || '?'} left today` : ''}`);
+  note(`relay: ${total} message(s) sent in the last hour (${what})${a ? `; ${a.remaining} of ${a.limit || '?'} left today` : ''}`);
 }
 function relayRefused() {
   if (relayLimit.on) return;
@@ -1179,7 +1182,7 @@ async function noteConnected(s) {
   s.connectLogged = true;
   s.ip = a.ip;
   const r = s.route;
-  console.log(`[host] connected: the client's end is a ${a.kind || 'unknown'} candidate; NAT here ${s.nat || 'unknown'}, the client's ${s.peerNat || 'unknown'}`);
+  note(`connected: the client's end is a ${a.kind || 'unknown'} candidate; NAT here ${s.nat || 'unknown'}, the client's ${s.peerNat || 'unknown'}`);
   api.access({ ev: 'connect', via: r.kind, dev: r.id, name: s.who, relay: r.relay, ip: a.ip, kind: a.kind });
   if (r.kind === 'device') api.devices.seen(r.id, a.ip); else showDevices();
 }
@@ -1312,7 +1315,7 @@ async function startSession(hello, route) {
         noteConnected(s);
       }
     } else if (st === 'failed' || st === 'closed') {
-      if (st === 'failed') console.log(`[host] the connection failed (no way through between the two networks): NAT here ${s.nat || 'unknown'}, the client's ${s.peerNat || 'unknown'}`);
+      if (st === 'failed') note(`the connection failed (no way through between the two networks): NAT here ${s.nat || 'unknown'}, the client's ${s.peerNat || 'unknown'}`);
       // Silent: the network ended it, not a person. A 'bye' that still got through would tell the client not to
       // come back by itself.
       teardown(st === 'failed' ? '연결 실패' : '연결 닫힘', true);
