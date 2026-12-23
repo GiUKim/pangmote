@@ -418,6 +418,10 @@ the client app instead).
   menu or a window being moved (the net under what `ownFrame` did not foresee). `--frame-check` tries both
   with real input onto the host window (the test VM). Linux is not affected: the window manager, another
   program, runs the frames.
+  Windows 11 (25H2, its test VM, 2026-12-24): asked from here, `WM_NCHITTEST` answers "title bar" over the three buttons
+  too, so the host window's minimize, maximize and close pressed from the client did nothing. `barButton` therefore asks the
+  title bar itself where they are (`WM_GETTITLEBARINFOEX`) when the answer is "title bar". `--frame-check` there: ALL PASS;
+  before it the minimize press did nothing (seen in the VM's picture).
 
 - **Dragging out of the remote picture.** A program that runs a drag-and-drop has handed the mouse to
   OLE's hidden window of class `CLIPBRDWNDCLASS`; `input.dragging()` reads that (`GetGUIThreadInfo`,

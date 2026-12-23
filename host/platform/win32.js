@@ -402,6 +402,19 @@ function underPointer() {
 const GetCurrentThreadId = kernel32.func('GetCurrentThreadId', 'uint32', []);
 const SendMessageW = user32.func('SendMessageW', 'intptr_t', ['uintptr_t', 'uint32', 'uintptr_t', 'intptr_t']);
 const HIT = { 2: 'caption', 3: 'menu', 8: 'min', 9: 'max', 20: 'close', 21: 'help' }; // WM_NCHITTEST codes; borders: 10-17
+// Windows 11 answers that question with "title bar" over the buttons too when it is asked from here (seen on 25H2: the
+// host window's minimize button pressed from the client did nothing). The title bar knows where its buttons are.
+const TITLEBAR = koffi.struct('TITLEBARINFOEX', { cbSize: 'uint32', bar: koffi.array('int32', 4), state: koffi.array('uint32', 6), rect: koffi.array('int32', 24) });
+const SendTitleBar = user32.func('intptr_t SendMessageW(uintptr_t, uint32, uintptr_t, _Inout_ TITLEBARINFOEX *)');
+function barButton(hwnd, px, py) {
+  const o = { cbSize: koffi.sizeof(TITLEBAR), bar: [0, 0, 0, 0], state: new Array(6).fill(0), rect: new Array(24).fill(0) };
+  SendTitleBar(hwnd, 0x033F, 0, o); // WM_GETTITLEBARINFOEX, a call on this thread
+  for (const [i, hit] of [[2, 'min'], [3, 'max'], [5, 'close']]) {
+    const [l, t, r, b] = o.rect.slice(i * 4, i * 4 + 4);
+    if (!(o.state[i] & 0x8001) && px >= l && px < r && py >= t && py < b) return hit; // neither invisible nor greyed out
+  }
+  return null;
+}
 function ownFrame(px, py) {
   try {
     const leaf = WindowFromPoint({ x: Math.round(px), y: Math.round(py) });
@@ -409,7 +422,7 @@ function ownFrame(px, py) {
     if (!root || GetWindowThreadProcessId(root, null) !== GetCurrentThreadId()) return null;
     const code = Number(SendMessageW(root, 0x0084, 0, ((Math.round(py) & 0xffff) << 16) | (Math.round(px) & 0xffff))); // WM_NCHITTEST, a call on this thread
     if (code === 1 || code === 0 || code === -1 || code === -2) return null; // HTCLIENT, HTNOWHERE, HTTRANSPARENT, HTERROR: the page itself, injected as usual
-    return { hwnd: Number(root), hit: HIT[code] || (code >= 10 && code <= 17 ? 'border' : 'other') };
+    return { hwnd: Number(root), hit: (code === 2 && barButton(root, px, py)) || HIT[code] || (code >= 10 && code <= 17 ? 'border' : 'other') };
   } catch { return null; }
 }
 const RECT_F = koffi.struct('RECT_F', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
