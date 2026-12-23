@@ -1,0 +1,12 @@
+{
+  "ko": [
+    "문제 보고서를 개발자에게 바로 보낼 수 있습니다. 호스트 창 로그의 '문제 보고서'나 조종 화면의 '설정 ▾' → '진단'에서 무엇이 안 되는지 적고 '개발자에게 보내기'를 누르면 접수 번호가 나옵니다. 답을 받을 이메일은 적어도 되고 안 적어도 됩니다",
+    "버튼을 누르기 전에는 아무것도 보내지 않고, 누르면 화면에 보인 보고서만 보냅니다. 접속 키, 기기 토큰, PC와 사용자 이름은 보고서에 들어가지 않습니다. 보낸 내용은 공개되지 않습니다",
+    "'같은 망에서만'으로 설정한 호스트에서는 전처럼 복사하거나 파일로 저장합니다"
+  ],
+  "en": [
+    "You can send a problem report straight to the developer. In the host window (Problem report, under the log) or while controlling (Settings ▾ → Diagnostics), say what does not work and press 'Send to the developer': you get a number. An e-mail address for the reply is optional",
+    "Nothing is sent before you press the button, and then only the report you were shown. The access key, device tokens and the names of the PC and its user are not in it. What you send is not made public",
+    "A host set to its own network only has copy and save, as before"
+  ]
+}
