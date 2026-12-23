@@ -12,8 +12,9 @@ SERVICE=${INQUIRY_SERVICE-pangmote-inquiry}
 printf 'GitHub token for %s (nothing is shown while you paste it): ' "$REPO"
 IFS= read -rs token
 echo
-token=${token//[[:space:]]/}
-if ! [[ $token =~ ^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$ ]]; then echo 'This is no GitHub token. Nothing was changed.'; exit 1; fi
+# Only the token itself is taken: a terminal may put marks of its own around what is pasted (seen from PowerShell, 2026-12-23).
+if ! [[ $token =~ (github_pat_|ghp_)[A-Za-z0-9_]{20,} ]]; then echo 'This is no GitHub token. Nothing was changed.'; exit 1; fi
+token=${BASH_REMATCH[0]}
 
 # Handed to curl on its input, never as an argument: arguments can be read by every program on the machine.
 ask() { printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -sS -K - -m 30 -H 'Accept: application/vnd.github+json' "$@"; }

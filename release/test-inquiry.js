@@ -234,6 +234,9 @@ const everything = (dir) => fs.readdirSync(dir, { withFileTypes: true }).map((e)
     x = await put('ok', TOKEN);
     check('token script: kept for root alone, never shown, no issue made', x.code === 0 && x.kept && fs.readFileSync(path.join(etc, 'token'), 'utf8') === TOKEN + '\n'
       && (fs.statSync(path.join(etc, 'token')).mode & 0o777) === 0o600 && !x.t.includes(TOKEN) && issues.length === n, x);
+    fs.rmSync(path.join(etc, 'token'));
+    x = await put('ok', ` \x1b[200~${TOKEN}\x1b[201~\r`);
+    check("token script: a terminal's marks around the pasted token are left out", x.code === 0 && x.kept && fs.readFileSync(path.join(etc, 'token'), 'utf8') === TOKEN + '\n', x);
   }
 })().catch((e) => check('the test ran to its end', false, (e.stack || String(e)) + '\n' + out)).finally(async () => {
   await stop();

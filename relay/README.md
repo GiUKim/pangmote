@@ -89,7 +89,9 @@ Setting it up, by the owner (the server itself: `setup.sh`, which leaves the ser
 2. A fine-grained token on GitHub (Settings, Developer settings, Personal access tokens, Fine-grained tokens): only that
    repository, "Issues: Read and write", nothing else, a year at most.
 3. In a terminal of one's own, `ssh -t -l root relay.pangmote.com bash /usr/local/lib/pangmote/inquiry-token.sh`, and paste the
-   token there. It is not shown, is tried first, and is refused when the repository is public.
+   token there. It is not shown, is tried first, and is refused when the repository is public. From PowerShell the clipboard
+   can also be handed over as it is: `Get-Clipboard | ssh -l root relay.pangmote.com bash /usr/local/lib/pangmote/inquiry-token.sh`
+   (copy something else afterwards).
 
 `GET /inquiry` says how it is: `ok` (takes inquiries), `waiting` and `oldest` (seconds), `failed` (refused by GitHub within
 the last day), `tokenDays` (until the token ends; the watch says so 14 days before). When the watch reports it:
