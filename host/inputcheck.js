@@ -171,7 +171,7 @@ exports.run = async ({ check, info, js, until, dragOut, native }) => {
     const back = same(keysymsOf(130), had130) && same(keysymsOf(108), had108);
     check('X11: the Hangul key is pressed as the layout has it: its own key where 130 has none (Right Alt), else an empty keycode lent to it; one key arrives',
       !!onRightAlt && onRightAlt.how === 'only' && onRightAlt.kc === 108 && onRightAlt.hangul && same(onRightAlt.downs, ['keydown:AltRight'])
-        && lentKey.how === 'lent' && lentKey.hangul && lentKey.after >= 30 && lentKey.downs.length === 1 && back,
+        && lentKey.how === 'lent' && lentKey.hangul && lentKey.after >= 29 /* 30, less what two whole-millisecond readings may lose */ && lentKey.downs.length === 1 && back,
       onRightAlt === null ? `keycodes 130 ${JSON.stringify(had130)}, 108 ${JSON.stringify(had108)}: not the usual map` : `on Right Alt ${JSON.stringify(onRightAlt)} | none ${JSON.stringify(lentKey)} | put back: ${back}`);
 
     await tjs('window.ev = []; 1');
