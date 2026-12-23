@@ -150,6 +150,16 @@ const everything = (dir) => fs.readdirSync(dir, { withFileTypes: true }).map((e)
   await until(() => !files().length);
   check('each of them became one issue', issues.length === 7, issues.map((x) => x.title));
 
+  // A file the carrier takes away between the list and the look at it: once this cut a sender off without an answer (CI, 2026-12-23).
+  const gone = spawnSync(PY, ['-I', '-B', '-c', [
+    'import importlib.util, sys', "s = importlib.util.spec_from_file_location('inquiry', sys.argv[1])", 'm = importlib.util.module_from_spec(s)', 's.loader.exec_module(m)',
+    'spool = m.Spool(sys.argv[2])', "m.os.listdir = lambda d: ['1-PM-GONE00.json']", 'print(spool.full(), spool.state()[2])'].join('\n'), path.join(ROOT, 'relay', 'inquiry.py'), path.join(TMP, 'gone')], { encoding: 'utf8' });
+  check('a file that goes while it is looked at does no harm', gone.stdout.trim() === 'False 0', gone.stdout + gone.stderr);
+  fs.rmdirSync(path.join(DIR, 'waiting'));
+  r = await ask('POST', inq({ text: 'Nowhere to put this one' }), { ip: '192.0.2.77' });
+  fs.mkdirSync(path.join(DIR, 'waiting'));
+  check('a disk that will not take it: the sender is told', r.code === 503 && r.o.why === 'off' && !out.includes('Nowhere to put'), [r, out.slice(-300)]);
+
   // The app's side (host/inquiry.js): this service, one that is not there, one that answers nonsense, an isolated run.
   check('the app sends to the project\'s own server over https', SERVER === 'https://relay.pangmote.com/inquiry');
   SEND.url = `http://127.0.0.1:${port}/inquiry`;

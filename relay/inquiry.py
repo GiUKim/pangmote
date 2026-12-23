@@ -121,12 +121,21 @@ class Spool:
             os.makedirs(d, mode=0o700, exist_ok=True)
         self.lock = threading.Lock()
 
+    @staticmethod
+    def stat(p):
+        """None when it is gone: the carrier takes files away while others look at the list of them."""
+        try:
+            return os.stat(p)
+        except FileNotFoundError:
+            return None
+
     def names(self):
         return sorted(n for n in os.listdir(self.dir) if n.endswith('.json'))
 
     def full(self):
         n = self.names()
-        return len(n) >= SPOOL_MAX or sum(os.path.getsize(os.path.join(self.dir, x)) for x in n) > SPOOL_BYTES
+        there = [s for s in (self.stat(os.path.join(self.dir, x)) for x in n) if s]
+        return len(there) >= SPOOL_MAX or sum(s.st_size for s in there) > SPOOL_BYTES
 
     def write(self, name, item):
         tmp = os.path.join(self.dir, name + '.tmp')
@@ -155,7 +164,8 @@ class Spool:
                 oldest = max(0, int(time.time() - int(n[0].split('-')[0]) / 1000))
             except ValueError:
                 pass
-        new = [x for x in os.listdir(self.bad) if time.time() - os.path.getmtime(os.path.join(self.bad, x)) < 86400]
+        put = [s for s in (self.stat(os.path.join(self.bad, x)) for x in os.listdir(self.bad)) if s]
+        new = [s for s in put if time.time() - s.st_mtime < 86400]
         return len(n), oldest, len(new)  # the last day's: the watch says it once
 
 
@@ -413,7 +423,12 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, RecursionError):
                 return self.answer(400, {'ok': False, 'why': 'form'})
             ip = (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip()
-            self.answer(*self.desk.take(m, ip))
+            try:
+                said = self.desk.take(m, ip)
+            except Exception as e:  # a full disk, say: the person is told, and nothing of what they wrote goes into the log
+                log(f'an inquiry could not be taken: {type(e).__name__}')
+                said = 503, {'ok': False, 'why': 'off'}
+            self.answer(*said)
         finally:
             self.busy.release()
 
