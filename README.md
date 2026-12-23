@@ -87,24 +87,24 @@ sudo chown root:root ~/Pangmote/chrome-sandbox && sudo chmod 4755 ~/Pangmote/chr
 <table>
   <tr>
     <td align="center" valign="top" width="50%">
-      <img src="docs/img/demo/drag-out-ko.gif" alt="원격 Ubuntu의 파일을 창 밖으로 끌어 Windows 폴더에 놓는 화면" width="420"><br>
+      <img src="docs/img/demo/drag-out-ko.gif" alt="원격 Ubuntu의 파일을 창 밖으로 끌어 Windows 폴더에 놓는 화면" width="370"><br>
       <b>📤 원격 Ubuntu → 내 Windows</b><br>
       <sub>원격 화면의 파일을 창 밖으로 끌어다 놓습니다.</sub>
     </td>
     <td align="center" valign="top" width="50%">
-      <img src="docs/img/demo/drag-in-ko.gif" alt="Windows의 3D 모델 파일을 원격 Ubuntu의 Blender에 끌어다 놓는 화면" width="420"><br>
+      <img src="docs/img/demo/drag-in-ko.gif" alt="Windows의 3D 모델 파일을 원격 Ubuntu의 Blender에 끌어다 놓는 화면" width="370"><br>
       <b>📥 내 Windows → 원격 Ubuntu</b><br>
       <sub>3D 모델을 원격 Blender에 바로 끌어다 놓습니다.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" valign="top">
-      <img src="docs/img/demo/phone-3d-ko.gif" alt="휴대폰에서 손가락으로 원격 PC의 3D 모델을 돌리고 렌더링하는 화면" width="420"><br>
+      <img src="docs/img/demo/phone-3d-ko.gif" alt="휴대폰에서 손가락으로 원격 PC의 3D 모델을 돌리고 렌더링하는 화면" width="370"><br>
       <b>📱 휴대폰으로 3D 작업</b><br>
       <sub>손가락으로 모델을 돌려 보고 렌더링합니다.</sub>
     </td>
     <td align="center" valign="top">
-      <img src="docs/img/demo/privacy-ko.gif" alt="회사 PC의 모니터는 까맣고, 집에서는 그 PC로 코드를 쓰는 화면" width="420"><br>
+      <img src="docs/img/demo/privacy-ko.gif" alt="회사 PC의 모니터는 까맣고, 집에서는 그 PC로 코드를 쓰는 화면" width="370"><br>
       <b>🕶️ 프라이버시 보호</b><br>
       <sub>회사 모니터는 까맣게 가리고 작업은 계속합니다.<br>Windows 10 (2004) 이상 호스트에서, 그 PC에서 먼저 허용해야 합니다.</sub>
     </td>

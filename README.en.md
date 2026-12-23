@@ -77,24 +77,24 @@ access key in your terminal. The PC needs a signed-in desktop session.
 <table>
   <tr>
     <td align="center" valign="top" width="50%">
-      <img src="docs/img/demo/drag-out-en.gif" alt="A file dragged off the remote Ubuntu screen into a Windows folder" width="420"><br>
+      <img src="docs/img/demo/drag-out-en.gif" alt="A file dragged off the remote Ubuntu screen into a Windows folder" width="370"><br>
       <b>Remote Ubuntu to your Windows PC</b><br>
       <sub>Drag a file off the remote screen and out of the window.</sub>
     </td>
     <td align="center" valign="top" width="50%">
-      <img src="docs/img/demo/drag-in-en.gif" alt="A 3D model file from Windows dropped into Blender on the remote Ubuntu PC" width="420"><br>
+      <img src="docs/img/demo/drag-in-en.gif" alt="A 3D model file from Windows dropped into Blender on the remote Ubuntu PC" width="370"><br>
       <b>Your Windows PC to remote Ubuntu</b><br>
       <sub>Drop a 3D model straight into Blender.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" valign="top">
-      <img src="docs/img/demo/phone-3d-en.gif" alt="A 3D model on the remote PC turned with a finger on a phone, then rendered" width="420"><br>
+      <img src="docs/img/demo/phone-3d-en.gif" alt="A 3D model on the remote PC turned with a finger on a phone, then rendered" width="370"><br>
       <b>3D work from a phone</b><br>
       <sub>Turn the model with your finger and render it.</sub>
     </td>
     <td align="center" valign="top">
-      <img src="docs/img/demo/privacy-en.gif" alt="The office monitor is black while its PC is used from home to write code" width="420"><br>
+      <img src="docs/img/demo/privacy-en.gif" alt="The office monitor is black while its PC is used from home to write code" width="370"><br>
       <b>Privacy mode</b><br>
       <sub>The office monitors stay black while you work.<br>Windows 10 (2004) and later, once allowed at that PC.</sub>
     </td>
