@@ -111,7 +111,7 @@ relabel.add(() => { if (session && session.statsLine && $('stats').textContent) 
 function idle() {
   if (lanOnlyNow()) {
     if (relayUp.lan) status('대기 중 — 같은 망에서 접속을 기다리는 중', 'ok');
-    else if (lanNow && !lanNow.listening) status('같은 망 접속을 열지 못했습니다 — 아래 "같은 망에서 접속"을 보세요', 'wait');
+    else if (lanNow && !lanNow.listening) status('같은 망 접속을 열지 못했습니다 — 아래 "고급 설정"의 "같은 망에서 접속"을 보세요', 'wait');
     else status('같은 망 접속 준비 중…', 'wait');
   } else if (relayLimit.on) status('대기 중 — 시그널링 서버가 메시지를 받지 않아 지금은 접속할 수 없습니다', 'wait');
   else if (!relayUp.main && relayUp.lan) status('대기 중 — 같은 망에서만 접속할 수 있습니다 (인터넷의 시그널링 서버에 연결할 수 없음)', 'wait');
@@ -2240,6 +2240,15 @@ const FW_TEXT = { allowed: 'Windows 방화벽: 허용됨', blocked: 'Windows 방
 const FW_NET = { private: '개인 네트워크', public: '공용 네트워크', domain: '도메인 네트워크' };
 const LAN_WHY = { remote: '원격 접속 중에는 켤 수 없습니다. 이 PC 앞에서 켜세요(Windows가 방화벽 허용을 물을 수 있습니다).', EADDRINUSE: '다른 프로그램이 이 포트를 쓰고 있습니다', EACCES: '이 포트를 쓸 수 없습니다' };
 let lanSaid = '';
+// The fold "고급 설정" (2026-12-23, the user's wish for fewer things to look at): the two cards only some people need.
+// Its line names them and says which is on; it opens by itself when one of them has something to say (a port that
+// could not be opened: the status line points there).
+function showAdv() {
+  const names = [[t('같은 망에서 접속'), !!(lanNow && lanNow.on)]];
+  if ($('cur').style.display !== 'none') names.push([t('프라이버시 보호'), $('curOn').getAttribute('aria-checked') === 'true']);
+  $('advNote').textContent = '— ' + names.map(([n, on]) => (on ? `${n} (${t('켜짐')})` : n)).join(' · ');
+  if (lanNow && lanNow.on && !lanNow.listening) $('adv').open = true;
+}
 function showLan(st) {
   if (st) lanNow = st;
   const L = lanNow;
@@ -2273,10 +2282,11 @@ function showLan(st) {
   if (bad) $('lanFw').textContent += t('관리자 계정으로 제어판 > Windows Defender 방화벽 > "Windows Defender 방화벽을 통해 앱 또는 기능 허용"에서 {0}을(를) 이 네트워크에 허용하세요. 회사 PC는 IT 담당자에게 TCP 포트 {1}을(를) 열어 달라고 하세요.', L.exe || 'Pangmote', p);
   else if (L.on && L.listening && !L.win) $('lanFw').textContent = t('이 PC에 방화벽(ufw 등)이 켜져 있으면 TCP 포트 {0}을(를) 열어야 합니다. 예: sudo ufw allow {0}/tcp', p);
   $('lanNote').textContent = lanSaid ? lanSaid
-    : !L.on ? t('인터넷이 안 되는 사내망(폐쇄망)에서도 같은 망의 PC가 이 PC에 바로 접속하게 합니다. 켜면 이 PC가 TCP 포트 {0}을(를) 열고, 접속 키나 등록된 기기, 1회용 코드로 암호화된 연결 요청만 받습니다. 켜기는 이 PC 앞에서 하세요.', p)
+    : !L.on ? t('인터넷이 되는 곳에서는 켜지 않아도 됩니다. 두 PC가 같은 망에 있으면 자동으로 알아보고 직접 연결합니다. 인터넷이 안 되는 사내망(폐쇄망)에서만 켜세요. 켜면 이 PC가 TCP 포트 {0}을(를) 열고, 접속 키나 등록된 기기, 1회용 코드로 암호화된 연결 요청만 받습니다. 켜기는 이 PC 앞에서 하세요.', p)
     : !L.listening ? t('포트 {0}을(를) 열지 못했습니다: {1}. 설정 파일의 lanPort로 다른 포트를 정할 수 있습니다.', p, LAN_WHY[L.why] ? t(LAN_WHY[L.why]) : L.why || '?')
     : t('클라이언트에서 "같은 망 주소"에 위의 이름이나 주소 중 하나를 넣으세요(PC 목록 앱은 PC마다, 브라우저는 접속 화면에서). "클라이언트 파일 내보내기"로 만든 파일에는 이 주소들이 들어 있습니다.')
       + ' ' + (L.only ? t('인터넷의 중계 서버는 쓰지 않으므로 밖(집 등)에서는 이 PC에 접속할 수 없습니다.') : t('인터넷의 중계 서버로도 그대로 접속할 수 있습니다.'));
+  showAdv();
 }
 relabel.add(() => showLan());
 async function lanSetTo(o) {
@@ -2308,6 +2318,7 @@ async function showCurtain(i) {
   $('curState').textContent = i.no ? t('쓸 수 없음') : !i.allowed ? t('꺼짐') : i.on ? t('켜짐 · 지금 화면을 가리는 중') : t('켜짐');
   $('curNote').textContent = curtainSaid || (i.no === 'old' ? t(CURTAIN_NO.old)
     : t('켜 두면 원격으로 조종하는 사람이 툴바의 작업 메뉴에서 이 PC의 모니터를 검게 가릴 수 있습니다. 이 PC 앞에서 마우스를 움직이거나 키를 누르면 바로 풀립니다. 1회용 코드로 접속한 사람은 쓸 수 없습니다. 켜기는 이 PC 앞에서 하세요.'));
+  showAdv();
 }
 relabel.add(() => showCurtain());
 $('curOn').onclick = async () => {

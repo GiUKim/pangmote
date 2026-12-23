@@ -749,6 +749,63 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         k.shown && k.open && k.closed && keysOk && hiddenAgain, JSON.stringify({ ...k, hiddenAgain }));
     }
 
+    // The bar holds what is used while controlling; what is fine as it is lies under 설정 ▾ (2026-12-23). With several
+    // monitors their numbers and all of them together, as one group (one alone, shown here, offers no choice); the menu
+    // opens and closes with its button, a press elsewhere, Escape and a choice made in it (not the sound, heard at once),
+    // keeps the keys here while it is open and gives them back to the picture, and never stands next to 작업 ▾. The host
+    // window folds the two cards only some people need, says which is on, and opens when one of them needs a look.
+    {
+      const m = await js(`(async () => {
+        const mons0 = monitors, ro0 = READONLY, sel0 = mainView.sel, pop0 = popOut;
+        const E = (id) => document.getElementById(id), menu = E('moreMenu'), open = () => menu.style.display === 'block';
+        const mon = (i) => ({ idx: i, x: 1920 * i, y: 0, width: 1920, height: 1080, primary: i === 0 });
+        const group = () => [...E('mons').querySelectorAll('button')].map((b) => b.textContent);
+        const out = {};
+        try {
+          out.bar = [...E('bar').children].map((e) => e.id).filter((id) => ['fit', 'mode', 'snd', 'keys', 'diagBtn', 'arrBtn', 'lang'].includes(id));
+          out.inside = ['arrBtn', 'popRow', 'fit', 'mode', 'snd', 'keys', 'diagBtn', 'lang'].filter((id) => !menu.contains(E(id)));
+          mainView.sel = 0;
+          monitors = [mon(0)]; renderBar();
+          out.one = { group: group(), spread: E('spread').style.display, pop: E('popRow').style.display };
+          monitors = [mon(0), mon(1), mon(2)]; renderBar();
+          out.three = { group: group(), label: E('mons').querySelector('button').getAttribute('aria-label'), on: E('mons').querySelectorAll('button.on').length, spread: E('spread').style.display, pop: E('popBtns').children.length };
+          const popped = []; popOut = (i) => popped.push(i);
+          E('moreBtn').click(); out.open = open() && E('moreBtn').getAttribute('aria-expanded') === 'true';
+          const r = menu.getBoundingClientRect(); out.fits = r.left >= 0 && r.right <= innerWidth && r.top >= E('bar').getBoundingClientRect().bottom - 1;
+          READONLY = false; window.__rd.trace = [];
+          for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: 'KeyQ', key: 'q', bubbles: true, cancelable: true }));
+          out.keys = window.__rd.trace.filter((x) => x.t === 'kd' || x.t === 'ku').length; window.__rd.trace = null; READONLY = ro0;
+          E('popBtns').children[1].click(); out.popped = popped.join() + (open() ? ' open' : ' closed');
+          popOut = pop0;
+          E('moreBtn').click(); const snd = E('snd').onclick; E('snd').onclick = () => {}; E('snd').click(); E('snd').onclick = snd; out.sound = open();
+          E('moreBtn').click(); out.again = open();
+          E('moreBtn').click(); E('stage').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: innerWidth - 5, clientY: innerHeight - 5, pointerType: 'mouse' })); out.elsewhere = open();
+          E('stage').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: innerWidth - 5, clientY: innerHeight - 5, pointerType: 'mouse' }));
+          E('moreBtn').click(); E('mode').focus(); menu.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true, cancelable: true }));
+          out.escape = open(); out.back = !menu.contains(document.activeElement);
+          E('moreBtn').click(); E('keys').click(); out.choice = open(); out.help = getComputedStyle(E('help')).display !== 'none'; E('helpClose').click();
+          E('moreBtn').click(); actMenu(false); E('actBtn').click(); out.other = open(); actMenu(false);
+        } finally { popOut = pop0; READONLY = ro0; window.__rd.trace = null; monitors = mons0; mainView.sel = sel0; moreMenu(false); actMenu(false); renderBar(); }
+        return out;
+      })()`);
+      check('the bar holds what is used while controlling; the rest is under 설정 ▾, which opens, keeps the keys here, and closes with its button, a press elsewhere, Escape or a choice (not the sound); the monitors are one group of numbers, none for a single one',
+        !m.bar.length && !m.inside.length && m.one.group.length === 0 && m.one.spread === 'none' && m.one.pop === 'none'
+          && m.three.group.join(' ') === '1 2 3 전체 보기' && m.three.label === '모니터 1' && m.three.on === 1 && m.three.spread === '' && m.three.pop === 3
+          && m.open && m.fits && m.keys === 0 && m.popped === '1 closed' && m.sound && !m.again && !m.elsewhere && !m.escape && m.back && !m.choice && m.help && !m.other,
+        JSON.stringify(m));
+      const f = await hostWin.webContents.executeJavaScript(`(() => {
+        const E = (id) => document.getElementById(id), lan0 = lanNow, open0 = E('adv').open;
+        const out = { inside: ['lan', 'cur'].every((id) => E('adv').contains(E(id))), log: !E('adv').contains(E('logCard')), closed: !open0, off: E('advNote').textContent };
+        try {
+          lanNow = { on: true, listening: true }; showAdv(); out.on = E('advNote').textContent; out.stays = !E('adv').open;
+          lanNow = { on: true, listening: false }; showAdv(); out.opens = E('adv').open;
+        } finally { lanNow = lan0; E('adv').open = open0; showAdv(); }
+        return out;
+      })()`);
+      check('the host window folds what only some people need (고급 설정), says what is in it and what is on, and opens it when the relay for the network could not be opened; the log stays in sight',
+        f.inside && f.log && f.closed && /같은 망에서 접속/.test(f.off) && !/켜짐/.test(f.off) && /같은 망에서 접속 \(켜짐\)/.test(f.on) && f.stays && f.opens, JSON.stringify(f));
+    }
+
     // Task Manager at the host's own level (host/taskmgr.js), end to end with stand-ins for this PC's windows (main.js
     // never touches its real Task Manager in an isolated run): the note about an elevated Task Manager in front offers to
     // open it again (only for Task Manager, only on a Windows host, never to the view-only page); its button reaches the
@@ -1042,6 +1099,10 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         await pjs(`document.getElementById('keyBtn').click(); [...document.getElementById('keyrow').children].find((b) => b.dataset.code === 'ControlLeft').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); 1`);
         await sleep(1500);
         fs.writeFileSync(out.replace(/\.png$/, name + '.png'), (await pw.webContents.capturePage()).toPNG());
+        await pjs(`document.getElementById('keyBtn').click(); document.getElementById('moreBtn').click(); 1`);
+        await sleep(800);
+        fs.writeFileSync(out.replace(/\.png$/, name + '-settings.png'), (await pw.webContents.capturePage()).toPNG());
+        await pjs(`document.getElementById('moreBtn').click(); document.getElementById('keyBtn').click(); 1`);
         // Half way through two fingers moved sideways (with more than one monitor): the picture following the fingers
         // and the monitor that comes named at its side; then given up.
         const swiping = await pjs(`(async () => {
@@ -2279,9 +2340,15 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         // On it for longer than PEEK_LEAVE: it stays; away and back within PEEK_LEAVE: it stays; away: it goes.
         P(20); await wait(PEEK_LEAVE + 250); out.onIt = on();
         P(500); await wait(300); P(20); await wait(PEEK_LEAVE + 250); out.back = on();
-        // The focus left in it (a select of the bar) goes back to the picture when it goes.
+        // 설정 ▾ opened from it counts as part of it (it lies below it, further than PEEK_NEAR); it goes with the bar, and
+        // the focus left in it (a select) goes back to the picture.
+        document.getElementById('moreBtn').click();
         document.getElementById('mode').focus();
-        P(500); await wait(PEEK_LEAVE + 250); out.left = on();
+        { const q = document.getElementById('moreMenu').getBoundingClientRect();
+          window.dispatchEvent(new PointerEvent('pointermove', { clientX: q.left + 20, clientY: q.bottom - 6, buttons: 0, pointerType: 'mouse', bubbles: true })); }
+        await wait(PEEK_LEAVE + 250); out.onMenu = on() && moreOpen();
+        window.dispatchEvent(new PointerEvent('pointermove', { clientX: innerWidth - 5, clientY: innerHeight - 5, buttons: 0, pointerType: 'mouse', bubbles: true }));
+        await wait(PEEK_LEAVE + 250); out.left = on() || moreOpen();
         out.focusBack = document.activeElement === (mainView.panes[0] && mainView.panes[0].video);
         const n0 = peeks();
         P(0); await wait(150); P(200); await wait(PEEK_DWELL + 150); out.quick = peeks() - n0;
@@ -2316,15 +2383,15 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         // A key whose press went to the host has its release sent, also with the focus moved to a field here.
         const K = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
         window.__rd.trace = [];
-        K('keydown', 'KeyA'); document.getElementById('mode').focus(); K('keyup', 'KeyA'); K('keydown', 'KeyB'); K('keyup', 'KeyB');
-        document.getElementById('mode').blur();
+        K('keydown', 'KeyA'); moreMenu(true); document.getElementById('mode').focus(); K('keyup', 'KeyA'); K('keydown', 'KeyB'); K('keyup', 'KeyB');
+        document.getElementById('mode').blur(); moreMenu(false);
         out.release = window.__rd.trace.filter((m) => m.t === 'kd' || m.t === 'ku').map((m) => m.t + ':' + m.c);
         window.__rd.trace = null;
         return out;
       })()`);
       const wantChild = [...Array.from({ length: pk.monitors }, (_, i) => `모니터 ${i + 1}`), ...(pk.monitors > 1 ? ['전체 보기'] : []), '전체화면', '창 닫기', '연결 끊기'];
-      check('fullscreen: resting the pointer at the very top brings the bar over the picture and it stays while the pointer is on it (a window of its own: a small menu); a pass along the edge, a quick visit, leaving the window, a held button, a finger, the lock screen\'s bar, a picture still panning up or a window do not',
-        pk.rest && pk.label === '전체화면 끝내기' && pk.onIt && pk.back && !pk.left && pk.focusBack && pk.quick === 0 && pk.along === 0 && pk.restAfter && pk.leftWindow === 0 &&
+      check('fullscreen: resting the pointer at the very top brings the bar over the picture and it stays while the pointer is on it (a window of its own: a small menu) or on the menu opened from it; a pass along the edge, a quick visit, leaving the window, a held button, a finger, the lock screen\'s bar, a picture still panning up or a window do not',
+        pk.rest && pk.label === '전체화면 끝내기' && pk.onIt && pk.back && pk.onMenu && !pk.left && pk.focusBack && pk.quick === 0 && pk.along === 0 && pk.restAfter && pk.leftWindow === 0 &&
         pk.held === 0 && pk.finger === 0 && pk.lockBar === 0 && pk.panning === 0 && pk.window === 0 && JSON.stringify(pk.child) === JSON.stringify(wantChild), JSON.stringify(pk));
       check('a key whose press went to the host has its release sent, also when the focus moved to a field of the page meanwhile (and keys typed into the field stay here)',
         JSON.stringify(pk.release) === JSON.stringify(['kd:KeyA', 'ku:KeyA']), JSON.stringify(pk.release));
@@ -2431,7 +2498,8 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       const keysStay = await js(`(async () => {
         const sent = []; const orig = send; send = (o) => { sent.push(o); return orig(o); };
         try {
-          const btn = document.querySelector('#bar .mrLangBtn');
+          document.getElementById('moreBtn').click();
+          const btn = document.querySelector('#moreMenu .mrLangBtn');
           btn.click();
           const list = document.querySelector('.mrLangList'), n = list ? list.querySelectorAll('[role=option]').length : 0;
           const press = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true, cancelable: true }));
@@ -2473,7 +2541,8 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         await hjs(`hostApi.setLang('${l}')`);
         const hostOk = await waitFor(() => hjs(`document.getElementById('copy').textContent`), want(HOST_CAT, '키 복사', l), 5);
         if (!pageOk || !hostOk) problems.push(`${l}: relabelled page ${pageOk} host ${hostOk}`);
-        const shots = [['bar', ''], ['help', `document.getElementById('keys').click()`], ['diag', `document.getElementById('helpClose').click(); document.getElementById('diagBtn').click()`]];
+        // The menu 설정 ▾ and the host window's fold are opened for the look: what is closed has no size to check.
+        const shots = [['bar', ''], ['settings', `document.getElementById('moreBtn').click()`], ['help', `document.getElementById('keys').click()`], ['diag', `document.getElementById('helpClose').click(); document.getElementById('diagBtn').click()`]];
         for (const [name, code] of shots) {
           if (code) await js(code + '; 1');
           await sleep(150);
@@ -2483,6 +2552,7 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
           if (dumpLang) fs.writeFileSync(path.join(dumpLang, `page-${name}-${l}.png`), (await w.webContents.capturePage()).toPNG());
         }
         await js(`document.getElementById('diagClose').click(); 1`);
+        await hjs(`document.getElementById('adv').open = true; 1`);
         const hr = await hjs(SCAN);
         for (const p of hr.out) problems.push(`${l} host: ${p}`);
         if (dumpLang) fs.writeFileSync(path.join(dumpLang, `host-${l}.png`), (await hostWin.webContents.capturePage()).toPNG());

@@ -1439,6 +1439,21 @@ the client app instead).
   every press and release, the menu closing, Ctrl+Alt+Del greyed out and then sent as `sas` on a lock screen acted out, the
   host's own set, hidden again for the view-only page). Not tried: a real Mac client, the menu over a fullscreen picture
   with the peek bar gone (the menu stays until a click elsewhere).
+- **What the bar holds, and what is folded away** (2026-12-23; the user: too many functions at the top, "디폴트로 둬도 되는
+  기능들은 숨겨두고"; easy to use stays the first goal). The bar has what is used while controlling: the host's monitors as
+  one group (`#mons`: their numbers and 전체 보기; nothing when the host has one monitor and it is shown), 모니터에 펼치기 (several monitors only), 전체화면,
+  작업 ▾, the privacy badge, 설정 ▾, PC 목록, 연결 끊기, and at its end the round trip and the way (the other figures in its title and
+  under 진단). What is fine as it is lies in 설정 ▾ (`#moreMenu`): 모니터 배치, 새 창으로 분리 (`#popBtns`, before: a ↗ beside every
+  monitor), the window's fit, the picture's mode, the sound, 단축키, 진단, the language. A new function goes there, or into 작업 ▾
+  when it does something to the host, unless it is used all the time. The menu closes on a choice (not the sound: it
+  is heard at once), a press elsewhere, Escape, a resize; while it is open keys stay in the page (`local()`), and it counts
+  as part of the fullscreen bar (`PEEK_MORE`). In the host window 같은 망에서 접속 and 프라이버시 보호 are in the fold 고급 설정
+  (`#adv`, `showAdv` in host.js), whose line names them and says which is on; it opens by itself when the relay for the
+  network could not be opened. **Why 같은 망에서 접속 stays a switch, off** (the user asked whether it could be found out by
+  itself instead): it already is: two PCs on one network with the internet connect directly there and get the same-network
+  mode without it; only the handshake takes the public relay. The switch is for networks without the internet, and it opens a TCP port on
+  the PC (and may raise Windows Firewall's prompt), which nobody should get without asking. Its card says so. Checked by the
+  self-test (the bar and the menu with made-up monitors, every way of closing it, the keys, the fold's line and its opening) and in pictures.
 - **The menu at the top in fullscreen** (0.9.2; the user's wish, 2026-11-17). Fullscreen hides the bar and gives
   the picture the whole screen. `attachPeek` (every view, not on a phone): the pointer resting at the very top of
   the window (`clientY < 2`, still within `PEEK_STILL` 6 px: moving along the edge starts the time again) for

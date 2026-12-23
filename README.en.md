@@ -69,8 +69,8 @@ access key in your terminal. The PC needs a signed-in desktop session.
 
 ## What it does
 
-- **Monitors.** Spread the host's monitors over yours, one full screen each, and drag them around in **Monitor layout** to
-  change which goes where. Or see all of them in one window, or one at its actual size.
+- **Monitors.** Spread the host's monitors over yours, one full screen each, and drag them around in **Settings ▾ > Monitor layout**
+  to change which goes where. Or see all of them in one window, or one at its actual size.
 - **Several PCs at once.** Each PC opens in a window of its own, Windows and Linux side by side.
 - **Files.** Drag files and folders from the remote screen to your PC and the other way round, or copy and paste them.
 - **One clipboard.** Copy on one PC, paste on the other. What a password manager marks as private stays where it is.
@@ -82,7 +82,9 @@ access key in your terminal. The PC needs a signed-in desktop session.
   it at that PC. Any mouse movement or key press there brings the picture back.
 - **One-time codes.** Let somebody help you without giving them the key: a code works once, for ten minutes, and you
   confirm the request on your screen.
-- **Networks without the internet.** Turn on **Connect on the same network** and the host does the relay's job itself.
+- **Networks without the internet.** Turn on **Connect on the same network** under **Advanced settings** in the host
+  window and the host does the relay's job itself. With internet you never need it: two PCs on one network connect
+  directly on their own.
 - **Updates.** The app tells you about a new version and installs it when you say so. If the new one does not start, it goes
   back to the old one.
 - **12 languages,** switched in the app at any time.
@@ -97,7 +99,7 @@ access key in your terminal. The PC needs a signed-in desktop session.
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd> | Fit to window / actual size |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Enter</kbd> | Fullscreen on / off |
 
-These are not sent to the host. Turn them off under **Shortcuts** in the toolbar if a program there needs them.
+These are not sent to the host. Turn them off under **Settings ▾ > Shortcuts** if a program there needs them.
 
 ### On a phone
 
@@ -198,8 +200,8 @@ with a view-only client.
 - [CLAUDE.md](CLAUDE.md) holds the design notes: how each part works, what went wrong before, and what has and has not been
   tested.
 
-Problems and ideas go to [Issues](https://github.com/GiUKim/pangmote/issues). When a connection fails, **Diagnostics** in the
-client's toolbar makes a report without keys, names or full addresses; read it through, then attach it.
+Problems and ideas go to [Issues](https://github.com/GiUKim/pangmote/issues). When a connection fails, **Settings ▾ >
+Diagnostics** in the client makes a report without keys, names or full addresses; read it through, then attach it.
 
 ## Support
 

@@ -28,6 +28,13 @@
   input.ren { font: inherit; font-weight: 600; background: #0e1014; color: #fff; border: 1px solid #3a4350; border-radius: 4px; padding: 1px 6px; width: 16em; }
   #ask { border-color: #e0b341; background: #2a2618; }
   #askCode { font: 600 22px Consolas, monospace; letter-spacing: .15em; color: #fff; }
+  /* what only some people need, folded: its line says what is in it, and what is on (host.js showAdv) */
+  #adv { margin-bottom: 12px; }
+  #adv > summary { list-style: none; cursor: pointer; padding: 9px 14px; border: 1px solid #2c333d; border-radius: 8px; background: #1d2229; user-select: none; }
+  #adv > summary::before { content: '▸'; display: inline-block; width: 1.2em; color: #8b94a1; }
+  #adv[open] > summary { margin-bottom: 12px; } #adv[open] > summary::before { content: '▾'; }
+  #adv > summary:hover { border-color: #3a4350; }
+  #adv > .card:last-child { margin-bottom: 0; }
   #lanAddrs > div { margin: 2px 0; }
   #lanAddrs code { font: 600 15px Consolas, monospace; color: #fff; user-select: all; }
   #lanAddrs .virt code { color: #8b94a1; font-weight: 400; }
@@ -122,19 +129,6 @@
     </div>
     <small id="qrNote"></small>
   </div>
-  <div class="card" id="lan">
-    <div class="row"><b data-i18n>같은 망에서 접속</b> <small id="lanState"></small><span style="flex:1"></span><label class="switch"><button id="lanOn" role="switch" aria-checked="false" aria-label="같은 망에서 접속" data-i18n-aria></button></label></div>
-    <div id="lanBox" style="display:none; margin-top:8px">
-      <div id="lanAddrs"></div>
-      <small id="lanFw"></small>
-      <div class="row sec"><label class="switch" title="인터넷의 중계 서버에 연결하지 않습니다. 같은 망의 PC만 접속할 수 있습니다." data-i18n-title><span data-i18n>같은 망에서만</span><button id="lanOnly" role="switch" aria-checked="false" aria-label="같은 망에서만" data-i18n-aria></button></label></div>
-    </div>
-    <small id="lanNote"></small>
-  </div>
-  <div class="card" id="cur" style="display:none">
-    <div class="row"><b data-i18n>프라이버시 보호</b> <small id="curState"></small><span style="flex:1"></span><label class="switch"><button id="curOn" role="switch" aria-checked="false" aria-label="프라이버시 보호" data-i18n-aria></button></label></div>
-    <small id="curNote"></small>
-  </div>
   <div class="card" id="devs">
     <div class="row"><b data-i18n>접속한 기기</b> <small id="devsNote"></small><span style="flex:1"></span><button id="accessBtn" class="sub mini" data-i18n>접속 기록</button></div>
     <div id="devList"></div>
@@ -160,6 +154,22 @@
     </div>
     <div id="accessList" style="display:none"></div>
   </div>
+  <details id="adv">
+    <summary><b data-i18n>고급 설정</b> <small id="advNote"></small></summary>
+  <div class="card" id="lan">
+    <div class="row"><b data-i18n>같은 망에서 접속</b> <small id="lanState"></small> <small data-i18n>— 인터넷이 없는 곳에서만 필요합니다</small><span style="flex:1"></span><label class="switch"><button id="lanOn" role="switch" aria-checked="false" aria-label="같은 망에서 접속" data-i18n-aria></button></label></div>
+    <div id="lanBox" style="display:none; margin-top:8px">
+      <div id="lanAddrs"></div>
+      <small id="lanFw"></small>
+      <div class="row sec"><label class="switch" title="인터넷의 중계 서버에 연결하지 않습니다. 같은 망의 PC만 접속할 수 있습니다." data-i18n-title><span data-i18n>같은 망에서만</span><button id="lanOnly" role="switch" aria-checked="false" aria-label="같은 망에서만" data-i18n-aria></button></label></div>
+    </div>
+    <small id="lanNote"></small>
+  </div>
+  <div class="card" id="cur" style="display:none">
+    <div class="row"><b data-i18n>프라이버시 보호</b> <small id="curState"></small><span style="flex:1"></span><label class="switch"><button id="curOn" role="switch" aria-checked="false" aria-label="프라이버시 보호" data-i18n-aria></button></label></div>
+    <small id="curNote"></small>
+  </div>
+  </details>
   <div class="card" id="logCard">
     <div class="row"><b data-i18n>로그</b><span style="flex:1"></span><button id="reportBtn" class="sub mini" title="문제가 있을 때 개발자에게 보낼 보고서를 만듭니다 (접속 키 등 비밀은 들어가지 않습니다)" data-i18n-title data-i18n>문제 보고서</button></div>
     <div id="logBox"><button id="logCopy" class="sub mini" title="로그 전체를 클립보드에 복사합니다" data-i18n-title data-i18n>복사</button><div id="log"></div></div>
