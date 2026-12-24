@@ -328,7 +328,7 @@ async function dragOut(button) {
     dragCopySeq = input.clipSeq();
     // Reading the clipboard waits for its owner to hand the data over.
     paths = await timedAsync('drag clipboard', () => input.clipboardFiles());
-    if (!paths.length) text = await timedAsync('drag clipboard', () => clipboard.readText());
+    if (!paths.length) text = await timedAsync('drag clipboard', clipRead);
   }
   if (paths.length) return offerPaths(paths);
   return text ? { kind: 'text', s: text.slice(0, CLIP_MAX), cut: text.length > CLIP_MAX } : { kind: 'none', why: 'empty' };
@@ -1061,9 +1061,10 @@ async function mutterSession() {
 }
 function mutterLater() {
   clearTimeout(mutterTimer);
-  if (!mutterS) return;
   mutterTimer = setTimeout(() => {
-    if (sessionLive || !mutterS) return;
+    if (sessionLive) return;
+    if (!keyOnClip) input.clipIdle(); // its clipboard too
+    if (!mutterS) return;
     const s = mutterS;
     mutterS = null;
     input.setWaylandSession(null);
@@ -1150,15 +1151,22 @@ function showWindow() { if (win) { win.show(); win.focus(); } }
 // be counted after the count was taken), the text is read after all and the clipboard cleared when it
 // is the key: that takes a moment, so it may not finish when the host is quitting.
 let keyOnClip = null; // { seq, timer }
+// The clipboard's text through the platform where Electron's own does not do (GNOME on Wayland, platform/wayland.js).
+// Should that not work there, Electron's own is tried: it does while the host's window has the focus (키 복사).
+const clipRead = () => (input.clipText && input.clipReady() ? input.clipText() : clipboard.readText());
+const clipWrite = async (s) => { if (!input.setClipText || !(await input.setClipText(s))) await clipboard.writeText(s); };
+// (There an empty text, not an empty clipboard: GNOME puts back what was on one that was given up.)
+const clipClear = () => (input.setClipText ? clipWrite('') : clipboard.clear());
 function clearKeyClip() {
   if (!keyOnClip) return;
   clearTimeout(keyOnClip.timer);
   const key = cfg && cfg.key;
   try {
-    if (input.clipSeq() === keyOnClip.seq) clipboard.clear();
-    else if (process.platform !== 'win32' && key) Promise.resolve(clipboard.readText()).then((t) => { if (t === key) clipboard.clear(); }, () => {});
+    if (input.clipSeq() === keyOnClip.seq) clipClear();
+    else if (process.platform !== 'win32' && key) Promise.resolve(clipRead()).then((t) => { if (t === key) clipClear(); }, () => {});
   } catch {}
   keyOnClip = null;
+  if (!sessionLive) setTimeout(() => { if (!sessionLive && !keyOnClip) input.clipIdle(); }, 3000);
 }
 
 // A running host keeps the code it started with. Launching it again while it is
@@ -1779,6 +1787,7 @@ else {
     // Only touch the clipboard when its content actually changed.
     ipcMain.handle('clip-read', async (_e, lastSeq) => {
       if (!cfg.clipboard) return { seq: 0 };
+      if (!input.clipReady()) return null; // not known yet: asked again
       const seq = input.clipSeq();
       if (seq === lastSeq) return { seq };
       // Never passed on: the access key put there by 키 복사 (it must not end up on the client, nor in
@@ -1787,7 +1796,7 @@ else {
       const files = await clipFilesNow(seq);
       if (files) return files.own ? { seq } : { seq, files };
       if (await input.clipboardPrivate()) return { seq }; // a password manager's: not passed on to the client
-      const text = String((await timedAsync('clip-read', () => clipboard.readText())) || '');
+      const text = String((await timedAsync('clip-read', clipRead)) || '');
       if (cfg.key && text.trim() === cfg.key) return { seq }; // the key however it got there (Linux counts changes late)
       return { seq, text: text.length <= CLIP_MAX ? text : '' }; // longer text is not sent to the client: not copied to the page either
     });
@@ -1796,7 +1805,7 @@ else {
       if (!cfg.clipboard || typeof text !== 'string' || text.length > CLIP_MAX) return;
       const id = (clipWriting = ++clipWrites);
       setTimeout(() => releaseInput(id), 500); // the input never waits longer than that
-      timedAsync('clip-write', () => clipboard.writeText(text)).catch((e) => console.error('clip write', e.message)).finally(() => releaseInput(id));
+      timedAsync('clip-write', () => clipWrite(text)).catch((e) => console.error('clip write', e.message)).finally(() => releaseInput(id));
     });
     ipcMain.on('session', (_e, live) => {
       if (sessionLive && !live) sessionEndedAt = Date.now();
@@ -1965,7 +1974,7 @@ else {
       if (keyOnClip) clearTimeout(keyOnClip.timer);
       keyOnClip = null;
       const before = input.clipSeq();
-      await clipboard.writeText(text);
+      await clipWrite(text);
       // X11 counts a change when the X server's event about it has been read, which may be a moment after
       // the write: the count is taken once it has moved (Windows' has by now).
       let seq = input.clipSeq();

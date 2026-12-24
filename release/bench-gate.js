@@ -17,22 +17,30 @@ const limits = JSON.parse(fs.readFileSync(path.join(__dirname, 'bench-thresholds
 if (!limits) { console.log(`no limits for profile "${profile}"`); process.exit(2); }
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pangmote-benchgate-'));
 const runs = Object.keys(limits);
-const nets = [...new Set(runs.map((r) => r.split('/')[0]))], tries = [...new Set(runs.map((r) => r.split('/')[1]))];
 
 // bench-run.js is a Node script run by this same program (Node, or Electron as Node where there is no
 // Node: ELECTRON_RUN_AS_NODE stays); it clears that variable itself for the Electron it starts.
 const env = { ...process.env };
-const r = spawnSync(process.execPath, [path.join(ROOT, 'host', 'bench-run.js'), `--net=${nets.join(',')}`, `--try=${tries.join(',')}`, `--secs=${arg('secs', '24')}`, `--out=${out}`, ...process.argv.filter((a) => a === '--no-sandbox')],
-  { cwd: path.join(ROOT, 'host'), env, encoding: 'utf8', timeout: 15 * 60 * 1000 });
-process.stdout.write(r.stdout || '');
-if (r.status !== 0) { process.stdout.write(r.stderr || ''); console.log(`FAIL  the bench did not finish (exit ${r.status})`); process.exit(1); }
+function bench(which) {
+  const nets = [...new Set(which.map((r) => r.split('/')[0]))], tries = [...new Set(which.map((r) => r.split('/')[1]))];
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'host', 'bench-run.js'), `--net=${nets.join(',')}`, `--try=${tries.join(',')}`, `--secs=${arg('secs', '24')}`, `--out=${out}`, ...process.argv.filter((a) => a === '--no-sandbox')],
+    { cwd: path.join(ROOT, 'host'), env, encoding: 'utf8', timeout: 15 * 60 * 1000 });
+  process.stdout.write(r.stdout || '');
+  if (r.status !== 0) { process.stdout.write(r.stderr || ''); console.log(`FAIL  the bench did not finish (exit ${r.status})`); process.exit(1); }
+}
+const result = (run) => { try { return JSON.parse(fs.readFileSync(path.join(out, run.replace(/[\/#]/g, '_') + '.json'), 'utf8')); } catch { return null; } };
+bench(runs);
+// The engine's encoder now and then stops taking frames on GitHub's Linux machines (host.js stalled), the host makes the
+// session anew, and the bench, still on the old one, has no figures (2026-12-24, twice: no frame read while scrolling).
+// Such a run is no measurement: it is made once more. A slow run, or a second stall, stays what it is.
+const stalled = runs.filter((run) => { const r = result(run); return r && r.stalls > 0; });
+if (stalled.length) { console.log(`\nmeasured again, an encoder stall made the session anew meanwhile: ${stalled.join(', ')}`); bench(stalled); }
 
 const get = (o, key) => key.split('.').reduce((v, k) => (v == null ? v : v[k]), o);
 let failed = 0;
 console.log(`\nlimits: ${profile} (release/bench-thresholds.json)`);
 for (const run of runs) {
-  let res = null;
-  try { res = JSON.parse(fs.readFileSync(path.join(out, run.replace(/[\/#]/g, '_') + '.json'), 'utf8')); } catch {}
+  const res = result(run);
   if (!res || !res.ok) { failed++; console.log(`FAIL  ${run}: no result${res && res.error ? ' (' + res.error + ')' : ''}`); continue; }
   for (const [key, lim] of Object.entries(limits[run])) {
     const v = Number(get(res, key));

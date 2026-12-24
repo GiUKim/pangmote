@@ -1277,10 +1277,39 @@ the client app instead).
     a VM) from a client on another PC through the real relay: locked during a session: the field with the keyboard in it, a
     wrong password told (4 tries left), the right one: picture back 6.6 s later; locked before connecting: the same. Not tried: a
     fingerprint or smart card only account, pam_faillock (Fedora), a PC joined to a domain, a phone.
-- **GNOME 50 / Ubuntu 26.04** (no X11 session any more; probed 2026-12-24). The clipboard works both ways
-  without the focus through an X11 Electron on Xwayland (`--ozone-platform=x11` on the command line; set from
-  JavaScript it is too late), a file dragged on the desktop can be read by a small always-on-top X11 window under the
-  pointer, and a drag started from such a window was not taken by GNOME Files.
+- **The clipboard and dragging out on GNOME on Wayland** (`host/xwl.js`, the second half of `host/platform/wayland.js`;
+  2026-12-24, the user's go-ahead; Ubuntu 26.04 has no X11 session any more). A Wayland program may use the clipboard only while
+  it has the focus, which a host never has, and Mutter's own Selection* calls pass file descriptors. But GNOME shares the clipboard
+  with X11 programs both ways without the focus, and shows them a Wayland program's drag as XDND. So a small process of its own
+  (this program as Node, `XDG_SESSION_TYPE=x11`, no `WAYLAND_DISPLAY`; it uses platform/linux.js through its `internals`) is
+  such an X11 program on Xwayland and talks to the host in lines of JSON. Not in the host itself: Xlib ends its process when
+  the X server goes, and Xwayland may. Not the whole host as an X11 Electron (`--ozone-platform=x11`) either: that has to stand
+  on the command line, i.e. in the package's launcher, which an update does not replace.
+  - Started by the first clipboard reading of a session (or 키 복사), ended a minute after the last session (`clipIdle`)
+    unless files the host put on the clipboard are still there (GNOME keeps a text of a program that is gone, not files).
+    Gone, it is tried again after 10 s, then ever later (`notBefore`). `clipReady` false: not read yet (`clip-read` answers
+    nothing then, so what was there when the session began still counts as that).
+  - main.js reads and writes the text through `clipRead`/`clipWrite`/`clipClear`, which take the platform's way where it has
+    one, else Electron's. A write is over when the helper has seen it on the clipboard itself, so a Ctrl+V after it pastes
+    it. The key is taken off by putting an empty text there: GNOME brings back what was on a clipboard given up.
+  - Dragging out: while the client asks (`dragq`), `nudge` puts a see-through 24x24 window (override-redirect, XDND aware)
+    under the pointer and moves it a pixel aside and back; the drag then enters that window, which reads what it carries and
+    only then says it takes it. The next move in the picture takes the window away. **After a release it stays 150 ms**
+    (`LINGER`): the release and the word to the helper go different ways, and with the window gone first a drag let go by a
+    lost focus was dropped on the desktop below it, i.e. a file was moved (seen in the test, below).
+  - Checked: `release/test-xwl.js` (27 with stand-ins; `--real` between X programs under Xvfb, 8 more, in CI's Linux job), and end
+    to end on Ubuntu 26.04.1 (GNOME 50.1, a VM) from the client app on another PC (a page signed with a test key): text both
+    ways with Hangul; a file pasted into GNOME Files; a file copied there fetched when the client lost the focus; a 3 MB file dragged
+    out slowly (same hash) and a folder dragged out quickly (4 moves, let go 50 ms after leaving); out and back into the picture:
+    the desktop's own drag goes on, nothing moved; text dragged out; the key copied during a session not passed on and gone
+    after 60 s. The drag is seen 75-150 ms after the question, also after a single move. For test harnesses: on a display without
+    a window manager the client window loses the focus with the pointer once the focus was given to the root window, and then
+    lets go of everything held.
+  - Files dropped from the client go onto the clipboard and the client says to press Ctrl+V: a drag started from an X11 window
+    was not taken by GNOME Files (probed). Not tried: several monitors, scales other than 1, KeePassXC's private mark
+    through GNOME, GNOME 46-49 (Ubuntu 24.04's is 46: headless with Xwayland on, on the Linux PC, its shell answered nothing on
+    the bus any more before anything of ours ran, in a systemd scope too; `--no-x11`, as the self-test's harness has it, leaves
+    no Xwayland to talk to).
 - **GNOME on Wayland** (2026-12-01; the user's go-ahead for "Linux Wayland" after a probe the same day). X11 programs
   reach nothing of a Wayland session, and the desktop's portals ask the person at the PC to pick a screen (every session,
   unless it remembers), so the host uses GNOME's own remote desktop API on the session bus instead, as
@@ -1346,9 +1375,9 @@ the client app instead).
     nobody to type its password made `safeStorage.isAsyncEncryptionAvailable()` never answer (a real desktop unlocks it
     at sign-in). Probes there: the click and a key reached the overview's search; 51 pictures a second while the pointer
     moved; a stream opened, closed and opened again four times. Not built yet: the pointer's shape (the client shows its
-    own), the clipboard (Mutter's Selection* calls pass file descriptors), drags and dropped files, the sound,
-    scales other than 1, KDE. Not tried: a real GNOME Wayland
-    desktop with a graphics card (DMA-BUF), several monitors, a real client controlling it end to end.
+    own), files dropped where the pointer is, the sound, scales other than 1, KDE (the lock screen and the clipboard and
+    drags have sections of their own, above). Not tried: a real GNOME Wayland
+    desktop with a graphics card (DMA-BUF), several monitors.
 - **`ELECTRON_RUN_AS_NODE`**: terminals inside VS Code / Cursor set it, and Electron then runs as plain
   Node and crashes with `Cannot read properties of undefined (reading 'requestSingleInstanceLock')` or
   similar. Clear it before launching Electron (`Remove-Item Env:ELECTRON_RUN_AS_NODE` or `unset`). The
@@ -2332,7 +2361,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-relay-watch.js`, `test-turn.js`, `test-inquiry.js`, `test-dbus.js`, `test-waylock.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-relay-watch.js`, `test-turn.js`, `test-inquiry.js`, `test-dbus.js`, `test-waylock.js`, `test-xwl.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows self-test` (`test-assist.js`, `test-curtain.js --real --inject`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb), `Linux X11 packaged app` (`test-app.js --packaged`), `Android app` (the test APK, the bundle and lint; Gradle's downloads kept between runs with `actions/cache`) and the `performance
@@ -2424,9 +2453,11 @@ Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하�
   host's "인코더가 4초째 받지 않습니다", the stall check's INFO "1 real one(s) earlier in this run") renewed the
   session in the middle of "drag out: the host pointer waits ...", whose later parts (`ctrlCrossedAtOnce` on)
   then failed; passed on the re-run. Read the job's log (`gh run view <run> --job <id> --log`, the owner's login)
-  for a `[host]` renewal line next to a failed check before suspecting the code. The performance gate too, once
-  (2026-12-24, commit 1574bea, README only): its first run read 303 frames of the client, none of them of the measured
-  time (`scroll.lat.n = 0`), while host and network figures were normal and the second run was fine; the cause is not known. `gh` is not on the Windows PC's PATH: it is under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\GitHub.cli_*`.
+  for a `[host]` renewal line next to a failed check before suspecting the code. The performance gate too, twice
+  (2026-12-24, commits 1574bea, README only, and 65c937c): no frame read of the measured time (`scroll.lat.n = 0`), the second run
+  fine; the client's counters had gone down meanwhile (`pli -1`), i.e. the session was a new one: an encoder stall most
+  likely. The bench now writes the host's `stalls` into its result and says so, and the gate measures such a run once more
+  (tried with a stall acted out). `gh` is not on the Windows PC's PATH: it is under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\GitHub.cli_*`.
 
 ## Commands
 
@@ -2477,6 +2508,7 @@ Run from `host/` with Electron's env var cleared.
 | `electron . --selftest --capture-gpu` | The whole self-test with every session's images handed over on the graphics card (the GPU hand-over that same-network mode uses on Windows): every monitor, renegotiations, the lock screen's pictures |
 | `electron . --localtest --no-client --lan [--lan-only] [--lan-port=N]` | A local trial whose own relay for the network is open on every address (TCP 7264 unless given): a client on another PC of the network connects with the trial's loader plus `lan=<this PC>` in its preset. `--lan-only` leaves the trial's relay out, as a closed network would. It opens a port to the network: on the person's PC only when they agreed |
 | `node release/test-waylock.js [--real=<password file>]` | The lock screen of GNOME on Wayland (`host/waylock.js`) with stand-ins for the bus, logind and PAM: what counts as locked, the password's check and its limits, the watch, the password written nowhere. `--real` (a Linux test PC) asks PAM. Five seconds |
+| `node release/test-xwl.js [--real]` | The clipboard and drags of a GNOME Wayland host (`host/xwl.js` and its half of `platform/wayland.js`) with a stand-in for the helper and for Mutter's session. `--real` (Linux, under `xvfb-run`): the helper itself between X programs; it replaces that display's clipboard and moves its pointer, so never on a person's. Seconds |
 | `node release/test-dbus.js` | GNOME on Wayland without GNOME: `host/dbus.js` (signatures, the wire format both ways, a call, an error, a signal) against a fake session bus of its own, `platform/mutter.js`'s session as the host starts it (layout, every monitor recorded, the nodes) and what each input sends, and `platform/wayland.js`. A second |
 | `node release/test-report.js` | The problem report (`host/report.js`) in plain Node: the log's tail, what `scrub` takes out (keys, tokens, topics, one-time codes, the home folder, names, e-mail and the ends of addresses) and what it leaves (versions, times, file:line, loopback), the report kept under its size. A second |
 | `node release/test-taskmgr.js` | Task Manager at the host's own level (`host/taskmgr.js`) in plain Node with stand-ins for the windows and the start: none open (started with RunAsInvoker, brought forward), one at this level (brought forward), an elevated one (closed first; minimized when it will not close), a start answered by the closing one (started again), started as administrator all the same, no start, no window, one at a time. Touches no real Task Manager. A second |
@@ -2580,6 +2612,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/platform/win32.js` | Win32 through koffi FFI: `SendInput`, cursor shape and picture, hiding/restoring the system cursors, HDR displays, drag detection, the clipboard's file list, the client app's drop helpers |
 | `host/platform/linux.js` | X11 through koffi FFI: XTest input, XFixes cursor and selection events, the dragged data read from `XdndSelection`, the window under the pointer, the clipboard's file list |
 | `host/waylock.js`, `host/pamcheck.js`, `release/test-waylock.js` | The lock screen of GNOME on Wayland: the lock watched, that PC's password from the client checked by PAM, the session unlocked; its test, plain Node (see "The lock screen of GNOME on Wayland") |
+| `host/xwl.js`, `release/test-xwl.js` | The clipboard and the drags of a GNOME Wayland host: a process of its own that is an X11 program on Xwayland; its test (see "The clipboard and dragging out on GNOME on Wayland") |
 | `host/dbus.js`, `host/platform/mutter.js`, `host/platform/wayland.js`, `host/platform/pwcapture.js` | GNOME on Wayland: a D-Bus client in plain Node; Mutter's remote desktop and screen cast session (main process); input.js's backend on it; the PipeWire streams read in the host page (see "GNOME on Wayland") |
 | `host/platform/linuxkeys.js` | The Linux key tables (KeyboardEvent.code -> evdev, the Korean keys' keysyms, characters with keysyms of their own), shared by linux.js and wayland.js; loads no library (the CI job without packages loads wayland.js) |
 | `host/platform/x11capture.js` | Native screen capture on X11 for `preload.js` (XDamage + MIT-SHM through koffi, no pointer in the picture): the calls of `capture.dll` in JavaScript |

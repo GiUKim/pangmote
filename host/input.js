@@ -35,6 +35,9 @@ const NEUTRAL = {
   clickAt: () => false,
   dropFilesBuffer: () => null,
   setClipboardFiles: () => false,
+  // GNOME on Wayland only (platform/wayland.js): the clipboard's text, where Electron cannot reach it without the focus
+  // (null: Electron's own); whether it is known yet; no session for a minute.
+  clipText: null, setClipText: null, clipReady: () => true, clipIdle() {},
   processRunning: async () => null, // whether a program with this file name runs (a promise); null: cannot tell here
   clipSeq: (() => { let n = 0; return () => ++n; })(), // unknown: always "changed", so the clipboard is simply read
   setSink() {}, // Windows: injected input goes to the assist service while a secure desktop has the screen (host/assist.js)
@@ -534,6 +537,7 @@ module.exports = {
   clickAt: backend.clickAt,
   dropFilesBuffer: backend.dropFilesBuffer,
   setClipboardFiles: backend.setClipboardFiles,
+  clipText: backend.clipText, setClipText: backend.setClipText, clipReady: backend.clipReady, clipIdle: backend.clipIdle,
   processRunning: backend.processRunning,
   clipboardPrivate: backend.clipboardPrivate,
   clipSeq: backend.clipSeq,

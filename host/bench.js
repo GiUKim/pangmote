@@ -142,6 +142,7 @@ function format(r) {
   if (r.cpu) L.push(`  cpu      host ${r.cpu.host}% of the machine, client side ${r.cpu.client}%${r.setup.remote ? ' of the other machine' : ' (includes drawing the test picture)'}`);
   L.push(`  network  estimate min/median/max ${h.bwe.min}/${h.bwe.p50}/${h.bwe.max} Mbps, target ${h.targetMbps} Mbps, rtt ${h.rttMs} ms, limited by cpu ${h.limitedSecs.cpu}s bandwidth ${h.limitedSecs.bandwidth}s | client lost ${c.lost}/${c.packets}, nack ${c.nack}, pli ${c.pli}, dropped ${c.dropped}, freezes ${c.freezes}`);
   if (r.link) L.push(`  emulator to client: ${r.link.toClient.packets} packets, ${r.link.toClient.lost} lost, ${r.link.toClient.overflow} over the queue, longest wait ${Math.round(r.link.toClient.maxQueueMs)} ms | timer ${r.link.tickAvgMs.toFixed(2)} ms avg, ${r.link.tickWorstMs.toFixed(1)} ms worst`);
+  if (r.stalls) L.push(`  note     the encoder stopped taking frames and the session was made anew (${r.stalls}x): what the client side measured of the old one says nothing`);
   if (r.probe.bad || r.probe.unmatched || r.probe.unread || r.probe.err) L.push(`  note     of ${r.probe.frames} frames read: unreadable ${r.probe.bad}, unmatched ${r.probe.unmatched}; shown but not read by the probe ${r.probe.unread}${r.probe.err ? ', error ' + r.probe.err : ''}`);
   return L;
 }
@@ -162,6 +163,7 @@ exports.run = async ({ cfg, bench, buildClientHtml, app }) => {
     done = true;
     const result = { name: B.name, config: B, ...res };
     try { result.captureKind = await hostWin.webContents.executeJavaScript(`session && session.native ? 'native capture,' : 'engine capture,'`); } catch {}
+    try { result.stalls = await hostWin.webContents.executeJavaScript('stallRenews'); } catch {} // an encoder stall made the session anew (host.js stalled): the peer measured the old one
     try { if (link) result.link = await link.stats(); } catch {}
     try { if (B.out) fs.writeFileSync(B.out, JSON.stringify(result, null, 1)); } catch (e) { console.log('[bench] could not write the result file: ' + e.message); }
     for (const l of format(result)) console.log('[bench] ' + l);

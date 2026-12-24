@@ -148,6 +148,7 @@ let held = 0;          // bit n = X button n is held through this module
 let dndSincePress = false;
 let clipChanges = 0;
 const answers = [];    // SelectionNotify events: answers to convert()
+let hook = null;       // host/xwl.js: other events of its windows (it says true for one it took)
 const SEL = { owner: koffi.offsetof(SelectionNotify, 'owner'), selection: koffi.offsetof(SelectionNotify, 'selection') };
 const ANS = { requestor: koffi.offsetof(SelectionEvent, 'requestor'), target: koffi.offsetof(SelectionEvent, 'target'), property: koffi.offsetof(SelectionEvent, 'property') };
 function pump() {
@@ -160,6 +161,7 @@ function pump() {
       answers.push({ requestor: readUL(x.event, ANS.requestor), target: readUL(x.event, ANS.target), property: readUL(x.event, ANS.property) });
       if (answers.length > 16) answers.shift();
     }
+    if (hook && hook(type, x.event)) continue;
     if ((type === 33 || type === 30) && dnd) { dndEvent(type); continue; } // ClientMessage, SelectionRequest: a drop of ours
     if (!x.fixes || type !== x.fixes.event) continue;
     const sel = readUL(x.event, SEL.selection), owner = readUL(x.event, SEL.owner);
@@ -710,6 +712,8 @@ module.exports = {
   move, nudge, button, wheel, keyOf, sendKey, koreanKey, typeText, maskKey,
   cursorState, cursorBitmap, dragging, dragData, dropFiles, lastDropInfo, clipSeq, clipboardFiles, setClipboardFiles, underPointer,
   keyCodes: Object.keys(EVDEV), // for the self-test's --input-check
+  // For host/xwl.js, the process that is an X11 program for a GNOME Wayland host (its clipboard and drags).
+  internals: { koffi, open, why: () => why, guarded, pump, answers, clipSeq, readProperty, fileList, sendClient, readUL, writeUL, SR, SN, CM, UL, setHook: (fn) => { hook = fn; } },
   EVDEV, KOREAN, KEYSYM, // KeyboardEvent.code -> evdev, the Korean keys' keysyms, characters with keysyms of their own: platform/wayland.js too
   // For --input-check only (a virtual display): a keycode's keysyms, and setting them.
   keysymsOf: (kc) => { const x = open(), m = x && keymap(x); return m ? m.at(kc) : []; },

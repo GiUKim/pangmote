@@ -83,6 +83,8 @@ jobs:
         run: node release/ci-run.js node release/test-dbus.js
       - name: The lock screen of GNOME on Wayland (what counts as locked, the password's check and its limits, nothing written down)
         run: node release/ci-run.js node release/test-waylock.js
+      - name: The clipboard and drags of a GNOME Wayland host (its helper on Xwayland, with stand-ins)
+        run: node release/ci-run.js node release/test-xwl.js
       - name: Keyboard Lock without stuck modifier keys (the wrapper, the page's copy, no bare lock)
         run: node release/ci-run.js node release/test-keylock.js
       - name: Whether the Korean keys can work on a host (Linux input methods, Windows' Korean keyboard)
@@ -222,6 +224,9 @@ jobs:
       - name: Self-test with real input on the virtual display
         working-directory: host
         run: node ../release/ci-run.js xvfb-run -a -s "-screen 0 1920x1080x24" node_modules/electron/dist/electron . --selftest --input-check --clip-check --client-app-check
+      - name: The clipboard and drags of a GNOME Wayland host (the helper itself, between X programs)
+        if: always()
+        run: node release/ci-run.js xvfb-run -a -s "-screen 0 1280x800x24" node release/test-xwl.js --real
 
   linux-packaged:
     name: Linux X11 packaged app (through the update shell)
