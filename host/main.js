@@ -1183,7 +1183,7 @@ function problemReport(page) {
   const head = [
     'Pangmote problem report (host)',
     `made ${now.toISOString()} (local time UTC${off >= 0 ? '+' : '-'}${two(Math.abs(off) / 60)}:${two(Math.abs(off) % 60)})`,
-    `Pangmote ${version}, ${APP ? `the installed app (shell ${APP.shell}, base ${APP.base}, code ${APP.source || '?'}${APP.rolledBack ? ', rolled back' : ''})` : 'a source folder'}${ISOLATED ? ', an isolated run' : ''}`,
+    `Pangmote ${version}, ${APP ? `the installed app (shell ${APP.shell}, base ${APP.base}, code ${APP.source || '?'}${APP.rolledBack && APP.rolledBack.length ? ', rolled back' : ''})` : 'a source folder'}${ISOLATED ? ', an isolated run' : ''}`,
     `Electron ${process.versions.electron}, Chromium ${process.versions.chrome}, Node ${process.versions.node}`,
     `${osi.name} (${os.release()}, ${process.arch}), ${os.cpus().length} logical processors, ${Math.round(os.totalmem() / 2 ** 30)} GB, language ${LANG}, host up ${Math.round(process.uptime() / 60)} min`,
   ];

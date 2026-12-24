@@ -253,6 +253,6 @@ Pangmote is free. If it is useful to you, you can support it through [GitHub Spo
 
 ### Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-Releases so far carry an unsigned `Pangmote.exe`; the first signed one will say so. Who builds, reviews and approves is in
-the [policy in the main README](README.md#code-signing-policy).
+**`Pangmote.exe` is not code-signed yet**, so Windows warns at its first start. The project means to use a free certificate
+for open-source programs from the [SignPath Foundation](https://signpath.org). Who will build, review and approve a signed
+program is in the [policy in the main README](README.md#code-signing-policy).

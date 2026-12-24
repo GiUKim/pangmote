@@ -256,13 +256,13 @@ sudo chown root:root ~/Pangmote/chrome-sandbox && sudo chmod 4755 ~/Pangmote/chr
 
 ### Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+**`Pangmote.exe` is not code-signed yet**, so Windows warns at its first start. The project means to use a free certificate for open-source programs from the [SignPath Foundation](https://signpath.org). Once it has one, signing works like this:
 
 - Committers and reviewers: [GiUKim](https://github.com/GiUKim)
 - Approvers: [GiUKim](https://github.com/GiUKim)
 - Privacy policy: [PRIVACY.md](PRIVACY.md)
 
-The Windows program of the release packages (`Pangmote.exe` in `Pangmote-Windows-x64.zip`) is built from this repository by its GitHub Actions workflow [sign.yml](.github/workflows/sign.yml) on GitHub-hosted runners and is signed through SignPath only after an approver has confirmed the request. Releases before the first one signed this way carry an unsigned `Pangmote.exe` (up to 0.9.x, when the program was called My Remote: `MyRemote.exe`). Updates that the installed app fetches are checked separately against the project's own release signature.
+The Windows program of the release packages (`Pangmote.exe` in `Pangmote-Windows-x64.zip`) will be built from this repository by its GitHub Actions workflow [sign.yml](.github/workflows/sign.yml) on GitHub-hosted runners and signed only after an approver has confirmed the request. No release so far carries a signed program. Updates that the installed app fetches are checked separately against the project's own release signature.
 
 ## 📚 자세히
 

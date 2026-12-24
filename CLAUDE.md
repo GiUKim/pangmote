@@ -1964,7 +1964,7 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
   `host/node_modules/electron/dist` (nothing else is downloaded): a folder to unpack and run
   (`Pangmote.exe`, `./pangmote.sh`), zipped as `Pangmote-Windows-x64.zip` / `Pangmote-Linux-x64.tar.gz` holding a folder `Pangmote` (`MyRemote.exe`, `my-remote.sh`, `MyRemote-*` and `MyRemote/` up to 0.9.x; on Windows `Pangmote.exe`'s version resource is rewritten in place to say Pangmote instead of "Electron" by "GitHub, Inc.", which the firewall's prompt, Task Manager and a notification without a shortcut showed: `brandExe` in `release/package.js`, same-length UTF-16 values, no outside tool (installing one was refused by the permission check); from 0.16.0 its icon too (`brandIcon`: Electron's one icon group of 16, 32, 48 and 256 pixels, each image's slot larger than the PNG of app/icon.ico that goes in, so it is rewritten in place as well; before, Windows' search, Explorer, Task Manager and shortcuts without an icon of their own showed Electron's; `SHELL_REV` 3, so every installed app takes the 0.16.0 package once: on Linux for the launcher's checks, below); `test-app.js --packaged` checks the names Windows reads and the icon): no version in the names, so the README's download buttons (`.../releases/latest/download/<name>`) always fetch the newest and a self-updating folder is not named after an old version. No installer. Up to
   0.9.7 no code signing: Windows SmartScreen warns at the first start ("Windows의 PC 보호", 추가 정보 -> 실행).
-  **Code signing** (prepared 2026-11-24, SignPath's approval of the project pending): SmartScreen judges only the
+  **Code signing** (prepared 2026-11-24; the SignPath Foundation turned the application down in December 2026, the project being too little known yet, and it may be made again: README says the program is not signed): SmartScreen judges only the
   program started, `Pangmote.exe`, and Electron's program branded the same way is byte for byte the same in every
   release on the same Electron (0.9.5-0.9.7: one hash). So it is signed once per Electron version:
   `.github/workflows/sign.yml` (by hand) builds it on a GitHub-hosted runner (`release/package.js --exe-only`),
@@ -3083,6 +3083,9 @@ self-test with `--clip-check --client-app-check` (37 checks; native capture work
 with the lock screen: the Windows client page against the host in the VM, and the Linux client (Ubuntu
 24.04, Xvfb) against it: lock, the lock screen live with the bar, click, password typed, unlocked. GitHub's
 runners: `checks`, `native` (byte for byte), `Linux X11` passed on the first run.
+
+Wide screens (2026-12-24, the Linux PC, Xvfb): the whole self-test on one monitor of 3840x2160 and of 5120x1440 (103 checks
+each, ALL PASS, AV1 by libaom; 1:1 mode received the full size). Not tried at those sizes: H.264, real monitors, Windows.
 
 Verified by the self-test: the arrangement rules, applying an arrangement (two monitors together, an
 empty screen), the panel showing every monitor live, and a drag and a click done with synthetic pointer
