@@ -15,6 +15,7 @@ const body = (req) => new Promise((r) => { let t = ''; req.on('data', (d) => { t
 let mode = 'ok', looks = 0;
 const QUIET = { ok: true, waiting: 0, oldest: 0, failed: 0, tokenDays: 200 };
 let inquiries = QUIET; // what /inquiry says; null: not there
+let turn = null; // what /turn says; null: a server that says 'limit', which is nobody's fault
 const kept = new Map();
 async function relay(req, res) {
   const t = await body(req), url = new URL(req.url, 'http://x'), end = (code, text) => { res.statusCode = code; res.end(text); };
@@ -23,6 +24,7 @@ async function relay(req, res) {
   if (mode === 'silent') return;
   if (mode === 'down' || (mode === 'once' && looks === 1)) return end(502, 'bad gateway');
   if (url.pathname === '/inquiry') return inquiries ? end(200, JSON.stringify(inquiries)) : end(502, '');
+  if (url.pathname === '/turn') return turn === 404 ? end(404, '') : end(200, JSON.stringify(turn || { ok: false, why: 'limit' }));
   if (req.headers.origin !== 'null' && mode !== 'open') return end(403, 'This relay serves Pangmote only.');
   if (!ours) return end(404, 'Not found.');
   if (req.method === 'POST') { if (mode !== 'loses') kept.set(ours[1], t); return end(200, '{}'); }
@@ -83,10 +85,10 @@ async function github(req, res) {
   issues = [{ number: 7, title: 'The relay does not answer as it should', state: 'open', user: { login: 'somebody' } }];
   x = await run('down', '--issue');
   const made = issues[1];
-  check('down: one issue about the relay, assigned to the owner and naming them, and the job does not fail', x.code === 0 && issues.length === 3 && issues[2].title === 'Inquiries do not arrive as they should' && made.assignees[0] === 'o' && made.body.startsWith('@o\n') && /HTTP 502/.test(made.body), x.text);
+  check('down: one issue about the relay, assigned to the owner and naming them, and the job does not fail', x.code === 0 && issues.length === 4 && issues[2].title === 'Inquiries do not arrive as they should' && /TURN/.test(issues[3].title) && made.assignees[0] === 'o' && made.body.startsWith('@o\n') && /HTTP 502/.test(made.body), x.text);
   check('the token goes to GitHub only', x.calls.every((c) => c.auth === 'Bearer made-up') && !/made-up/.test(x.text));
   x = await run('down', '--issue');
-  check('still down: no second issue', x.code === 0 && issues.length === 3, x.text);
+  check('still down: no second issue', x.code === 0 && issues.length === 4, x.text);
   x = await run('ok', '--issue');
   check('back: said and closed', x.code === 0 && made.state === 'closed' && x.calls.some((c) => c.path.endsWith('/comments')), x.text);
   check('a person\'s issue of the same title is left alone', issues[0].state === 'open' && !x.calls.some((c) => /\/7(\/|$)/.test(c.path)));
@@ -108,6 +110,17 @@ async function github(req, res) {
   inquiries = QUIET;
   x = await run('ok', '--issue');
   check('... and the issue is closed once they do', stuck.state === 'closed' && issues.length === 1, x.text);
+  issues = [];
+  turn = { ok: false, why: 'month' };
+  x = await run('ok', '--issue');
+  const around = issues[0];
+  check('the fallback closed for the rest of the month: an issue of its own, which says that direct connections go on', issues.length === 1 && /TURN/.test(around.title) && /this month's traffic is used up/.test(around.body) && /are not affected/.test(around.body), x.text);
+  turn = { ok: true, ice: [{ urls: ['turn:127.0.0.1:1?transport=tcp'], username: 'made', credential: 'up' }] };
+  x = await run('ok');
+  check('a TURN server that does not answer is found', x.code === 1 && /turn:127\.0\.0\.1:1\?transport=tcp: /.test(x.text), x.text);
+  turn = null;
+  x = await run('ok', '--issue');
+  check('... and the issue is closed once it does', around.state === 'closed', x.text);
   issues = [];
   x = await run('down', '--issue', '--drill');
   const drill = issues[issues.length - 1];

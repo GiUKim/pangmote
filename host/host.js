@@ -67,7 +67,7 @@ function reportPage() {
   const s = session;
   if (s) {
     const h = s.lastHs || {};
-    L.push(`session: via ${s.route.kind}${s.route.relay === 'lan' ? ' (this network)' : ''}, ${s.connectedAt ? `connected ${Math.round((Date.now() - s.connectedAt) / 1000)} s` : 'not connected yet'}, connection ${s.pc ? s.pc.connectionState : '?'}, monitors ${s.sources ? s.sources.length : '?'}`);
+    L.push(`session: via ${s.route.kind}${s.route.relay === 'lan' ? ' (this network)' : ''}, ${s.connectedAt ? `connected ${Math.round((Date.now() - s.connectedAt) / 1000)} s` : 'not connected yet'}, connection ${s.pc ? s.pc.connectionState : '?'}, monitors ${s.sources ? s.sources.length : '?'}${s.turn ? `, fallback relay ${s.turn}${s.viaTurn ? ' and in use' : ''}` : ''}`);
     L.push(`  codec ${h.codec || '?'} (${s.codecFrom || '?'}), encoder ${h.enc || '?'}, capture ${s.native ? 'native' + (s.gpu ? ' on the graphics card' : '') : 'engine: ' + (s.capWhy || '?')}, RTT ${h.rtt != null ? h.rtt + ' ms' : '?'}, bitrate ${h.targetMbps != null ? h.targetMbps : '?'} of ${h.availMbps != null ? h.availMbps : '?'} Mbps`);
     if (h.mons) L.push('  per monitor: ' + Object.entries(h.mons).map(([i, m]) => `${+i + 1}: ${m.cap != null ? m.cap : '?'}->${m.enc} fps ${m.res} limit ${m.limit}`).join('; '));
   } else L.push('session: none');
@@ -141,7 +141,7 @@ let statusNow = null;
 function status(text, cls, ...args) { statusNow = [text, cls, args]; $('status').textContent = t(text, ...args); $('dot').className = 'dot ' + cls; }
 relabel.add(() => { if (statusNow) status(statusNow[0], statusNow[1], ...statusNow[2]); });
 // The numbers under it (every 2 s during a session, see the stats loop): numbers kept, words said again.
-const statsText = (x) => `${x.head} · ${x.relay ? t('TURN 중계') : t('P2P 직접')}${x.limit === 'cpu' ? ' · ' + t('제한: 이 PC 성능') : x.limit === 'bandwidth' ? ' · ' + t('제한: 네트워크') : ''}`;
+const statsText = (x) => `${x.head} · ${x.relay ? t('중계 서버 경유') : t('P2P 직접')}${x.limit === 'cpu' ? ' · ' + t('제한: 이 PC 성능') : x.limit === 'bandwidth' ? ' · ' + t('제한: 네트워크') : ''}`;
 relabel.add(() => { if (session && session.statsLine && $('stats').textContent) $('stats').textContent = statsText(session.statsLine); });
 // The status line while no session is on: waiting, unless the relay refuses what this host sends (relayLimit).
 function idle() {
@@ -642,6 +642,39 @@ function lanSeenSet(key, on) {
 }
 const now30 = (t) => Number(t) > 0 && Date.now() - Number(t) < LAN_SEEN_MS;
 const lanKeyOf = (hello, route) => (route.kind === 'device' ? 'dev:' + route.id : typeof hello.pk === 'string' && hello.pk ? 'pk:' + hello.pk.slice(-64) : '');
+// ---- the way around: two PCs that cannot reach each other directly (2026-12-24) ----------------------------------
+// The picture and the input go directly from one PC to the other. Some networks let no such connection in (a mobile
+// network and a company network, say, or one that lets no UDP out): then both PCs meet at the project's TURN server
+// (relay/turnserver.conf), which passes on what they sealed for each other. Only when a direct connection did not come
+// about: the client asks for it (hello.turn) in its next try, and at once the next time when it was needed the last time.
+// The host asks its relay for a name and password that last half an hour (GET <relay>/turn, relay/turn.py) and puts them
+// into its offer, which the client takes its servers from. A direct way found meanwhile is still preferred (ICE).
+// Never on this network's relay or for a host for its network only; `turn: 'off'` in config.json turns it off; a TURN server
+// of the person's own (iceServers) is always in the offer and takes its place.
+const TURN_WAIT = 3000, TURN_MBPS = 6; // the server passes 8 Mbps each way at most
+const TURN_WHY = new Set(['limit', 'day', 'month', 'down']);
+const TURN_URL = /^turns?:[A-Za-z0-9.-]{1,200}(:\d{1,5})?(\?transport=(udp|tcp))?$/;
+const isTurn = (s) => [].concat((s && s.urls) || []).some((u) => /^turns?:/i.test(String(u)));
+async function turnServers() {
+  if ((cfg.iceServers || []).some(isTurn)) return { ice: [], why: 'own' };
+  if (cfg.turn === 'off') return { ice: [], why: 'off' };
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), TURN_WAIT);
+  try {
+    const r = await fetch(`${cfg.server}/turn`, { signal: ctl.signal, cache: 'no-store', credentials: 'omit' });
+    const m = r.ok ? await r.json() : null;
+    if (!m || m.ok !== true) return { ice: [], why: m && TURN_WHY.has(m.why) ? m.why : 'none' };
+    const ice = (Array.isArray(m.ice) ? m.ice : []).slice(0, 2).map((s) => ({ urls: [].concat((s && s.urls) || []).filter((u) => TURN_URL.test(String(u))).slice(0, 4),
+      username: String((s && s.username) || '').slice(0, 200), credential: String((s && s.credential) || '').slice(0, 200) })).filter((s) => s.urls.length);
+    return ice.length ? { ice, why: 'on' } : { ice: [], why: 'none' };
+  } catch { return { ice: [], why: 'none' }; } finally { clearTimeout(timer); }
+}
+// Through the project's server the picture gets TURN_MBPS in all; until the first reading says which way it goes, a
+// session that has the server in its offer is taken to go through it.
+function viaTurn(s, on) {
+  if (s.turn !== 'on' || s.viaTurn === on) return;
+  s.viaTurn = on;
+  applyEncoding(s);
+}
 // Why the session is expected on the network: 'relay' (it came through this host's relay for it), 'seen', or ''.
 function lanPredict(hello, route) {
   if (route.relay === 'lan') return 'relay';
@@ -721,7 +754,8 @@ function encodingPlan(s) {
     return { scale, mbps: Math.max(1.5, cfg.mbpsPer1080p * (s.hq ? 3 : s.rateX || 1) * Math.pow(px / (1920 * 1080), 0.75)) };
   });
   const total = plan.reduce((a, p) => a + (p ? p.mbps : 0), 0);
-  if (total > cfg.maxTotalMbps) for (const p of plan) if (p) p.mbps *= cfg.maxTotalMbps / total;
+  const most = s.viaTurn ? Math.min(cfg.maxTotalMbps, TURN_MBPS) : cfg.maxTotalMbps;
+  if (total > most) for (const p of plan) if (p) p.mbps *= most / total;
   return plan;
 }
 
@@ -1246,6 +1280,7 @@ async function startSession(hello, route) {
   api.curtain.session(curtainWho(s)); // the privacy screen stays only for the session that turned it on, coming back
   log(t('접속 요청 수신 ({0}) — 화면 캡처 시작', whoText(s.who)) + (route.relay === 'lan' ? ' · ' + t('같은 망') : ''));
   status('연결 협상 중…', 'wait');
+  const around = hello.turn === 1 && route.relay !== 'lan' && !lanOnlyNow() ? turnServers() : null; // see "the way around"
   const sources = await (s.sourcesP = api.getSources());
   if (session !== s) return;
   if (!sources.length) { log(t('캡처할 모니터를 찾지 못했습니다')); teardown('모니터 없음', true); return; }
@@ -1254,6 +1289,15 @@ async function startSession(hello, route) {
   // two PCs reach each other by their addresses on the network, and nothing goes to the internet (a closed network has
   // none to reach, and gathering would only wait for it).
   s.ice = route.relay === 'lan' || lanOnlyNow() ? [] : cfg.iceServers;
+  if (around) {
+    const w = await around;
+    if (session !== s) return;
+    s.turn = w.why;
+    s.viaTurn = w.why === 'on';
+    s.ice = [...s.ice, ...w.ice];
+    if (w.why === 'on') log(t('두 PC가 직접 연결되지 않아 중계 서버를 거칠 수 있게 합니다 (내용은 암호화되어 서버가 볼 수 없습니다)'));
+    else note(`the fallback relay was asked for: ${w.why}`);
+  }
   const pc = (s.pc = new RTCPeerConnection({ iceServers: s.ice }));
   s.sources = sources;
   s.need = new Map(sources.map((_, i) => [i, { w: 0, h: 0 }])); // w,h 0 = full size
@@ -1374,7 +1418,7 @@ async function startSession(hello, route) {
     app: appHash,
     // `instance`: this start of the host, which a client app keeps in its live.json while it controls this PC (cycle.js).
     t: 'offer', sid: s.sid, ts: Date.now(), sdp: pc.localDescription.sdp, ice: s.ice, audio, codec: s.codec, cursorHidden: s.cursorHidden, os: cfg.hostOs, instance: cfg.instance,
-    nat: s.nat || undefined,
+    nat: s.nat || undefined, turn: s.turn || undefined, // turn: what became of the client's asking for the way around
     monitors: sources.map((src, i) => ({ idx: i, mid: mids[i], x: src.x, y: src.y, width: src.width, height: src.height, primary: src.primary, hdr: src.hdr || undefined })),
   });
   if (session !== s) return; // ended while the offer was being posted: no timers for it
@@ -1413,6 +1457,7 @@ async function startSession(hello, route) {
     const codec = codecId && rep.get(codecId) ? rep.get(codecId).mimeType.replace('video/', '') : '';
     const now = performance.now();
     if (stalled(s, encoded)) return; // the session is made anew (see stalled)
+    if (kind) viaTurn(s, kind === 'relay');
     lanFollowUp(s, rep, { softEnc: softEnc || /openh264/i.test(impl), cpu: limit === 'cpu' });
     // Host-side numbers for the client's diagnostics report.
     s.lastHs = { codec, from: s.codecFrom, enc: impl, availMbps: +(avail / 1e6).toFixed(1), targetMbps: +(target / 1e6).toFixed(1), rtt: rtt != null ? Math.round(rtt * 1000) : null, mons,
@@ -2052,7 +2097,7 @@ async function onMessage(m, route) {
     s.answered = true;
     s.peerNat = NATS.has(m.nat) ? m.nat : ''; // what the client's NAT does (signal.js natOf), for the log
     try {
-      await s.pc.setRemoteDescription({ type: 'answer', sdp: hintBitrate(m.sdp, Math.round(cfg.startBitrateMbps * 1000), Math.round(cfg.minBitrateMbps * 1000), Math.round(cfg.maxTotalMbps * 1000)) });
+      await s.pc.setRemoteDescription({ type: 'answer', sdp: hintBitrate(m.sdp, Math.round((s.viaTurn ? Math.min(cfg.startBitrateMbps, 3) : cfg.startBitrateMbps) * 1000), Math.round(cfg.minBitrateMbps * 1000), Math.round(cfg.maxTotalMbps * 1000)) });
       log(t('answer 수신 — 연결 수립 중'));
     } catch (e) {
       log(t('오류: {0}', e.message));

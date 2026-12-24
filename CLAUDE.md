@@ -2309,7 +2309,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-relay-watch.js`, `test-inquiry.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-relay-watch.js`, `test-turn.js`, `test-inquiry.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows self-test` (`test-assist.js`, `test-curtain.js --real --inject`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb), `Linux X11 packaged app` (`test-app.js --packaged`), `Android app` (the test APK, the bundle and lint; Gradle's downloads kept between runs with `actions/cache`) and the `performance
@@ -2464,6 +2464,8 @@ Run from `host/` with Electron's env var cleared.
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
 | `node release/test-signal.js` | The signaling channel (`host/signal.js`) in plain Node against a relay of its own that keeps long bodies as attachments as ntfy.sh does: chunks within 4096 bytes, the client page as one attachment and the receiver fetching only the relay's own file address, a relay that keeps no files, chunks of 3000 characters from older senders, a 429; and `natOf` on made-up candidates. A second |
 | `node release/test-relay-watch.js` | The relay's watch (`relay/watch.js`) in plain Node against a relay and a GitHub of its own: what counts as wrong, three looks before a word, one issue opened, none twice, closed when right again. A few seconds |
+| `node release/test-turn.js` | The way around for blocked networks, the server's side (`relay/turn.py`, `turn-guard.sh`, coturn with `turnserver.conf` where it is installed) on 127.0.0.1. Needs Python 3; half a minute |
+| `node relay/turncheck.js` | Asks the real relay for a TURN name and password and tries them as two PCs would: two places, a word from one to the other, no address outside |
 | `node release/test-inquiry.js` | The inquiries (`relay/inquiry.py`) against a GitHub of its own on 127.0.0.1: what is taken and turned away, the issue and its comments, GitHub away, a restart half way, the limits, no address kept anywhere; the app's side (`host/inquiry.js`); on Linux also the token script. Needs Python 3. Half a minute |
 | `node relay/watch.js` | Asks the real relay whether it does what Pangmote needs (a random word on a random topic, a website turned away, the certificate's days). `--issue` is for the workflow only |
 | `node relay/loadtest.js --bin=<folder with ntfy and caddy> --hosts=1000 --rate=10 --swap=800M` | A copy of the relay under load, held to the real server's size; Linux with systemd. Under a minute |
@@ -2495,7 +2497,7 @@ must then be given the new file). Run `npm run selftest` after either.
 |---|---|
 | `README.md`, `docs/img/*.svg` | The page people see first: download buttons, three steps, features and shortcuts as pictures and short tables; everything longer is folded into `<details>` under "자세히". Keep the top short; put new explanations into the folded part. The pictures are hand-written SVG (each with its own dark panel, so they read on a light and a dark page) |
 | `README.en.md`, `docs/img/*-en.svg` | The English README for people coming from abroad: shorter than the Korean one, and to be kept true with it |
-| `relay/` | The project's own relay: `setup.sh`, `server.yml`, `Caddyfile`, `restart.conf`, `journald.conf`; `watch.js` (with `.github/workflows/relay-watch.yml`) and `loadtest.js`; its README has what to do when it is down. The inquiries: `inquiry.py`, `inquiry.service`, `inquiry-token.sh` (run by the owner only), `inquiries-repo/` (what the private repository holds) |
+| `relay/` | The project's own relay: `setup.sh`, `server.yml`, `Caddyfile`, `restart.conf`, `journald.conf`; `watch.js` (with `.github/workflows/relay-watch.yml`) and `loadtest.js`; the TURN server (`turnserver.conf`, `turn.py`, `turn-guard.sh`, `turncheck.js`); its README has what to do when it is down. The inquiries: `inquiry.py`, `inquiry.service`, `inquiry-token.sh` (run by the owner only), `inquiries-repo/` (what the private repository holds) |
 | `host/inquiry.js`, `release/test-inquiry.js` | A problem report sent to the developer when the person presses the button (the host window; the client's page has its own `askPost`); the test of the whole service, plain Node with Python 3 |
 | `setup.ps1` | One-shot host setup and self-test |
 | `start-host.bat`, `local-test.bat` | Launchers for the real host and the local trial |
@@ -2724,6 +2726,29 @@ word; at most once in 5 s. The grace's timer is taken back when the connection r
 could end a later short faltering early). The Android app tells its WebView of a change of the phone's network
 (`watchNetwork` in `MainActivity`, `setNetworkAvailable`): a WebView does not say so by itself. Checked by the self-test
 with events acted out; not on a real phone going from Wi-Fi to mobile data.
+
+**The way around: TURN** (2026-12-24; the user's go-ahead for "직접 연결이 막힐 때 쓸 예비 중계"). The media is direct; where two
+networks let no such connection in, both PCs meet at the project's TURN server (coturn on the relay's machine;
+[relay/README.md](relay/README.md), "The way around", has the server's side and what it may cost).
+- Never on the first try: the client asks for it (`turn: 1` in the hello) when no connection came about after its answer
+  (`goAround` in the page: after `ANSWERED_MS`, or `NO_WAY_MS` (2.5 s) when both sides' NAT kinds leave no direct way, or on
+  ICE's `failed`), and at once the next time when it was needed the last time (`mr_turn`, by a hash of the host's topic, 30 days;
+  forgotten by a connection that ran directly). The host then fetches a name and password (`turnServers` in host.js: `GET
+  <server>/turn`, 3 s) and puts them into the offer's `ice`, from which the client has always taken its servers; `turn` in the
+  offer says what became of it (`on`, `own`, `off`, `limit`, `day`, `month`, `down`, `none`), for the client's `failText`.
+- Both PCs come to the server and it relays only between its own clients (`allowed-peer-ip` is its own address): so it is no open
+  relay, and needs no port range open. ICE still prefers a direct pair. Never through the relay for the network, for a
+  host for its network only (no STUN servers: `offerInfo.stun` false), with `turn: 'off'` in config.json, or beside a TURN server
+  in the person's `iceServers`.
+- The picture gets 6 Mbps in all on that way (`TURN_MBPS`, `s.viaTurn`: taken for granted until the first stats reading says
+  otherwise; the server passes 8 a session). The client says so in a toast once, and the bar shows "중계 서버 경유".
+- A name ends after half an hour; coturn lets a session already up go on (tried with coturn 4.6.1).
+- Seen end to end (2026-12-24): an Ubuntu 26.04 host whose firewall let no UDP through but DNS, a client on another PC, the real
+  relay: nothing 2.5 s after the first answer, the second try with `turn: 1` up 13.5 s after the first request, H.264, 46-49 fps,
+  130 ms round trip (Singapore), the toast and the bar's "중계 서버 경유" there. Not tried: two real blocked networks (a phone on
+  mobile data against an office PC), a network that lets only TCP 443 out (port 80 and UDP 3478 are what the server has; 443 is Caddy's).
+- Checks: `release/test-turn.js` (turn.py, the traffic guard, coturn itself with the relay's settings where installed: CI), the
+  self-test (with a made-up `/turn`), `relay/watch.js` twice an hour (as two PCs would use it: `relay/turncheck.js`).
 
 **Same network** (2026-11-30): the relay may be the host's own on its network (`host/lanrelay.js`, see "The host's own
 relay for its network" under Gotchas), with exactly the messages, topics and keys above. A loader learns its addresses

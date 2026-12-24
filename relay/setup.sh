@@ -58,21 +58,50 @@ systemctl daemon-reload
 systemctl enable pangmote-inquiry >/dev/null 2>&1
 systemctl restart pangmote-inquiry
 
+# The TURN server for two PCs that cannot reach each other directly (coturn, from Ubuntu's own packages; not started before
+# it has its settings), the program that hands out its names and passwords, and the guard of its traffic.
+if ! command -v turnserver >/dev/null; then
+  systemctl mask coturn >/dev/null 2>&1 || true
+  $APT update -q
+  $APT install -q --no-install-recommends coturn
+  systemctl unmask coturn >/dev/null 2>&1
+fi
+IP=$(ip -o route get 1.1.1.1 | sed -n 's/.* src \([^ ]*\).*/\1/p')
+install -d -m 700 /etc/pangmote-turn
+[ -s /etc/pangmote-turn/secret ] || (umask 077; openssl rand -hex 32 > /etc/pangmote-turn/secret)
+[ -f /etc/turnserver.conf.dist ] || cp /etc/turnserver.conf /etc/turnserver.conf.dist
+(umask 077; { sed "s/@IP@/$IP/g" turnserver.conf; echo "static-auth-secret=$(cat /etc/pangmote-turn/secret)"; } > /etc/turnserver.conf.new)
+chown root:turnserver /etc/turnserver.conf.new
+chmod 640 /etc/turnserver.conf.new
+mv /etc/turnserver.conf.new /etc/turnserver.conf
+install -d /etc/systemd/system/coturn.service.d
+install -m 644 coturn.conf /etc/systemd/system/coturn.service.d/90-pangmote.conf
+install -m 644 turn.py turn-guard.sh /usr/local/lib/pangmote/
+install -m 644 turn.service /etc/systemd/system/pangmote-turn.service
+install -m 644 turn-guard.service /etc/systemd/system/pangmote-turn-guard.service
+install -m 644 turn-guard.timer /etc/systemd/system/pangmote-turn-guard.timer
+systemctl daemon-reload
+systemctl enable coturn pangmote-turn pangmote-turn-guard.timer >/dev/null 2>&1
+
 # Caddy
 [ -f /etc/caddy/Caddyfile.dist ] || cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.dist
 install -m 644 Caddyfile /etc/caddy/Caddyfile
 caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile 2>&1 | tail -1
 systemctl reload caddy || systemctl restart caddy
+# After Caddy, which held port 80 before 2026-12-24.
+systemctl restart coturn pangmote-turn
+systemctl start pangmote-turn-guard.timer pangmote-turn-guard.service
 
 # The system log: a week.
 install -d /etc/systemd/journald.conf.d
 install -m 644 journald.conf /etc/systemd/journald.conf.d/90-pangmote.conf
 systemctl restart systemd-journald
 
-# Firewall on the machine too (the provider's cloud firewall is the first one): ssh, http, https.
+# Firewall on the machine too (the provider's cloud firewall is the first one): ssh, TURN over TCP, https, TURN over UDP.
 ufw allow 22/tcp >/dev/null
 ufw allow 80/tcp >/dev/null
 ufw allow 443/tcp >/dev/null
+ufw allow 3478/udp >/dev/null
 ufw --force enable >/dev/null
 
 # ssh: keys only, also for root.

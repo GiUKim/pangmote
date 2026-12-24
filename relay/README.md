@@ -10,7 +10,7 @@ own page. Since then the default relay (`DEFAULT_SERVER` in `host/build-client.j
 ## What runs there
 
 - A small virtual server (1 vCPU, 512 MB, Ubuntu 24.04, DigitalOcean Singapore), the provider's firewall letting in
-  TCP 22, 80 and 443 only, and ufw doing the same on the machine.
+  TCP 22, 80 and 443 only, and ufw on the machine those and UDP 3478.
 - **ntfy** from its own apt repository, on 127.0.0.1:2586 only: [server.yml](server.yml). No web app, no accounts,
   messages and attachments kept 3 hours, attachments up to 512 KB (the client page is about 100 KB; 20 MB stored and
   500 MB fetched a day per internet address: no file host), limits per internet address raised for offices with many
@@ -37,6 +37,32 @@ own page. Since then the default relay (`DEFAULT_SERVER` in `host/build-client.j
 
 [setup.sh](setup.sh) does all of it on a fresh server; run again, it puts this folder's files in place. ntfy and
 Caddy are not updated by themselves: `apt-get install --only-upgrade ntfy caddy` now and then, then the checks.
+
+## The way around: TURN
+
+The picture and the input go directly from one PC to the other. Where two networks let no such connection in, both PCs
+meet here instead (since 2026-12-24; Pangmote 0.22.0): **coturn** from Ubuntu's own packages, [turnserver.conf](turnserver.conf),
+on UDP 3478 and on TCP port 80, which networks that block UDP often let out. Everything that passes is sealed from PC to PC
+(DTLS), and nothing about who came is logged.
+
+- It is asked for only after a direct connection failed (`host/host.js`, "the way around"). The host fetches a name and
+  password from `https://relay.pangmote.com/turn`: [turn.py](turn.py), 30 an hour and 150 a day for one internet address,
+  600 an hour and 4000 a day in all. They end after half an hour; a session already up goes on.
+- **No open relay:** the only peer it lets a client talk to is this server's own address, i.e. another client's place on it. So
+  a name and password reach nothing on the internet and nothing on this machine. 8 Mbps for one session at most
+  (Pangmote itself sends the picture with 6), 300 places in all, 60% of the processor and 96 MB of memory at most, after ntfy and
+  Caddy.
+- **What it may cost:** the server's plan holds 500 GiB sent a month, more is $0.01 per GiB (DigitalOcean, December 2026). A
+  relayed session counts once: about 0.9 GiB an hour at 2 Mbps. [turn-guard.sh](turn-guard.sh) adds up what the server sends every two
+  minutes and closes the TURN server at 60 GiB a day or 400 GiB a month until the next day or month; direct connections and the relay
+  go on. `cat /var/lib/pangmote-turn-guard/usage` on the server: month, day, the counter, bytes this month, bytes today.
+- **Port 80** is the TURN server's, so Caddy gets its certificates by way of port 443 alone and redirects nothing.
+- **UDP** is faster than TCP and needs UDP 3478 open in the provider's cloud firewall as well as on the machine. Until it is,
+  `TURN_URLS` in [turn.service](turn.service) names only the TCP address; afterwards put
+  `turn:relay.pangmote.com:3478?transport=udp,` in front of it and run `setup.sh` again.
+
+`node relay/turncheck.js` asks for a name and password as a host does and tries them: two places, a word from one to the
+other, and no way to an address outside.
 
 ## Checks
 
@@ -69,7 +95,8 @@ issue marked as a drill and closes it half a minute later.
 `node relay/watch.js` does the same check from any PC and opens nothing.
 
 It also asks `/inquiry` whether the inquiries arrive (next section), and opens an issue of its own, "Inquiries do not
-arrive as they should", when they do not.
+arrive as they should", when they do not; and it tries the TURN server as two PCs would, with an issue of its own too (also
+when its share of the traffic is used up).
 
 ## Inquiries
 
@@ -110,8 +137,10 @@ connections on the same network. In this order:
 3. **It answers wrongly, or only ssh works:** `systemctl status ntfy caddy`, then `journalctl -u ntfy -u caddy -n 100`,
    `free -m` and `df -h`. `systemctl restart ntfy caddy` does no harm: hosts subscribe again by themselves.
 4. **The certificate:** `journalctl -u caddy | grep -i certificate`. Caddy renews it 30 days before its end and needs
-   ports 80 and 443 open for that.
+   port 443 open for that.
 5. **The server is lost:** a new one with `setup.sh` (see "Moving it"). Nothing on the old one is needed.
+6. **Only the TURN server:** `systemctl status coturn pangmote-turn pangmote-turn-guard.timer`, `cat /run/pangmote-turn-guard/state`
+   (`open`, `day`, `month` or `down`). Direct connections do not need it.
 
 ## How much it carries
 

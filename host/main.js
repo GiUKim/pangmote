@@ -86,6 +86,7 @@ const DEFAULTS = {
   // Add a TURN entry here if direct P2P is blocked, e.g.
   // { "urls": "turn:host:3478", "username": "...", "credential": "..." }
   iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }],
+  turn: 'auto',         // two PCs that cannot reach each other directly meet at the project's TURN server ('off': never)
   codec: 'auto',        // auto | AV1 | H264 | VP9 | VP8  (auto: AV1 on a PC with 8+ logical processors, else H264)
   mbpsPer1080p: 10,     // bitrate for a 1080p-sized picture; scales with the pixels actually sent
   maxTotalMbps: 60,     // cap across all monitors being viewed
@@ -1194,7 +1195,7 @@ function problemReport(page) {
   host.push(`remote session: ${sessionLive ? 'on now' : 'none'}${sessionEndedAt ? `, the last ended ${Math.round((Date.now() - sessionEndedAt) / 1000)} s ago` : ''}`);
   if (cfg) {
     const turn = (cfg.iceServers || []).some((s) => [].concat(s && s.urls).some((u) => /^turns?:/.test(String(u))));
-    host.push(`relay: ${cfg.server === DEFAULTS.server ? 'the default (relay.pangmote.com)' : 'another relay'}, TURN ${turn ? 'set' : 'none'}; same network: ${yn(cfg.lanRelay)}${cfg.lanRelay ? `, only ${yn(cfg.lanOnly)}, port ${lanPortOf()}, ${lan ? 'listening' : 'not listening' + (lanWhy ? ' (' + lanWhy + ')' : '')}` : ''}, mode ${cfg.lanMode}`);
+    host.push(`relay: ${cfg.server === DEFAULTS.server ? 'the default (relay.pangmote.com)' : 'another relay'}, TURN ${turn ? 'set' : 'none'}, the fallback relay ${cfg.turn === 'off' ? 'off' : 'allowed'}; same network: ${yn(cfg.lanRelay)}${cfg.lanRelay ? `, only ${yn(cfg.lanOnly)}, port ${lanPortOf()}, ${lan ? 'listening' : 'not listening' + (lanWhy ? ' (' + lanWhy + ')' : '')}` : ''}, mode ${cfg.lanMode}`);
     host.push(`codec ${cfg.codec}, capture ${cfg.capture}, ${cfg.mbpsPer1080p} Mbps per 1080p (at most ${cfg.maxTotalMbps}), ${cfg.maxFps} fps, refine ${cfg.refine}, keep-alive ${cfg.keepAlive} ms, sound ${yn(cfg.audio)}, clipboard ${yn(cfg.clipboard)}, hide cursor ${yn(cfg.hideHostCursor)}`);
     host.push(`new devices confirmed: ${yn(cfg.confirmNew)}, authenticator app: ${yn(savedCfg.otpEnc)}, devices registered: ${devices ? devices.list().length : '?'}${devices && devices.note() ? ' (' + devices.note() + ')' : ''}`);
     if (cfg.viewOnly) host.push('view-only: ' + cfg.viewOnly);

@@ -33,6 +33,8 @@ const relayDrop = { topic: '', skip: 0, n: 0, dropped: 0 };
 // message from an internet address that used up its day, and answer /v1/account (ntfy's, asked without an
 // account) with `account`, or 404 while that is null (a relay without accounts).
 const relayRefuse = { topics: new Set(), account: null, asked: 0 };
+// relayTurn: what GET /turn answers (relay/turn.py: a name and password for the TURN server), 404 while it is null.
+const relayTurn = { answer: null, asked: 0 };
 // As ntfy does, a body over 4096 bytes (or one sent with a file name, `f`) is kept as an attachment: subscribers get
 // `attachment.url` (GET /file/<id>.txt) and the message `m`, or ntfy's own words. relayCount: messages taken, by topic.
 const relayCount = new Map();
@@ -48,6 +50,10 @@ exports.startRelay = () => new Promise((resolve) => {
       const body = relayFiles.get(parts[1]);
       if (body === undefined) { res.writeHead(404, cors); res.end(); }
       else { res.writeHead(200, { ...cors, 'Content-Type': 'text/plain; charset=utf-8' }); res.end(body); }
+    } else if (req.method === 'GET' && parts.join('/') === 'turn') {
+      relayTurn.asked++;
+      if (!relayTurn.answer) { res.writeHead(404, cors); res.end(); }
+      else { res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); res.end(JSON.stringify(relayTurn.answer)); }
     } else if (req.method === 'GET' && parts.join('/') === 'v1/account') {
       relayRefuse.asked++;
       if (!relayRefuse.account) { res.writeHead(404, cors); res.end(); }
@@ -1795,6 +1801,53 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       const answer = await lose(topics.toHost, 1); // the second to the host: the request, then the answer
       check('a message lost on the relay does not end the connection: the client asks once more by itself and comes back (a lost offer, a lost answer)',
         offer.up && offer.dropped === 1 && offer.again === 1 && answer.up && answer.dropped === 1 && answer.again === 1, JSON.stringify({ offer, answer }));
+      // The way around (host.js, relay/turn.py): no connection after the answer (it is lost here), and the client's next
+      // try asks the host for the TURN server, whose name and password come in the offer. The direct way, which works
+      // here, is still the one taken: the picture's limit is lifted again and the next connection asks for nothing. With
+      // the server's month used up the client hears why, and connects directly all the same. (A made-up STUN server: a
+      // host without any is one for its own network only, which never asks.)
+      const hjs = (code) => hostWin.webContents.executeJavaScript(code);
+      await hjs("window.__ice = cfg.iceServers; cfg.iceServers = [{ urls: ['stun:127.0.0.1:9'] }]; 1");
+      const around = async (answer) => {
+        relayTurn.answer = answer; relayTurn.asked = 0;
+        const a0 = s.arounds || 0, r = await lose(topics.toHost, 1);
+        const at = await hjs('session ? { turn: session.turn, servers: session.ice.map((x) => String([].concat(x.urls)[0]).split(":")[0]).join(), via: !!session.viaTurn } : null');
+        let h = at, c = null;
+        for (let i = 0; i < 30; i++) {
+          c = await js('({ want: wantTurn, kept: turnId in turnSeen(), said: offerInfo.turn })'); h = await hjs('session ? { via: !!session.viaTurn } : null');
+          if (c && !c.want && h && !h.via) break;
+          await sleep(500);
+        }
+        return { up: r.up, again: r.again, arounds: (s.arounds || 0) - a0, asked: relayTurn.asked, turn: at && at.turn, servers: at && at.servers, via: h && h.via, ...c };
+      };
+      const open = await around({ ok: true, ttl: 1800, ice: [{ urls: ['turn:127.0.0.1:9?transport=tcp', 'javascript:1'], username: 'made', credential: 'up' }] });
+      const spent = await around({ ok: false, why: 'month' });
+      const rules = await hjs(`(async () => {
+        const was = cfg.turn, ice = cfg.iceServers, out = {};
+        cfg.turn = 'off'; out.off = (await turnServers()).why; cfg.turn = was;
+        cfg.iceServers = [...ice, { urls: 'turn:own.example' }]; out.own = (await turnServers()).why; cfg.iceServers = ice;
+        const plan = (via) => encodingPlan({ viaTurn: via, rateX: 1, need: new Map([[0, { w: 0, h: 0 }], [1, { w: 0, h: 0 }]]), sources: [{ width: 1920, height: 1080 }, { width: 1920, height: 1080 }] }).reduce((a, p) => a + p.mbps, 0);
+        out.direct = plan(false) > TURN_MBPS; out.around = plan(true) <= TURN_MBPS + 0.001;
+        return out; })()`).catch((e) => String(e.message || e));
+      relayTurn.answer = { ok: true, ice: [{ urls: ['https://x.example'] }] };
+      const odd = await hjs('turnServers().then((x) => x.why)');
+      relayTurn.answer = null;
+      const gone = await hjs('turnServers().then((x) => x.why)');
+      const page = await js(`(async () => {
+        const was = [turnId, wantTurn], out = {};
+        await turnFor('a topic'); out.fresh = wantTurn; turnKeep(true); wantTurn = false; await turnFor('a topic'); out.kept = wantTurn;
+        await turnFor('another'); out.other = wantTurn; await turnFor('a topic'); turnKeep(false); await turnFor('a topic'); out.forgot = !wantTurn;
+        [turnId, wantTurn] = was;
+        out.noWay = [noWay('none', 'cone'), noWay('cone', 'none'), noWay('symmetric', 'symmetric'), noWay('symmetric', 'cone'), noWay('', '')].map(Number).join('');
+        const f = (turn) => failText('symmetric', 'symmetric', turn), all = [f('on'), f('month'), f('none')];
+        out.texts = new Set(all).size === 3 && f('own') === all[0] && f('limit') === all[1] && f('') === all[2] && f('off') === all[2];
+        return out; })()`).catch((e) => String(e.message || e));
+      await hjs('cfg.iceServers = window.__ice; 1');
+      check('no direct connection: the next try asks for the way around (TURN), the host puts it into its offer, and a direct way that works after all is taken and nothing asked for the next time',
+        open.up && open.again === 0 && open.arounds === 1 && open.asked === 1 && open.turn === 'on' && open.servers === 'stun,turn' && !open.via && !open.want && !open.kept && open.said === 'on', JSON.stringify(open));
+      check('... with none to be had (the month is used up) the client hears why, and still connects directly', spent.up && spent.arounds === 1 && spent.turn === 'month' && spent.servers === 'stun' && spent.said === 'month' && !spent.want, JSON.stringify(spent));
+      check('... never against the setting or beside a TURN server of the person\'s own, no odd addresses taken, a smaller picture stream through it; remembered per host; each failure with its own text',
+        rules.off === 'off' && rules.own === 'own' && rules.direct && rules.around && odd === 'none' && gone === 'none' && !page.fresh && page.kept && !page.other && page.forgot && page.noWay === '11100' && page.texts, JSON.stringify({ rules, odd, gone, page }));
     }
     // The relay refusing what the host sends (HTTP 429: ntfy.sh's messages of the day used up from this internet
     // address, reported 2026-11-25): no client can connect then, and none can be told, so the host window says

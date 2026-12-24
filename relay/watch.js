@@ -5,7 +5,8 @@
 //   node relay/watch.js              says so and ends with 1 when something is wrong
 //   node relay/watch.js --issue      in GitHub Actions (.github/workflows/relay-watch.yml): opens an issue when it is
 //                                    wrong three times in a row, closes it when it is right again; never fails.
-//                                    The inquiries (inquiry.py) on the same server have an issue of their own
+//                                    The inquiries (inquiry.py) and the TURN server on the same machine have issues of
+//                                    their own
 //   --drill                          the issue says that it is only a trial of the alert (its own title, so that a real
 //                                    outage meanwhile opens its own); the workflow's `drill` runs it with a relay that is none
 //
@@ -13,12 +14,14 @@
 const https = require('https');
 const http = require('http');
 const crypto = require('crypto');
+const turncheck = require('./turncheck');
 
 const arg = (name, def) => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : def; };
 const RELAY = arg('relay', 'https://relay.pangmote.com');
 const DRILL = process.argv.includes('--drill');
 const TITLE = DRILL ? 'Drill: trying out the alert about the relay (nothing is wrong)' : 'The relay does not answer as it should';
 const TITLE_INQUIRY = 'Inquiries do not arrive as they should';
+const TITLE_TURN = 'The fallback for blocked networks (TURN) does not work as it should';
 const CERT_DAYS = 14; // Caddy renews a 90-day certificate 30 days before its end
 const TIMEOUT = Number(arg('timeout', 15000)), WAIT = Number(arg('wait', 40000));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,6 +75,20 @@ async function lookInquiry() {
   } catch (e) { return [`the inquiries do not answer (${e.code || e.message})`]; }
 }
 
+// The TURN server, tried as two PCs would use it: a name and password, a place each, a word from one to the other, and no
+// way to anywhere else.
+async function lookTurn() {
+  if (DRILL) return [];
+  try {
+    const got = await ask('GET', '/turn', 'null');
+    if (got.status !== 200) return [`no name and password are handed out (HTTP ${got.status})`];
+    const s = JSON.parse(got.text), wrong = [];
+    if (!s.ok) return s.why === 'limit' ? [] : [s.why === 'month' || s.why === 'day' ? `its share of this ${s.why}'s traffic is used up: it is closed until the next (relay/turn-guard.sh)` : `it does not run (${s.why})`];
+    for (const e of s.ice) for (const url of e.urls) for (const w of await turncheck.check(url, e.username, e.credential)) wrong.push(`${url}: ${w}`);
+    return wrong;
+  } catch (e) { return [`no name and password are handed out (${e.code || e.message})`]; }
+}
+
 // Three looks in a row: a restart for updates (some twenty seconds) or one lost packet is nothing to tell anybody.
 async function lookAgain(look) {
   let wrong = [];
@@ -100,6 +117,7 @@ async function tell(TITLE, wrong) {
     const i = await github('POST', '/issues', { title: TITLE, assignees: [owner], body:
       `@${owner}\n\n` + (DRILL ? '**시험입니다. 알림이 도착하는지 보려고 만든 이슈이고, 중계 서버는 정상입니다. / A drill: nothing is wrong.** 실제 장애라면 아래처럼 나옵니다.\n\n' : '')
       + (TITLE === TITLE_INQUIRY ? '문의 접수를 세 번 연달아 확인했지만 정상이 아니었습니다. 원격 접속에는 영향이 없습니다.\n\nInquiries were looked at three times in a row and were not right. Remote connections are not affected.\n\n'
+      : TITLE === TITLE_TURN ? '직접 연결이 막힌 PC들이 거쳐 가는 예비 중계(TURN)를 세 번 연달아 확인했지만 정상이 아니었습니다. 직접 연결되는 대부분의 접속에는 영향이 없습니다.\n\nThe fallback for PCs that cannot reach each other directly was tried three times in a row and was not right. Direct connections, nearly all of them, are not affected.\n\n'
       : `중계 서버를 세 번 연달아 확인했지만 정상이 아니었습니다. 이 상태가 이어지는 동안에는 새로 접속하지 못할 수 있습니다(이미 연결된 원격 화면과 같은 망 접속은 그대로입니다).\n\n`
       + `The relay was asked three times in a row and was not right. New connections may fail while this lasts (sessions already up and connections on the same network go on).\n\n`)
       + wrong.map((w) => `- ${w}`).join('\n') + '\n\nWhere to look: `relay/README.md`, "When it is down". This issue closes itself once all is right again.' });
@@ -112,9 +130,9 @@ async function tell(TITLE, wrong) {
 }
 
 (async () => {
-  const relay = await lookAgain(look), inquiry = await lookAgain(lookInquiry), wrong = [...relay, ...inquiry];
+  const relay = await lookAgain(look), inquiry = await lookAgain(lookInquiry), turn = await lookAgain(lookTurn), wrong = [...relay, ...inquiry, ...turn];
   if (!process.argv.includes('--issue')) process.exit(wrong.length ? 1 : 0);
   if (wrong.length) console.log(`::warning title=Relay::${wrong.join('; ')}`);
   await tell(TITLE, relay);
-  if (!DRILL) await tell(TITLE_INQUIRY, inquiry);
+  if (!DRILL) { await tell(TITLE_INQUIRY, inquiry); await tell(TITLE_TURN, turn); }
 })().catch((e) => { console.log(`::warning title=Relay watch::${e.message}`); process.exit(process.argv.includes('--issue') ? 0 : 1); });

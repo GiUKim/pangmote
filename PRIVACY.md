@@ -12,6 +12,7 @@ the Android app" below). The PC program has no ads.
 | Finding a direct path between your PCs | the STUN servers `stun.l.google.com` (Google) and `stun.cloudflare.com` (Cloudflare), or those set in `config.json` | when a connection is set up | the PCs' IP addresses |
 | The same handshake on a network without the internet, when "Connect on the same network" is on in the host window (off by default) | the host itself: it listens on TCP port 7264 (`lanPort`) for PCs of its own network and passes only the messages of its own access key, devices and one-time codes, still encrypted; such a connection uses no STUN server | while the host runs with it on | the client PCs of the network that connect, and nothing else |
 | The screen, sound, input, clipboard, files, and the client's connection measurements | directly between your PCs (WebRTC, encrypted end to end) | during a connection | nobody but your PCs (a TURN server you add yourself would relay the encrypted stream) |
+| The same, only when your PCs cannot reach each other directly (from version 0.22.0; `turn: 'off'` in the host's `config.json` turns it off) | through a server this project runs, on the same machine as the relay (`relay.pangmote.com`, a TURN server; at DigitalOcean, Singapore), still encrypted from PC to PC | from the second try of a connection whose first, direct one failed; at once when it was needed the last time | the PCs' IP addresses, the times and how much was sent; never the screen, sound, input, clipboard or files, which it cannot decrypt |
 | Updates of the installed app | this repository's releases on GitHub (`github.com`) | 20 seconds after the app starts and every 6 hours | GitHub sees the PC's IP address and that it asked for the latest version |
 | A question or problem report you send to the developer yourself (the program: "Send to the developer" under a problem report; the home page: the form under its questions) | `relay.pangmote.com`, which passes it on to a private repository on GitHub that only the developer can open | only when you press the button; nothing is sent before | what you wrote, your e-mail address if you gave one and, from the program, the problem report as it was shown to you with the version, the system and the language |
 | A banner ad under the Android app's list of PCs (not in the PC program, never while a PC is open) | Google AdMob, through the Google Mobile Ads SDK in the app; in the EEA, the UK and Switzerland first Google's consent form (User Messaging Platform) | while the app's list of PCs is on screen | Google: the phone's IP address (an approximate location), the advertising ID, the app set ID and other device identifiers, device and app information, how the ad was shown and tapped, and diagnostics of the ad software; never a PC's screen, sound, input, clipboard or files, nor the list of PCs or any key or token |
@@ -23,6 +24,11 @@ the Android app" below). The PC program has no ads.
   only in memory, to limit how much one address may send (20 000 messages a day). It keeps no access log; its error
   log, which may name an address, is kept 7 days. It takes nothing from a web page of another site (only from
   Pangmote's own pages). How it is set up: [relay/](relay/).
+- **When your PCs cannot reach each other directly** (some company and mobile networks), both connect to this project's TURN
+  server and it passes on what they encrypted for each other. The host asks the relay for a name and password for it that
+  last half an hour and say nothing about you. The server keeps no log of who used it; how many times an address asked is
+  kept in memory only, for up to a day, and the total traffic of the server is counted to stay within its plan. The
+  client says so when a connection goes that way.
 - **Questions to the developer:** a problem report is made on your PC, leaves out the access key, device tokens, one-time
   codes, the PC's and your account's name and most of every internet address, and is shown to you in full first; it is
   sent only when you press the button, and only what was shown. All of it is used to find the problem and to answer you,
@@ -95,6 +101,7 @@ Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, �
 | 두 PC가 직접 연결할 길 찾기 | STUN 서버 `stun.l.google.com`(Google), `stun.cloudflare.com`(Cloudflare) 또는 `config.json`에 정한 서버 | 연결을 맺을 때 | PC의 IP 주소 |
 | 인터넷 없는 망에서의 같은 연결 절차 (호스트 창에서 "같은 망에서 접속"을 켰을 때. 기본은 꺼짐) | 호스트 자신: 같은 망의 PC를 위해 TCP 포트 7264(`lanPort`)를 열고, 자기 접속 키·기기·1회용 코드의 메시지만 암호화된 그대로 전달합니다. 이렇게 맺은 연결은 STUN 서버를 쓰지 않습니다 | 이 기능을 켠 호스트가 실행 중일 때 | 접속하는 같은 망의 클라이언트 PC만 |
 | 화면, 소리, 입력, 클립보드, 파일, 클라이언트의 연결 측정값 | 두 PC 사이에 직접 (WebRTC, 종단간 암호화) | 연결 중 | 두 PC 외에는 아무도 볼 수 없습니다 (직접 추가한 TURN 서버는 암호화된 흐름을 전달만 합니다) |
+| 위와 같은 것. 두 PC가 직접 연결되지 못할 때만 (0.22.0부터. 호스트 `config.json`의 `turn: 'off'`로 끕니다) | 이 프로젝트가 운영하는 서버(중계 서버와 같은 기계 `relay.pangmote.com`의 TURN 서버. DigitalOcean 싱가포르)를 거쳐, 두 PC 사이의 암호화는 그대로 | 직접 연결을 시도해 실패한 뒤 두 번째 시도부터. 지난번에 필요했다면 처음부터 | PC의 IP 주소, 시각, 주고받은 양. 화면, 소리, 입력, 클립보드, 파일은 암호를 풀 수 없어 보이지 않습니다 |
 | 설치된 앱의 업데이트 확인 | 이 저장소의 GitHub 릴리스 (`github.com`) | 앱 시작 20초 뒤와 6시간마다 | GitHub에 PC의 IP 주소와 최신 버전을 물었다는 사실 |
 | 사용자가 직접 개발자에게 보내는 문의나 문제 보고서 (프로그램: 문제 보고서의 "개발자에게 보내기", 홈페이지: 자주 묻는 질문 아래의 문의 칸) | `relay.pangmote.com`. 받은 것을 개발자만 볼 수 있는 GitHub 비공개 저장소로 전달합니다 | 버튼을 누를 때만. 그 전에는 아무것도 보내지 않습니다 | 적은 내용, 적었다면 이메일 주소. 프로그램에서 보내면 화면에 보인 그대로의 문제 보고서와 버전, 운영체제, 언어 |
 | 안드로이드 앱 PC 목록 화면 아래의 배너 광고 (PC 프로그램에는 없음. PC를 연 동안에는 나오지 않음) | 앱 안의 Google 모바일 광고 SDK를 통해 Google AdMob. 유럽경제지역(EEA)·영국·스위스에서는 먼저 Google의 동의 양식(User Messaging Platform) | 앱의 PC 목록 화면이 떠 있는 동안 | Google에: 휴대폰의 IP 주소(대략적인 위치), 광고 ID, 앱 세트 ID 등 기기 식별자, 기기와 앱 정보, 광고가 보이고 눌린 기록, 광고 소프트웨어의 진단 정보. PC의 화면, 소리, 입력, 클립보드, 파일, PC 목록, 키나 토큰은 절대 아닙니다 |
@@ -104,6 +111,10 @@ Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, �
 - **중계 서버 `relay.pangmote.com`**은 암호화된 메시지와 파일을 최대 3시간 보관하고, 인터넷 주소는 주소 하나가 보낼 수 있는 양을
   제한하려고(하루 메시지 20,000개) 메모리에만 둡니다. 접속 기록은 남기지 않습니다. 주소가 적힐 수 있는 오류 기록은 7일 보관합니다.
   다른 사이트의 웹 페이지에서 오는 요청은 받지 않습니다(Pangmote 자신의 페이지만). 구성: [relay/](relay/).
+- **두 PC가 직접 연결되지 못할 때**(일부 회사망과 모바일망): 두 PC가 모두 이 프로젝트의 TURN 서버에 접속하고, 서버는 서로에게
+  암호화해 보낸 것을 전달만 합니다. 호스트가 중계 서버에서 30분 동안만 쓰는 이름과 암호를 받아 오며, 거기에 사용자에 대한 정보는
+  없습니다. 누가 썼는지 기록을 남기지 않습니다. 주소 하나가 몇 번 요청했는지는 메모리에만 최대 하루 두고, 서버의 전체 전송량은
+  요금제 한도를 지키려고 셉니다. 이렇게 연결되면 조종 화면에 알려 줍니다.
 - **개발자에게 보내는 문의:** 문제 보고서는 사용자의 PC에서 만들어지며 접속 키, 기기 토큰, 1회용 코드, PC와 계정의 이름, 인터넷 주소의
   대부분을 뺍니다. 먼저 전체를 화면에 보여 주고, 버튼을 눌렀을 때 보인 그대로만 보냅니다. 문제를 찾고 답하는 데만 쓰고 공개하지
   않습니다. 확인된 버그는 개발자가 새로 쓴 글로 공개 이슈가 될 수 있습니다. 서버는 받은 것을 보통 몇 초 안에 GitHub(미국)로 전달하고

@@ -1,4 +1,6 @@
 {
+	# Port 80 is the TURN server's (turnserver.conf): no redirects from there, and certificates by way of 443 alone.
+	auto_https disable_redirects
 	servers {
 		# The cloud firewall lets TCP in only: no HTTP/3.
 		protocols h1 h2
@@ -6,6 +8,12 @@
 }
 
 relay.pangmote.com {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+
 	# Pangmote's pages are local files (Origin "null", or "file://" in some engines) or the
 	# Android app's own origin. A page of any other website gets nothing: no relay for
 	# phishing pages, the abuse that made ntfy.sh refuse web pages on 2026-12-16.
@@ -49,6 +57,20 @@ relay.pangmote.com {
 				keepalive off
 				dial_timeout 3s
 				response_header_timeout 60s
+			}
+		}
+	}
+
+	# A short-lived name and password for the TURN server (turn.py), asked for by a host whose two PCs cannot reach each
+	# other directly.
+	handle /turn {
+		respond @foreign "This relay serves Pangmote only." 403
+		reverse_proxy 127.0.0.1:2591 {
+			header_up X-Forwarded-For {remote_host}
+			transport http {
+				keepalive off
+				dial_timeout 3s
+				response_header_timeout 6s
 			}
 		}
 	}

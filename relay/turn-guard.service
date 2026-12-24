@@ -1,0 +1,5 @@
+[Unit]
+Description=Pangmote TURN traffic guard
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/lib/pangmote/turn-guard.sh

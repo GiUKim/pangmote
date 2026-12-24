@@ -1,0 +1,54 @@
+# Hands out the TURN server's short-lived names and passwords (turn.py) on the relay's server. setup.sh installs it.
+[Unit]
+Description=Pangmote TURN credentials
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/pangmote/turn.py
+DynamicUser=yes
+LoadCredential=secret:/etc/pangmote-turn/secret
+# UDP first (faster), then TCP on port 80, which networks that block UDP often let out. turn:...:3478 needs UDP 3478
+# open in the provider's cloud firewall too: until it is, only the second is handed out (setup.sh, TURN_UDP).
+Environment=TURN_URLS=turn:relay.pangmote.com:80?transport=tcp
+Restart=always
+RestartSec=5
+
+# The relay comes first.
+MemoryHigh=32M
+MemoryMax=48M
+TasksMax=24
+CPUWeight=20
+Nice=10
+OOMScoreAdjust=700
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
