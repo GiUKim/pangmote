@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <sub>⊞ Windows 10 · 11 (64비트) &nbsp;|&nbsp; 🐧 Linux X11 세션 · GNOME Wayland (Ubuntu 22.04 · 24.04) &nbsp;|&nbsp; 📱 <a href="https://play.google.com/store/apps/details?id=kr.pangmote.app">Android 앱 (Google Play)</a> &nbsp;|&nbsp; 🍎 macOS용은 아직 없습니다 &nbsp;|&nbsp; <a href="https://github.com/GiUKim/pangmote/releases">모든 버전</a></sub>
+  <sub>⊞ Windows 10 · 11 (64비트) &nbsp;|&nbsp; 🐧 Linux X11 세션 · GNOME Wayland (Ubuntu 22.04 · 24.04 · 26.04) &nbsp;|&nbsp; 📱 <a href="https://play.google.com/store/apps/details?id=kr.pangmote.app">Android 앱 (Google Play)</a> &nbsp;|&nbsp; 🍎 macOS용은 아직 없습니다 &nbsp;|&nbsp; <a href="https://github.com/GiUKim/pangmote/releases">모든 버전</a></sub>
 </p>
 
 <p align="center">
@@ -62,7 +62,7 @@ sudo chown root:root ~/Pangmote/chrome-sandbox && sudo chmod 4755 ~/Pangmote/chr
 
 | | 할 일 | 방법 |
 |:-:|---|---|
-| 1️⃣ | **두 PC에 설치** | 내려받아 **압축을 먼저 모두 풀고** 실행합니다. Windows `Pangmote.exe` · Linux `./pangmote.sh` |
+| 1️⃣ | **두 PC에 설치** | 내려받아 **압축을 먼저 모두 풀고** 실행합니다. Windows `Pangmote.exe` · Linux `Start-Pangmote` |
 | 2️⃣ | **호스트에서 키 복사** | 조종받을 PC에서 시작 화면의 `이 PC 공유` → 창의 `키 복사` → 비밀번호 관리자에 보관 |
 | 3️⃣ | **클라이언트에서 접속** | 내가 앉은 PC에서 시작 화면의 `다른 PC에 접속` → `＋ PC 추가`에 키 붙여넣기 → `추가하고 접속` |
 
@@ -297,7 +297,7 @@ Chrome 원격 데스크톱과 같은 기술(WebRTC)을 쓰되, **멀티 모니�
 | 운영체제 | 받는 파일 | 실행 |
 |---|---|---|
 | Windows 10/11 (64비트) | `Pangmote-Windows-x64.zip` | 원하는 곳에 풀고 `Pangmote.exe` 실행 |
-| Linux (X11 세션 · GNOME Wayland, Ubuntu 22.04·24.04에서 시험) | `Pangmote-Linux-x64.tar.gz` | 원하는 곳에 풀고 `./pangmote.sh` 실행 |
+| Linux (X11 세션 · GNOME Wayland, Ubuntu 22.04·24.04·26.04에서 시험) | `Pangmote-Linux-x64.tar.gz` | 원하는 곳에 풀고 `Start-Pangmote`를 더블클릭 (터미널에서는 `./pangmote.sh`). Ubuntu 23.10 이후에서는 처음 한 번 PC 비밀번호를 묻습니다 |
 | macOS | 아직 없습니다 | Apple 개발자 서명이 있어야 실행할 수 있어 만들지 못했습니다 |
 
 1. 실행하면 시작 화면의 큰 버튼 두 개 중 **이 PC 공유**(호스트: 이 PC를 원격으로 조종받기)나 **다른 PC에 접속**(클라이언트)을 고릅니다. "바로가기 만들기"를 켜 두면 시작 메뉴의 `Pangmote` 폴더에 `Pangmote` 바로가기(Linux는 앱 메뉴에 `Pangmote`)가 생기고, 다음부터는 그것을 누르면 시작 화면이 뜹니다. 둘 다 쓰려면 한 번 더 실행해 다른 쪽을 고르면 됩니다. 0.5.x 이하로 설치한 앱의 바로가기 두 개(호스트, 클라이언트)는 업데이트되면 `Pangmote` 하나로 바뀝니다(0.9.x까지의 `MyRemote` 바로가기도). 다만 `MyRemote.exe`를 직접 실행했을 때 뜨는 첫 창은 설치 묶음(앱 바탕)에 들어 있어 업데이트로 바뀌지 않으므로, 그런 앱에서는 예전 선택 창("호스트 시작 / 클라이언트 시작")이 뜹니다. 시작 메뉴의 `Pangmote`를 쓰거나, 앱을 모두 끈 뒤(트레이 → 종료) 새 묶음을 같은 폴더에 덮어 풀면 시작 화면이 뜹니다.
@@ -743,7 +743,9 @@ powershell -ExecutionPolicy Bypass -File setup.ps1 -SkipSelfTest
 
 ### Linux
 
-호스트와 클라이언트 앱은 Linux의 **X11 세션**과 **GNOME의 Wayland 세션**(Ubuntu의 기본 세션)에서 동작합니다(Ubuntu 22.04와 24.04 대상).
+호스트와 클라이언트 앱은 Linux의 **X11 세션**과 **GNOME의 Wayland 세션**(Ubuntu의 기본 세션)에서 동작합니다(Ubuntu 22.04, 24.04, 26.04 대상).
+
+- **Ubuntu 26.04(GNOME 50)에는 X11 세션이 없습니다.** 그래서 아래 GNOME Wayland의 제한이 그대로 적용됩니다. 기본 설정에서는 5분 동안 쓰지 않으면 화면이 잠기고, 잠긴 동안에는 접속할 수 없으니 호스트로 쓰려면 설정 → 개인 정보 보호 및 보안 → 화면 잠금에서 자동 화면 잠금을 끄세요.
 
 - **GNOME의 Wayland 세션**에서는 GNOME 자체의 원격 데스크톱 기능으로 화면을 보내고 입력합니다. 묻는 창은 뜨지 않고, 원격 접속 중에는 화면 오른쪽 위에 화면 공유 표시가 뜹니다. 아직 화면·마우스·키보드만 됩니다(클립보드, 파일 끌어 놓기, 소리, 원래 커서 모양은 X11 세션에서). 다른 데스크톱(KDE 등)의 Wayland 세션은 지원하지 않습니다: 로그인 화면 오른쪽 아래 톱니바퀴에서 X11 세션을 고르세요.
 - **macOS는 아직 지원하지 않습니다.** 입력 처리가 없어 호스트가 보기 전용으로만 뜨며, 그마저 시험해 보지 않았습니다.

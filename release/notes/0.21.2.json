@@ -1,0 +1,16 @@
+{
+  "ko": [
+    "Ubuntu 23.10 이상(24.04, 26.04)에서 내려받은 앱이 시작되지 않던 문제를 고쳤습니다. 푼 폴더의 Start-Pangmote를 더블클릭하면 되고, 처음 한 번 PC 비밀번호를 묻습니다",
+    "새로 내려받은 Windows PC에서 잠금 화면 기능을 켜면 '취소됨'으로 끝나던 문제를 고쳤습니다",
+    "두 PC의 시계가 5분 넘게 다르면 접속이 안 되는 이유를 화면에 알려 줍니다. 전에는 키가 틀렸을 수 있다고만 나왔습니다",
+    "Windows용 압축 파일에 '먼저 압축을 푸세요' 안내를 넣었습니다. 압축 파일 안에서 바로 실행하면 아무 창도 뜨지 않습니다",
+    "앱의 실행 틀이 바뀌어, 원격 접속이 없을 때 새 설치 묶음(약 140MB)을 한 번 받아 바꿉니다"
+  ],
+  "en": [
+    "The downloaded app starts on Ubuntu 23.10 and later (24.04, 26.04) again. Double-click Start-Pangmote in the extracted folder; it asks for the PC's password once",
+    "Turning on lock screen support no longer ends as 'cancelled' on a freshly downloaded copy on Windows",
+    "When the clocks of the two PCs are more than 5 minutes apart, the connection screen now says so. Before, it only said the key might be wrong",
+    "The Windows zip carries a note to extract everything first. Run from inside the zip, no window appears",
+    "The app's own shell changed: it fetches a new package (about 140 MB) once, while no remote session is on"
+  ]
+}

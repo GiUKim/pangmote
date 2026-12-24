@@ -39,11 +39,13 @@ WebRTC. A small relay only introduces the two PCs to each other, and it cannot r
 | **Any PC with Chrome or Edge** | No | One HTML file, nothing to install |
 | **macOS** | No | Browser only, not tested |
 
-Linux is tested on Ubuntu 22.04 and 24.04.
+Linux is tested on Ubuntu 22.04, 24.04 and 26.04. Under GNOME on Wayland (the only session of Ubuntu 26.04) the screen, the
+mouse and the keyboard work so far, and the PC cannot be reached while its screen is locked: turn off the automatic screen
+lock there.
 
 ## Getting started
 
-1. **Install it on both PCs.** Download, **extract everything**, and run `Pangmote.exe` on Windows or `./pangmote.sh` on Linux. It is the
+1. **Install it on both PCs.** Download, **extract everything**, and run `Pangmote.exe` on Windows or `Start-Pangmote` on Linux. It is the
    same app on both.
 2. **On the PC you want to control,** choose **Share this PC**, press **Copy key**, and keep the key in a password manager.
 3. **On the PC in front of you,** choose **Connect to another PC**, press **Add PC**, paste the key, and press
