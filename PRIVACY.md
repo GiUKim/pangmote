@@ -1,8 +1,9 @@
 # Privacy policy
 
 Pangmote (called My Remote up to version 0.9.x) collects no usage data, analytics, crash reports or anything else about you. The one server this project runs is
-the relay below, which passes encrypted messages and keeps no record of who sent them; it also takes the questions you
-choose to send to the developer (see "Questions to the developer"). The program connects to other systems only for what it does. One exception, in the Android app only: its list of PCs shows a Google AdMob banner ad,
+the relay below, which passes encrypted messages and keeps no record of who sent them. Only when two PCs cannot reach each
+other directly, the encrypted screen, sound and input pass through it too, which it cannot read (from version 0.22.0). It
+also takes the questions you choose to send to the developer (see "Questions to the developer"). The program connects to other systems only for what it does. One exception, in the Android app only: its list of PCs shows a Google AdMob banner ad,
 and Google's ad software in the app processes data about the phone for it, under Google's privacy policy (see "Ads in
 the Android app" below). The PC program has no ads.
 
@@ -50,11 +51,15 @@ the Android app" below). The PC program has no ads.
 - **Privacy mode (Windows hosts):** while it covers the host's monitors, the program watches the host PC's mouse,
   keyboard, touchpad, touch screen and pen only for whether one is used, to uncover them at once. Which key or what was
   typed is not read; the host's own log notes the kind of device that lifted it. Nothing of it is sent anywhere.
+- **Unlocking a Linux host with GNOME on Wayland** (from version 0.22.0): while its screen is locked, the client asks for the
+  password you sign in to that PC with. It goes only over the encrypted connection between the two devices, that PC's own
+  system checks it, and it is kept nowhere and written to no log. The host's access log notes that somebody tried and
+  whether it worked.
 - **Adding a phone with a QR code:** the code the host window shows is a link to `giukim.github.io` (GitHub Pages) with a
   one-time code after `#`. The Pangmote app reads it without opening the link; opened in a browser, the phone asks
   GitHub for that page (GitHub sees its IP address), and the part after `#` is never sent there.
 - **The Android app** (Pangmote for Android, `kr.pangmote.app`: a phone that controls your PCs) connects to the same relay,
-  STUN servers and PCs as above, and, for its banner ad, to Google (next item). The **camera** is used only while its QR scanner is open, to read the
+  STUN servers and PCs as above (and, where no direct connection is possible, the same TURN server), and, for its banner ad, to Google (next item). The **camera** is used only while its QR scanner is open, to read the
   code of a host window; pictures are neither kept nor sent. **On the phone** stay the list of PCs (the names you gave
   them, what system they run, when you last connected) and each PC's device token, the token encrypted with a key of the
   phone's Android Keystore; neither is backed up or moved to another phone, and an access key you type is not stored. The
@@ -89,7 +94,8 @@ or [open an issue](https://github.com/GiUKim/pangmote/issues).
 ## 개인정보 처리 방침
 
 Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, 오류 보고 등 사용자에 대한 어떤 정보도 모으지 않습니다. 이 프로젝트가 운영하는 서버는
-아래의 중계 서버 하나뿐이며, 암호화된 메시지를 전달할 뿐 누가 보냈는지 기록하지 않습니다. 사용자가 직접 보내는 문의도 이 서버가
+아래의 중계 서버 하나뿐이며, 암호화된 메시지를 전달할 뿐 누가 보냈는지 기록하지 않습니다. 두 PC가 직접 연결되지 못할 때만
+암호화된 화면, 소리, 입력도 이 서버를 거치며, 서버는 그 내용을 볼 수 없습니다(0.22.0부터). 사용자가 직접 보내는 문의도 이 서버가
 받습니다(아래 "개발자에게 보내는 문의"). 프로그램은 하는 일에 필요한 곳에만
 접속합니다. 예외는 안드로이드 앱 하나입니다: 앱의 PC 목록 화면에 Google AdMob 배너 광고가 나오고, 이를 위해 앱 안의 Google 광고
 소프트웨어가 Google의 개인정보처리방침에 따라 휴대폰에 대한 데이터를 처리합니다(아래 "안드로이드 앱의 광고"). PC 프로그램에는 광고가
@@ -131,10 +137,13 @@ Pangmote(0.9.x까지의 이름은 My Remote)는 사용 기록, 분석 정보, �
 - **프라이버시 보호(Windows 호스트):** 호스트의 모니터를 가리는 동안 그 PC의 마우스, 키보드, 터치패드, 터치스크린, 펜이 쓰였는지만
   살펴 바로 풉니다. 어떤 키를 눌렀는지, 무엇을 입력했는지는 읽지 않으며, 호스트 자체 기록에 무슨 장치로 풀렸는지만 적습니다.
   어디로도 보내지 않습니다.
+- **GNOME Wayland를 쓰는 Linux 호스트의 잠금 풀기**(0.22.0부터): 호스트의 화면이 잠겨 있으면 클라이언트가 그 PC에 로그인할 때 쓰는
+  비밀번호를 묻습니다. 비밀번호는 두 기기 사이의 암호화된 연결로만 가고, 그 PC의 시스템이 확인합니다. 어디에도 저장하지 않고
+  기록에도 남기지 않습니다. 호스트의 접속 기록에는 시도가 있었고 맞았는지만 적습니다.
 - **QR 코드로 휴대폰 추가:** 호스트 창의 QR은 `giukim.github.io`(GitHub Pages) 주소에 `#` 뒤로 1회용 코드를 붙인 링크입니다.
   Pangmote 앱은 링크를 열지 않고 읽기만 합니다. 브라우저로 열면 휴대폰이 GitHub에 그 페이지를 요청하고(GitHub에는 IP 주소가
   보임), `#` 뒤의 코드는 보내지 않습니다.
-- **안드로이드 앱**(Pangmote for Android, `kr.pangmote.app`: PC를 조종하는 휴대폰)은 위와 같은 중계 서버, STUN 서버, PC와,
+- **안드로이드 앱**(Pangmote for Android, `kr.pangmote.app`: PC를 조종하는 휴대폰)은 위와 같은 중계 서버, STUN 서버, PC와(직접 연결되지 못할 때는 같은 TURN 서버와도),
   배너 광고를 위해 Google(다음 항목)에 접속합니다. **카메라**는 QR 읽기 화면이 열려 있는 동안 호스트 창의 코드를 읽는 데만 쓰고, 영상은 저장하거나 보내지 않습니다.
   **휴대폰 안에만 남는 것:** PC 목록(붙인 이름, PC의 운영체제, 마지막 접속 시각)과 PC마다의 기기 토큰. 토큰은 휴대폰의
   Android Keystore 키로 암호화하고, 둘 다 백업하거나 다른 휴대폰으로 옮기지 않습니다. 입력한 접속 키는 저장하지 않습니다. 앱이

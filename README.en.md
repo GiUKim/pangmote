@@ -34,14 +34,14 @@ WebRTC. A small relay only introduces the two PCs to each other, and it cannot r
 |---|---|---|
 | **Windows 10 / 11**, 64-bit | Yes | Yes |
 | **Linux**, X11 session | Yes | Yes |
-| **Linux**, GNOME on Wayland | Screen, mouse and keyboard only so far | Not tested separately |
+| **Linux**, GNOME on Wayland | Yes, without sound so far | Not tested separately |
 | **Android** | No | [App](https://play.google.com/store/apps/details?id=kr.pangmote.app) |
 | **Any PC with Chrome or Edge** | No | One HTML file, nothing to install |
 | **macOS** | No | Browser only, not tested |
 
-Linux is tested on Ubuntu 22.04, 24.04 and 26.04. Under GNOME on Wayland (the only session of Ubuntu 26.04) the screen, the
-mouse and the keyboard work so far, and the PC cannot be reached while its screen is locked: turn off the automatic screen
-lock there.
+Linux is tested on Ubuntu 22.04, 24.04 and 26.04. Under GNOME on Wayland (the only session of Ubuntu 26.04) sound does not
+work yet, and files dropped onto the remote screen go onto its clipboard, so paste them with Ctrl+V. When that screen
+is locked, Pangmote asks you for that PC's password and unlocks it.
 
 ## Getting started
 
@@ -168,8 +168,10 @@ The Android app shows one ad banner under its list of PCs, never while a PC is o
   (on by default in a new install). If a key may have leaked, press **Generate new key** and delete the registered devices.
 - **No independent security audit.** One person makes this. The code is here for you to read, and
   [SECURITY.md](SECURITY.md) says how to report a problem.
-- **Some networks do not allow a direct connection.** There is no TURN server behind Pangmote, so on such a network it does
-  not connect unless you add your own (see [Settings](#settings)). Mobile networks have not been tested widely.
+- **Some networks do not allow a direct connection.** The two PCs then meet at the project's own TURN server in Singapore,
+  which passes on what they encrypted for each other. That is slower and less sharp (6 Mbps at most), and the server is a
+  small shared one with a daily and a monthly limit. A network that blocks the way to that server as well does not connect.
+  You can add a TURN server of your own (see [Settings](#settings)). Mobile networks have not been tested widely.
 - **One client at a time** per host.
 - **After a reboot** a Windows host is back once somebody signs in. A restart from Pangmote or by Windows Update usually signs
   you in again by itself. After a power cut the PC waits at the sign-in screen, where Pangmote does not run.
@@ -185,6 +187,9 @@ The Android app shows one ad banner under its list of PCs, never while a PC is o
 Host PC ──(encrypted handshake)──▶ relay.pangmote.com ◀──(encrypted handshake)── Client
    └───────────── screen, sound, input, files: directly, WebRTC (DTLS/SRTP) ─────────────┘
 ```
+
+Only when a network blocks the direct way does the second line run through a TURN server on the relay's machine, still
+encrypted between the two PCs.
 
 - Both sides only make outgoing connections, so there is no port to open on your router.
 - The handshake is sealed with AES-256-GCM, with keys derived from the 256-bit access key or from a device's own token.
@@ -207,7 +212,8 @@ show the file to anyone.
 | Entry | Default | |
 |---|---|---|
 | `server` | `https://relay.pangmote.com` | The relay. Any ntfy-compatible server that accepts messages from web pages; export the client file again after changing it |
-| `iceServers` | two public STUN servers | Where a TURN server goes: `[{ "urls": "turn:turn.example.com:3478", "username": "…", "credential": "…" }]` |
+| `iceServers` | two public STUN servers | Where a TURN server goes: `[{ "urls": "turn:turn.example.com:3478", "username": "…", "credential": "…" }]`. It is then used instead of the project's |
+| `turn` | `auto` | `off`: never go through the project's TURN server; where no direct connection is possible, connecting fails |
 | `codec` | `auto` | `AV1`, `H264`, `H264HQ`, `VP9`, `VP8` |
 | `maxFps` | `60` | |
 | `maxTotalMbps` | `60` | For all monitors you are looking at, together |
