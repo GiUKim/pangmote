@@ -22,7 +22,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
+const { execFile, spawnSync } = require('child_process');
 const input = require('./input');
 
 const CONTROL = '\\\\.\\pipe\\my-remote-assist';
@@ -209,12 +209,42 @@ function status() {
 
 // Runs the bundled winassist.exe with `verb` elevated; Windows' UAC prompt appears on this PC. -> exit code
 // (1223: the person said no).
+// **A package just downloaded** (found 2026-12-24 on a fresh Windows 11): Explorer puts the download's mark (the
+// Zone.Identifier stream) on every file it unpacks, and SmartScreen looks at a marked program it does not know
+// before UAC does. Start-Process forbids it to show anything, so it answered "cancelled" by itself: no prompt, and
+// the card said the person had declined - on every PC the app was new on (code an update brought has no mark). So
+//   - from a marked package the program itself asks for the rights (setProgram: the person let that one run
+//     already, and Windows' prompt then says Pangmote.exe), started again only to run winassist.exe (errand);
+//   - and Windows may show its own window if it still wants to ask (ErrorDialog).
+// The mark is never taken off: what Windows makes of it is Windows' and the person's business.
+let program = null;
+function setProgram(file, args) { program = { file, args }; }
+const ERRAND = '--assist=';
+function marked(file) { try { return /^ZoneId=[34]/m.test(fs.readFileSync(file + ':Zone.Identifier', 'utf8')); } catch { return false; } }
+function howElevated(verb, isMarked = marked(BUNDLED)) {
+  return isMarked && program ? { file: program.file, args: [...program.args, ERRAND + verb] } : { file: BUNDLED, args: [verb] };
+}
+// In the program started again with administrator rights (host/main.js, before anything else): runs winassist.exe
+// from its own code, nothing the command line could name. -> its exit code, or null when this start is no errand.
+function errand(argv) {
+  const a = argv.find((x) => x.startsWith(ERRAND));
+  if (!a) return null;
+  const verb = a.slice(ERRAND.length);
+  if (!supported || !['install', 'uninstall'].includes(verb)) return 2;
+  const r = spawnSync(BUNDLED, [verb], { windowsHide: true, stdio: 'ignore' });
+  return typeof r.status === 'number' ? r.status : 1;
+}
 let busy = null;
 function elevated(verb) {
   if (busy) return busy;
   if (T.elevate) { busy = Promise.resolve().then(() => T.elevate(verb)).finally(() => { busy = null; }); return busy; }
-  const ps ="$ErrorActionPreference='Stop'; try { $p = Start-Process -FilePath '" + BUNDLED.replace(/'/g, "''") +
-    "' -ArgumentList '" + verb + "' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode } catch { exit 1223 }";
+  const { file, args } = howElevated(verb), q = (s) => "'" + s.replace(/'/g, "''") + "'";
+  const line = args.map((x) => (/\s/.test(x) ? '"' + x + '"' : x)).join(' ');
+  // Start-Process where a company's policy leaves PowerShell no .NET (constrained language).
+  const ps = "$ErrorActionPreference='Stop'; try { if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { " +
+    '$i = New-Object System.Diagnostics.ProcessStartInfo(' + q(file) + ', ' + q(line) + "); $i.Verb = 'runas'; $i.UseShellExecute = $true; $i.WindowStyle = 'Hidden'; $i.ErrorDialog = $true; " +
+    '$p = [System.Diagnostics.Process]::Start($i); $p.WaitForExit() } else { ' +
+    '$p = Start-Process -FilePath ' + q(file) + ' -ArgumentList ' + q(line) + ' -Verb RunAs -WindowStyle Hidden -Wait -PassThru }; exit $p.ExitCode } catch { exit 1223 }';
   busy = new Promise((done) => {
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')],
       { windowsHide: true }, (err) => done(err ? (typeof err.code === 'number' ? err.code : 1) : 0));
@@ -488,4 +518,4 @@ function diag() {
     sessionOn: !!conn, screen: state(), last, logFile: st.state !== 'none' ? logFile() : '' };
 }
 
-module.exports = { supported, status, install, uninstall, offer, start, stop, sas, state, diag, installedPath, BUNDLED, PROTOCOL, _test: T };
+module.exports = { supported, status, install, uninstall, setProgram, howElevated, errand, offer, start, stop, sas, state, diag, installedPath, BUNDLED, PROTOCOL, _test: T };

@@ -26,7 +26,8 @@ const mode = has('--client') ? 'client' : (has('--host') || HOST_FLAGS.some(has)
 // Runs that are tests or errands, not the program in use: no updater, and no start counted against a
 // version on trial. (--loader=: the client app as a local trial or a self-test starts it, which must
 // not talk to anything but that test.)
-const ERRAND = mode === 'ask' || HOST_FLAGS.some(has) || argv.some((a) => a.startsWith('--loader='));
+// --assist=: started again with administrator rights only to install the lock screen helper (host/assist.js).
+const ERRAND = mode === 'ask' || HOST_FLAGS.some(has) || argv.some((a) => a.startsWith('--loader=') || a.startsWith('--assist='));
 
 // Where installed versions and their state are kept: the user's own data folder, so that an app
 // installed where the user cannot write (Program Files, /opt) can still be updated without asking.
@@ -58,6 +59,18 @@ if (mode !== 'ask') {
   app.setPath('userData', path.join(path.dirname(root), 'launcher'));
 }
 
+// On Linux not by Electron's own relaunch: it marks the new program with "no new privileges", under which Chromium's
+// setuid sandbox helper (Ubuntu 23.10 and later) cannot work, and the program ended at once without a word
+// (2026-12-24; host/relaunch.js has the whole story and does the same for the code's own restarts).
+if (process.platform === 'linux') {
+  const after = 'p=$1; shift; while [ -d "/proc/$p" ]; do case "$(cat "/proc/$p/stat" 2>/dev/null)" in *") Z "*) break ;; esac; sleep 0.1; done; exec "$@"';
+  app.relaunch = ({ args = argv, execPath = process.execPath } = {}) => {
+    const c = spawn('/bin/sh', ['-c', after, 'sh', String(process.pid), execPath, ...args], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] });
+    c.on('error', (e) => log('relaunch: ' + e.message));
+    c.unref();
+  };
+  app.relaunch.own = true;
+}
 function relaunch(extra) {
   try { fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(path.join(root, 'quit'), String(Date.now())); } catch {}
   app.relaunch({ args: extra || argv });

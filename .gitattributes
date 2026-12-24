@@ -6,3 +6,5 @@
 .githooks/* text eol=lf
 # The relay's files go onto a Linux server as they are.
 relay/* text eol=lf
+# The Linux package's starter is a built file too (native/start-pangmote.c).
+app/Start-Pangmote binary

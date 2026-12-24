@@ -2692,6 +2692,15 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         const o1 = await appSent();
         check('a loader that does not take attachments gets the client page in chunks and connects', old !== buildLoaderHtml() && okO && o.boot.updated === true && o1 - o0 > 1 && o1 - o0 <= 36,
           `${o1 - o0} message(s); ${JSON.stringify(o)}`);
+        // A PC whose clock is hours off (one that starts Linux and Windows in turn, say): turned away, and told why.
+        const late = buildLoaderHtml().replace("t: 'ver', sid, ts: Date.now()", "t: 'ver', sid, ts: Date.now() - 9 * 3600000");
+        const lfC = path.join(dir, 'loader-clock.html');
+        fs.writeFileSync(lfC, late);
+        await lw.loadFile(lfC, { hash: `k=${cfg.key}&auto&ro` });
+        let said = '';
+        for (let i = 0; i < 60 && !/시계/.test(said); i++) { await sleep(250); said = await ljs(`(document.getElementById('msg') || {}).textContent || ''`).catch(() => ''); }
+        const hostSaid = await hjs(`$('log').textContent.includes('시계가 540분')`);
+        check('a request from a PC whose clock is 9 hours off is not taken, and both sides say why', late !== buildLoaderHtml() && /시계가 5분/.test(said) && hostSaid, JSON.stringify({ said, hostSaid }));
         await lw.loadFile(lf, { query: { again: '2' }, hash: `k=${cfg.key}&auto&ro` });
         await luntil((x) => x.boot && x.state === 'connected' && x.frames > 20, 45);
       }

@@ -375,6 +375,10 @@ if [ -e "$OLD" ]; then held "an old copy is in the way: not swapped"; fi
 if ! mv "$APP" "$OLD"; then held "could not move the app aside: not swapped"; fi
 if ! mv "$NEXT" "$APP"; then mv "$OLD" "$APP"; held "could not move the new shell in: not swapped"; fi
 log "folders swapped"
+# Chromium's sandbox helper once installed by root (Ubuntu 23.10 and later) is taken along: the new folder's own is
+# this user's, and the new program could not start with it. (A folder's owner may move a file that is not theirs.)
+helper() { [ -u "$1/chrome-sandbox" ] && [ "$(stat -c %u "$1/chrome-sandbox")" = 0 ] && mv -f "$1/chrome-sandbox" "$2/chrome-sandbox" && log "the sandbox helper came along"; }
+helper "$OLD" "$APP"
 rm -f "$UP"
 ok=0
 ${restart.length ? `start_all
@@ -387,6 +391,7 @@ if [ $ok = 1 ]; then log "the new shell ($VERSION) is up"; finish; rm -f "$DIR/h
 log "the new shell did not come up: going back"
 for p in /proc/[0-9]*; do e=$(readlink "$p/exe" 2>/dev/null) || continue; case "$e" in "$APP"/*) kill -9 "\${p#/proc/}" 2>/dev/null;; esac; done
 sleep 2
+helper "$APP" "$OLD"
 rm -rf "$FAILED"
 if mv "$APP" "$FAILED" && mv "$OLD" "$APP"; then log "the old shell is back"; else log "GOING BACK FAILED"; fi
 printf 'did not come up\\n' > "$DIR/bad-$VERSION"

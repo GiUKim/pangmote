@@ -1,0 +1,7 @@
+{
+  "source": "native/start-pangmote.c",
+  "sourceSha256": "7a62110b2a4644373df81a0335a46731a0a6aa705431fafe6451c0a704860d24",
+  "dllSha256": "cd55ba449d928738ab8028e9dcbbcfbf3f203a42f6aef9a6af628e9ada538d7d",
+  "compiler": "gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
+  "command": "gcc -Os -Wall -static -nostdlib -ffreestanding -fno-stack-protector -fno-asynchronous-unwind-tables -fcf-protection=none -fno-pie -no-pie -s -Wl,--build-id=none -Wl,-z,noseparate-code -o Start-Pangmote start-pangmote.c"
+}

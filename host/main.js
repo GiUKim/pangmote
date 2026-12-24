@@ -3,8 +3,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+require('./relaunch').patch(app); // Linux: starting again without Electron's helper (see relaunch.js)
 const input = require('./input');
 const assist = require('./assist'); // Windows: the lock screen through the assist service (see assist.js)
+// Started again with administrator rights only to install or remove that service (assist.js, elevated): nothing else runs.
+{ const code = assist.errand(process.argv); if (code !== null) process.exit(code); }
+if (process.platform === 'win32') assist.setProgram(process.execPath, global.__mrApp ? ['--host'] : [app.getAppPath()]);
 const report = require('./report'); // the problem report (see report.js and problemReport below)
 const inquiry = require('./inquiry'); // the report sent to the developer when the person presses the button (see inquiry.js)
 const appsync = require('./appsync'); // the installed app's two faces kept one app (see appsync.js)
@@ -2023,7 +2027,7 @@ else {
       if (!win || win.isDestroyed()) return;
       showWindow();
       win.flashFrame(true);
-      if (!ISOLATED && Notification.isSupported()) new Notification({ title: 'Pangmote Host', body: t('새 기기가 접속을 요청했습니다: {0}. 호스트 창에서 허용하거나 거부하세요.', String(name || '').slice(0, 60)) }).show();
+      if (!ISOLATED && Notification.isSupported()) new Notification({ title: 'Pangmote Host', body: t('새 기기가 접속을 요청했습니다: {0}. 호스트 창에서 허용하거나 거부하세요.', String(name || '').slice(0, 80)) }).show();
     });
     // The card "휴대폰 추가" (host.js qrShow): never during a remote session (whoever is connected, a helper on a one-time
     // code too, must not add a phone of theirs for good), and only on the default relay, the one the Android app's loader

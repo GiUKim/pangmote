@@ -1,4 +1,4 @@
-// Builds the native modules in this folder for Windows on a Linux machine and brings the result back.
+// Builds the native parts in this folder on a Linux machine and brings the result back.
 //
 //   node native/build.js user@host[:folder]
 //
@@ -8,6 +8,8 @@
 //   host/bin/<name>.dll        the modules the host and the client app load (COMMITTED below). They
 //                              are committed, so that a host has them after a plain clone
 //   host/bin/<name>.dll.json   what each was built from (the self-test compares it with the source)
+//   app/Start-Pangmote (+ .json) the Linux package's double-click start, from start-pangmote.c with the
+//                              machine's own gcc; committed too
 //   tools/native/*.dll         the rest (the bench's probe); not committed
 // The DLLs carry no build time and no symbols, so the same source and compiler give the same file.
 // After a change in one of the committed sources, commit the source, its DLL and its record together.
@@ -35,42 +37,48 @@ const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const CXX = 'x86_64-w64-mingw32-g++';
 const COMMITTED = new Set(['capture.cpp', 'shellops.cpp', 'winassist.cpp']);
 const EXES = new Set(['winassist.cpp']); // built as .exe (wmain), not a DLL
+// Linux programs of the package, built with the distribution's gcc, without any library.
+const LINUX = { 'start-pangmote.c': 'Start-Pangmote' };
+const app = path.join(here, '..', 'app');
 const LIBS = {
   'capture.cpp': '-ld3d11 -ldxgi -ldxguid -luuid',
   'capprobe.cpp': '-ld3d11 -ldxgi -ldxguid -luuid',
   'shellops.cpp': '-lole32 -loleaut32 -lshell32 -luuid',
   'winassist.cpp': '-lwtsapi32 -luserenv -ladvapi32 -lgdi32 -luser32',
 };
-const sources = fs.readdirSync(here).filter((f) => f.endsWith('.cpp'));
-const out = (f) => f.replace(/\.cpp$/, EXES.has(f) ? '.exe' : '.dll');
+const sources = fs.readdirSync(here).filter((f) => f.endsWith('.cpp') || LINUX[f]);
+const out = (f) => LINUX[f] || f.replace(/\.cpp$/, EXES.has(f) ? '.exe' : '.dll');
 const dll = out; // kept name for the record logic below
 // The DLLs' flags exactly as before winassist.exe was added: their order changes the file (with -shared
 // later, capture.dll came out 1.5 KB smaller), and a committed DLL must stay what its record says.
 const flagsFor = (f) => (EXES.has(f)
   ? '-O2 -Wall -municode -static -s -fno-exceptions -fno-rtti -Wl,--no-insert-timestamp'
   : '-O2 -Wall -shared -static -s -fno-exceptions -fno-rtti -Wl,--no-insert-timestamp');
-const command = (f) => `${CXX} ${flagsFor(f)} -o ${out(f)} ${f} ${LIBS[f] || ''}`.trim();
+const command = (f) => LINUX[f]
+  ? `gcc -Os -Wall -static -nostdlib -ffreestanding -fno-stack-protector -fno-asynchronous-unwind-tables -fcf-protection=none -fno-pie -no-pie -s -Wl,--build-id=none -Wl,-z,noseparate-code -o ${out(f)} ${f}`
+  : `${CXX} ${flagsFor(f)} -o ${out(f)} ${f} ${LIBS[f] || ''}`.trim();
 // Output into out/ (the command below gets `-o out/<file>`): GNU ld puts the output path into a DLL, so
 // that path is part of a reproducible build. release/ci-native.js rebuilds the same way in CI.
 run('ssh', [...ssh, target, `mkdir -p ${dir}/native/out`]);
 run('scp', [...ssh, ...sources.map((f) => path.join(here, f)), `${target}:${dir}/native/`]);
 run('ssh', [...ssh, target, `cd ${dir}/native && ` + sources.map((f) => command(f).replace(` -o ${out(f)} `, ` -o out/${out(f)} `)).join(' && ') + ' && ls -l out']);
 const compiler = run('ssh', [...ssh, target, `${CXX} --version`]).split('\n')[0].trim();
+const gcc = run('ssh', [...ssh, target, 'gcc --version']).split('\n')[0].trim();
 for (const f of sources) {
-  const to = COMMITTED.has(f) ? bin : tools;
+  const to = LINUX[f] ? app : COMMITTED.has(f) ? bin : tools;
   fs.mkdirSync(to, { recursive: true });
   run('scp', [...ssh, `${target}:${dir}/native/out/${dll(f)}`, to]);
-  if (!COMMITTED.has(f)) continue;
+  if (to === tools) continue;
   // The record the self-test checks: the source as it is here (line ends as LF) and the file built from it.
   const record = {
     source: 'native/' + f,
     sourceSha256: sha(fs.readFileSync(path.join(here, f), 'utf8').replace(/\r\n/g, '\n')),
-    dllSha256: sha(fs.readFileSync(path.join(bin, dll(f)))),
-    compiler,
+    dllSha256: sha(fs.readFileSync(path.join(to, dll(f)))),
+    compiler: LINUX[f] ? gcc : compiler,
     command: command(f),
   };
-  fs.writeFileSync(path.join(bin, dll(f) + '.json'), JSON.stringify(record, null, 2) + '\n');
-  console.log(`host/bin/${dll(f)}  sha256 ${record.dllSha256}`);
+  fs.writeFileSync(path.join(to, dll(f) + '.json'), JSON.stringify(record, null, 2) + '\n');
+  console.log(`${LINUX[f] ? 'app' : 'host/bin'}/${dll(f)}  sha256 ${record.dllSha256}`);
 }
 console.log(`compiler: ${compiler}`);
 console.log('tools/native: ' + (fs.existsSync(tools) ? fs.readdirSync(tools).join(', ') : '-'));

@@ -1662,7 +1662,7 @@ function ask(m, route, g) {
   p.timer = setTimeout(() => { if (pending === p) refuse('timeout'); }, GATE_WAIT);
   route.send({ t: 'confirm', sid: m.sid, ts: Date.now(), code, otp: p.otp, locked: !!g.locked, wait: GATE_WAIT }).catch(() => {});
   showAsk(p);
-  api.gate.alert(name);
+  api.gate.alert(whoText(name)); // in this language: Windows shows it as it is
   log(via === 'code' ? t('1회용 코드로 접속을 요청했습니다 · 확인 숫자 {0} — 이 창에서 허용하거나 거부하세요', code)
     : t('새 기기가 접속을 요청했습니다: {0} · 확인 숫자 {1} — 이 창에서 허용하거나 거부하세요', whoText(name), code));
   api.access({ ev: 'asked', via, name });
@@ -1886,9 +1886,21 @@ const deviceName = (route) => devNames.get(route.id) || route.name;
 const whoOf = (route, pair) => (route.kind === 'device' ? deviceName(route) : route.kind === 'code' ? '1회용 코드 접속'
   : route.kind === 'qr' ? (pair && pair.pc ? pair.pc + ' (QR)' : 'QR로 추가하는 휴대폰') : pair && pair.pc ? pair.pc + ' (키)' : '키로 접속');
 
+// A request whose sender's clock and this PC's are more than MAX_AGE apart: never taken (it could be a recorded one),
+// but said, at most once a minute. Unanswered, the client only read that the key or code might be wrong (a clean
+// Windows whose clock was 8 hours off, 2026-12-24; a PC that starts Linux and Windows in turn is often off so).
+let clockSaid = -Infinity;
+function wrongClock(m, route) {
+  if ((m.t !== 'ver' && m.t !== 'hello') || !Number.isFinite(m.ts) || (session && session.sid === m.sid)) return;
+  if (performance.now() - clockSaid < 60000) return;
+  clockSaid = performance.now();
+  route.send({ t: 'denied', sid: m.sid, ts: Date.now(), why: 'clock' }).catch(() => {});
+  log(t('접속 요청을 받지 않았습니다: 접속하는 PC와 이 PC의 시계가 {0}분 다릅니다. 두 PC의 날짜와 시간을 맞춘 뒤 다시 접속하세요', Math.round(Math.abs(Date.now() - m.ts) / 60000)));
+}
+
 async function onMessage(m, route) {
-  if (!m || typeof m.sid !== 'string' || !(Math.abs(Date.now() - m.ts) <= MAX_AGE)) return; // also without a ts
-  if (m.sid.length > 64) return; // a sid is 22 characters; a long one would only fill `seen`
+  if (!m || typeof m.sid !== 'string' || m.sid.length > 64) return; // a sid is 22 characters; a long one would only fill `seen`
+  if (!(Math.abs(Date.now() - m.ts) <= MAX_AGE)) { wrongClock(m, route); return; } // also without a ts
   if (route.kind === 'device' && route.blocked) {
     // A blocked device is told so (it would otherwise wait and try again) and nothing else happens. Its
     // token is in someone's hands, who may send one request after another: answered and logged at most

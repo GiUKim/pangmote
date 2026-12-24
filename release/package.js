@@ -47,7 +47,8 @@ const signedExe = require('./signed-exe');
 // 3: Pangmote's icon in Pangmote.exe (brandIcon); on Linux the package's own code, whose launcher checks pangmote.sh
 // runs (resources/app/bundle/host/linux-launch.sh), takes GNOME's Wayland session (the checks of an update are not
 // the ones pangmote.sh runs).
-const SHELL_REV = 3;
+// 4: Start-Pangmote and .hidden in the Linux package (0.21.2).
+const SHELL_REV = process.platform === 'linux' ? 4 : 3;
 function shellInfo({ shell, conf, electron, koffi }) {
   const h = crypto.createHash('sha256');
   for (const f of ['boot.js', 'core.js', 'updater.js', 'guard.js', 'pangmote.sh', 'icon.png', 'icon.ico']) {
@@ -220,6 +221,7 @@ function takeSigned(exe, { signedFile, requireSigned, say }) {
   return r.signer;
 }
 
+const HINT = 'EXTRACT-ALL-FIRST.txt';
 function pack({ release = path.join(ROOT, 'dist', 'release'), out = path.join(ROOT, 'dist', 'pack'), archive = true, config, quiet = false, signedFile, requireSigned = false } = {}) {
   const say = (s) => { if (!quiet) console.log(s); };
   const confFile = config || path.join(ROOT, 'app', 'update-config.json'), conf = JSON.parse(fs.readFileSync(confFile, 'utf8'));
@@ -244,8 +246,9 @@ function pack({ release = path.join(ROOT, 'dist', 'release'), out = path.join(RO
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   say(`copying Electron ${fs.readFileSync(path.join(dist, 'version'), 'utf8').trim()} ...`);
-  // Every language's menu texts but Korean and English go (Chromium falls back to English): 35 MB less.
-  fs.cpSync(dist, dir, { recursive: true, verbatimSymlinks: true, filter: (src) => !/[\\/]locales[\\/](?!ko\.pak$|en-US\.pak$)[^\\/]+$/.test(src) && !/[\\/]resources[\\/]default_app\.asar$/.test(src) });
+  // Every language's menu texts but Korean and English go (Chromium falls back to English): 35 MB less. So does a
+  // debug.log that Electron runs on this machine left in its folder (packages up to 0.21.1 carried one).
+  fs.cpSync(dist, dir, { recursive: true, verbatimSymlinks: true, filter: (src) => src !== path.join(dist, 'debug.log') && !/[\\/]locales[\\/](?!ko\.pak$|en-US\.pak$)[^\\/]+$/.test(src) && !/[\\/]resources[\\/]default_app\.asar$/.test(src) });
   // Names without spaces and in ASCII only, here and for everything else the package holds or the app
   // makes (shortcuts, profile folders): a space or Korean in a path trips some tools and some systems.
   fs.renameSync(path.join(dir, exe), path.join(dir, win ? 'Pangmote.exe' : 'pangmote'));
@@ -272,17 +275,25 @@ function pack({ release = path.join(ROOT, 'dist', 'release'), out = path.join(RO
   if (!win) {
     fs.copyFileSync(path.join(ROOT, 'app', 'pangmote.sh'), path.join(dir, 'pangmote.sh'));
     fs.chmodSync(path.join(dir, 'pangmote.sh'), 0o755);
+    // The one to double-click (native/start-pangmote.c), and the rest out of the file manager's sight (GNOME's Files
+    // and KDE's Dolphin leave out what a folder's .hidden names): a person who opens the folder sees what to start.
+    fs.copyFileSync(path.join(ROOT, 'app', 'Start-Pangmote'), path.join(dir, 'Start-Pangmote'));
+    fs.chmodSync(path.join(dir, 'Start-Pangmote'), 0o755);
   }
   // On Windows the text starts with a byte order mark, so that every Notepad reads its Korean as UTF-8.
   fs.writeFileSync(path.join(dir, 'README.txt'), (win ? '\uFEFF' : '') + [
     `Pangmote ${version}`, '',
-    win ? 'Pangmote.exe를 실행하면 시작 화면에서 "이 PC 공유"(호스트) 또는 "다른 PC에 접속"(클라이언트)을 고릅니다. 시작 메뉴에 Pangmote 바로가기를 만들 수 있습니다.'
-      : './pangmote.sh 를 실행하면 (X11 세션) 시작 화면에서 "이 PC 공유"(호스트) 또는 "다른 PC에 접속"(클라이언트)을 고릅니다. 앱 메뉴에 Pangmote를 만들 수 있습니다.',
+    win ? '압축을 모두 푼 뒤 Pangmote.exe를 실행하면 시작 화면에서 "이 PC 공유"(호스트) 또는 "다른 PC에 접속"(클라이언트)을 고릅니다. 시작 메뉴에 Pangmote 바로가기를 만들 수 있습니다.'
+      : 'Start-Pangmote 를 더블클릭하거나 터미널에서 ./pangmote.sh 를 실행하면 시작 화면에서 "이 PC 공유"(호스트) 또는 "다른 PC에 접속"(클라이언트)을 고릅니다. Ubuntu 23.10 이상에서는 처음 한 번 PC 비밀번호를 묻습니다. 앱 메뉴에 Pangmote를 만들 수 있습니다.',
     '한글이나 띄어쓰기가 없는 경로에 풀어 두기를 권합니다 (예: ' + (win ? 'C:\\Pangmote' : '~/Pangmote') + ').',
     '이 폴더는 옮기지 말고 그대로 두세요(바로가기가 이 위치를 가리킵니다). 지우려면 이 폴더와 바로가기를 지우면 됩니다.',
     '새 버전은 앱이 알아서 확인하고 알려 줍니다.', '',
+    win ? 'Extract everything first, then run Pangmote.exe: the start screen lets you share this PC (host) or connect to another one (client).'
+      : 'Double-click Start-Pangmote, or run ./pangmote.sh in a terminal: the start screen lets you share this PC (host) or connect to another one (client). On Ubuntu 23.10 and later it asks for this PC\'s password once.',
+    'Keep this folder where it is: the shortcut points here. Updates are found by the app itself. https://pangmote.com', '',
   ].join(win ? '\r\n' : '\n'));
 
+  if (!win) fs.writeFileSync(path.join(dir, '.hidden'), fs.readdirSync(dir).filter((n) => !['Start-Pangmote', 'README.txt', 'LICENSE'].includes(n)).sort().join('\n') + '\n');
   // Electron's own files come dated 1980-01-01 (its release zips carry no dates) and Windows keeps a copied
   // file's date, so the unpacked folder showed 1980 for most files (the user saw it, 2026-11-16): everything
   // the package holds is dated when the package was made.
@@ -304,7 +315,18 @@ function pack({ release = path.join(ROOT, 'dist', 'release'), out = path.join(RO
     fs.rmSync(file, { force: true });
     say(`packing ${path.basename(file)} ...`);
     // Windows' own tar (bsdtar) writes a zip when asked for one; on Linux gzip'd tar keeps the file modes.
-    if (win) execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-c', '-f', file, '-C', out, folder], { stdio: 'inherit' });
+    // Started from inside the zip, Windows unpacks Pangmote.exe alone into a temporary folder, and Electron without the
+    // files beside it ends without a word (seen on a clean Windows 11, 2026-12-24): so the zip shows this file next to the
+    // folder. Apps that fetch the package themselves look at its folders only (host/shellswap.js).
+    if (win) {
+      fs.writeFileSync(path.join(out, HINT), '\uFEFF' + [
+        '압축을 먼저 모두 푼 뒤(마우스 오른쪽 버튼 > 압축 풀기), 풀린 Pangmote 폴더의 Pangmote.exe를 실행하세요.',
+        'zip 안에서 바로 실행하면 아무 창도 뜨지 않습니다. 처음 실행은 백신 검사 때문에 20초쯤 걸릴 수 있습니다.', '',
+        'Extract everything first (right-click the zip > Extract All), then run Pangmote.exe in the extracted Pangmote folder.',
+        'Run from inside the zip, nothing appears. The first start can take about 20 seconds while Windows scans it.', '',
+      ].join('\r\n'));
+      execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-c', '-f', file, '-C', out, HINT, folder], { stdio: 'inherit' });
+    }
     else execFileSync('tar', ['-czf', file, '-C', out, folder], { stdio: 'inherit' });
   }
   const sha256 = file ? core.sha256(fs.readFileSync(file)) : '';

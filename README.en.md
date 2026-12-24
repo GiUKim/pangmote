@@ -43,7 +43,7 @@ Linux is tested on Ubuntu 22.04 and 24.04.
 
 ## Getting started
 
-1. **Install it on both PCs.** Download, unpack, and run `Pangmote.exe` on Windows or `./pangmote.sh` on Linux. It is the
+1. **Install it on both PCs.** Download, **extract everything**, and run `Pangmote.exe` on Windows or `./pangmote.sh` on Linux. It is the
    same app on both.
 2. **On the PC you want to control,** choose **Share this PC**, press **Copy key**, and keep the key in a password manager.
 3. **On the PC in front of you,** choose **Connect to another PC**, press **Add PC**, paste the key, and press
@@ -56,6 +56,8 @@ You need the key once. After the first connection the host knows this PC as a re
 
 On Windows the first start shows "Windows protected your PC", because the program is not code-signed yet
 (see [Code signing](#code-signing-policy)). Press **More info**, then **Run anyway**.
+The first window can take about 20 seconds while Windows scans the program. Started from inside the zip, nothing appears:
+extract it first. On a Windows 11 PC with Smart App Control turned on, unsigned programs like this one are blocked.
 
 ### Ubuntu, from a terminal
 

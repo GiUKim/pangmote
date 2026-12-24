@@ -14,8 +14,8 @@ unset ELECTRON_RUN_AS_NODE
 # then in a dialog (zenity, which Ubuntu has) or a notification. fail <lines...>
 fail() {
   printf '%s\n' "$@" >&2
-  if [ ! -t 2 ] && [ -n "${DISPLAY:-}" ]; then
-    if command -v zenity >/dev/null 2>&1; then zenity --error --title="Pangmote" --no-wrap --text="$(printf '%s\n' "$@")" >/dev/null 2>&1 || true
+  if [ ! -t 2 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    if command -v zenity >/dev/null 2>&1; then zenity --error --title="Pangmote" --no-wrap --no-markup --text="$(printf '%s\n' "$@")" >/dev/null 2>&1 || true
     elif command -v notify-send >/dev/null 2>&1; then notify-send "Pangmote" "$(printf '%s\n' "$@")" >/dev/null 2>&1 || true; fi
   fi
   exit 1
@@ -141,6 +141,11 @@ desktop_env() {
     printf '%s\n' "$envs" | grep -q "^${wl:+WAYLAND_}DISPLAY=" && break
     envs=""
   done
+  # GNOME 49 and later start everything outside the session's scope, as services of the user: those know it.
+  if [ -z "$envs" ] && command -v systemctl >/dev/null 2>&1; then
+    envs="$(systemctl --user show-environment 2>/dev/null)" || envs=""
+    printf '%s\n' "$envs" | grep -q "^${wl:+WAYLAND_}DISPLAY=" || envs=""
+  fi
   for var in DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION GDMSESSION XCURSOR_THEME XCURSOR_SIZE ${wl:+WAYLAND_DISPLAY}; do
     val="$(printf '%s\n' "$envs" | sed -n "s/^$var=//p" | head -n 1)"
     if [ -n "$val" ]; then export "$var=$val"; fi
@@ -174,6 +179,38 @@ sandbox_ok() { # 0: Chromium's sandbox can run here
   restrict="$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo 0)"
   [ "$clone" = 1 ] && [ "$restrict" = 0 ]
 }
+# The helper installed for the person who starts this: with sudo in a terminal, else after a question in a dialog
+# and the desktop's own password prompt (pkexec), as an installer would do it. Until 0.21.1 a message named the
+# commands to type, and a person who had double-clicked the program saw nothing at all.
+helper_asked=""
+install_helper() { # 0: installed
+  [ -f "$sandbox_helper" ] && [ -z "$helper_asked" ] || return 1
+  helper_asked=1
+  local ko="" text answer yes no
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in ko*) ko=1 ;; esac
+  if [ -t 0 ] && [ -t 2 ]; then
+    if [ -n "$ko" ]; then text="Ubuntu 23.10 이상에서는 보안 도우미(Chromium 샌드박스)를 한 번 설치해야 합니다. 지금 설치할까요? (sudo 비밀번호) [Y/n] "
+    else text="On Ubuntu 23.10 and later a security helper (Chromium's sandbox) has to be installed once. Install it now? (sudo password) [Y/n] "; fi
+    read -r -p "$text" answer || return 1
+    case "$answer" in [Nn]*) return 1 ;; esac
+    sudo chown root:root "$sandbox_helper" && sudo chmod 4755 "$sandbox_helper" && sandbox_ok
+    return
+  fi
+  [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v zenity >/dev/null 2>&1 && command -v pkexec >/dev/null 2>&1 || return 1
+  if [ -n "$ko" ]; then
+    text="처음 한 번만 필요한 단계입니다.
+
+Ubuntu 23.10 이상에서는 보안 도우미(Chromium 샌드박스)를 설치해야 Pangmote가 시작됩니다.
+'설치'를 누르면 이 PC의 비밀번호를 묻는 창이 나옵니다."; yes="설치"; no="취소"
+  else
+    text="This step is needed only once.
+
+On Ubuntu 23.10 and later Pangmote starts only after a security helper (Chromium's sandbox) is installed.
+Press Install, and the system asks for this PC's password."; yes="Install"; no="Cancel"
+  fi
+  zenity --question --title="Pangmote" --no-wrap --no-markup --text="$text" --ok-label="$yes" --cancel-label="$no" >/dev/null 2>&1 || exit 1
+  pkexec /bin/sh -c 'chown root:root "$1" && chmod 4755 "$1"' sh "$sandbox_helper" >/dev/null 2>&1 && sandbox_ok
+}
 check_sandbox() {
   sandbox_ok && return
   if [ "$no_sandbox" = 1 ]; then
@@ -181,9 +218,9 @@ check_sandbox() {
     sandbox_args=(--no-sandbox)
     return
   fi
+  install_helper && return
   fail "This system restricts what Chromium's sandbox needs (unprivileged user namespaces; Ubuntu 23.10 and" \
-    "later), and Electron's sandbox helper is not installed. Either install the helper once (needs sudo;" \
-    "./setup.sh offers to do it):" \
+    "later), and the sandbox helper is not installed. Either install the helper once (needs sudo):" \
     "  sudo chown root:root \"$sandbox_helper\" && sudo chmod 4755 \"$sandbox_helper\"" \
     "or run without the sandbox: PANGMOTE_NO_SANDBOX=1 $0"
 }

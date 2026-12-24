@@ -57,6 +57,8 @@ jobs:
         run: node release/ci-run.js node release/test-watchdog.js
       - name: Connections that come back on themselves (a PC to itself, two PCs controlling each other)
         run: node release/ci-run.js node release/test-cycle.js
+      - name: The app started again after it ended, without the kernel's no-new-privileges flag (Linux)
+        run: node release/ci-run.js node release/test-relaunch.js
       - name: The problem report (the log's tail, no key, token, code, name or full address in it, its size)
         run: node release/ci-run.js node release/test-report.js
       - name: The host PC restarted from the client (ARSO flags, Win32 errors, what the person is told, the pass after it)

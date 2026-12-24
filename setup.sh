@@ -92,6 +92,7 @@ need_electron
 
 # Ubuntu 23.10 and later: Chromium's sandbox needs its helper installed by root. Asked here, once.
 if ! sandbox_ok && [ "$no_sandbox" != 1 ] && [ -t 0 ]; then
+  helper_asked=1 # check_sandbox does not ask again
   echo "[setup] This system restricts what Chromium's sandbox needs (Ubuntu 23.10 and later). Electron's"
   echo "        sandbox helper can be installed once with sudo (recommended); otherwise the programs must"
   echo "        be started with PANGMOTE_NO_SANDBOX=1 (without the sandbox)."

@@ -231,6 +231,14 @@ const frames = () => toPage.filter((m) => m.t === 'frame');
       JSON.stringify({ a, b, c, d, e, asked, calls, notes }));
     fs.rmSync(mark, { force: true });
     T.elevate = null;
+    // From a package just downloaded (its files carry the download's mark, under which Windows starts nothing it does
+    // not know without a word: 2026-12-24) the program the person let run asks for the rights, not winassist.exe.
+    const before = assist.howElevated('install', true);
+    assist.setProgram('C:\\Pangmote\\Pangmote.exe', ['--host']);
+    const fresh = assist.howElevated('install', true), plain = assist.howElevated('uninstall', false);
+    ok('from a downloaded package the program itself asks for administrator rights; started that way it runs its own winassist.exe and nothing else',
+      before.file === assist.BUNDLED && fresh.file === 'C:\\Pangmote\\Pangmote.exe' && fresh.args.join(' ') === '--host --assist=install' && plain.file === assist.BUNDLED && plain.args.join(' ') === 'uninstall' &&
+      assist.errand(['--host']) === null && assist.errand(['--host', '--assist=status']) === 2 && assist.errand(['--assist=C:\\x.exe']) === 2, JSON.stringify({ before, fresh, plain }));
   }
 
   // 12. the service manager is read (this PC's state is whatever it is: only that it answers)

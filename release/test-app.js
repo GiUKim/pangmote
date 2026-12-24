@@ -269,6 +269,13 @@ function makeApp(name, builtin, port) {
     for (const n of [path.basename(p.dir), p.name, ...made]) if (!plain(n)) odd.push(n);
     check('names in the package and of the shortcuts: no spaces, ASCII only; the asking start has a profile of its own', odd.length === 0 && fs.existsSync(path.join(tmp, 'launcher')),
       odd.length ? 'not plain: ' + odd.slice(0, 5).join(', ') : `shortcuts ${made.join(', ')}; profile ${fs.existsSync(path.join(tmp, 'launcher')) ? 'next to the data folder' : 'not where expected'}`);
+    // What a person who opens the unpacked folder meets (first installs on clean PCs, 2026-12-24).
+    if (process.platform === 'linux') {
+      const start = path.join(p.dir, 'Start-Pangmote'), hidden = fs.existsSync(path.join(p.dir, '.hidden')) ? fs.readFileSync(path.join(p.dir, '.hidden'), 'utf8').split('\n') : [];
+      const seen = fs.readdirSync(p.dir).filter((n) => !n.startsWith('.') && !hidden.includes(n)).sort();
+      check('the Linux package shows the program to double-click, able to run, and hides the rest from the file manager',
+        fs.existsSync(start) && !!(fs.statSync(start).mode & 0o100) && seen.join() === 'LICENSE,README.txt,Start-Pangmote', seen.join(', '));
+    } else check('no log of this machine\'s own runs is in the package (debug.log)', !fs.existsSync(path.join(p.dir, 'debug.log')));
     // Windows shows the program by its version resource (the firewall's prompt, Task Manager): as
     // Pangmote, not as Electron by GitHub (release/package.js rewrites it; the self-test above ran it).
     if (process.platform === 'win32') {

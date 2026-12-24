@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+require('../host/relaunch').patch(app); // Linux: starting again without Electron's helper (see relaunch.js)
 const shell = require('./shell');
 const Hosts = require('./hosts');
 const appsync = require('../host/appsync');

@@ -99,7 +99,7 @@ const pass = (what) => console.log(`PASS  ${what}`);
 {
   const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
   const bad = [];
-  for (const rec of tracked.filter((n) => /^host\/bin\/.+\.(dll|exe)\.json$/.test(n))) {
+  for (const rec of tracked.filter((n) => /^host\/bin\/.+\.(dll|exe)\.json$/.test(n) || n === 'app/Start-Pangmote.json')) {
     const r = JSON.parse(fs.readFileSync(path.join(ROOT, rec), 'utf8'));
     const bin = rec.replace(/\.json$/, '');
     if (!tracked.includes(bin)) { bad.push(`${rec}: ${bin} is not committed`); continue; }
@@ -108,7 +108,7 @@ const pass = (what) => console.log(`PASS  ${what}`);
     if (r.sourceSha256 !== sha(fs.readFileSync(src, 'utf8').replace(/\r\n/g, '\n'))) bad.push(`${bin}: ${r.source} changed since it was built: run native/build.js (from PowerShell)`);
     if (r.dllSha256 !== sha(fs.readFileSync(path.join(ROOT, bin)))) bad.push(`${bin} is not the file its record names`);
   }
-  for (const bin of tracked.filter((n) => /^host\/bin\/.+\.(dll|exe)$/.test(n))) if (!tracked.includes(bin + '.json')) bad.push(`${bin} has no record (.json)`);
+  for (const bin of tracked.filter((n) => /^host\/bin\/.+\.(dll|exe)$/.test(n) || n === 'app/Start-Pangmote')) if (!tracked.includes(bin + '.json')) bad.push(`${bin} has no record (.json)`);
   if (bad.length) fail('committed native binaries match their records and sources', bad.join('\n      ')); else pass('committed native binaries match their records and sources');
 }
 

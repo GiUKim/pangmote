@@ -1,4 +1,4 @@
-// Rebuilds every committed native binary (host/bin/*.dll, *.exe) from its source with the command its
+// Rebuilds every committed native binary (host/bin/*.dll, *.exe, app/Start-Pangmote) from its source with the command its
 // record names, and compares the result with the committed file: proof that what users run as part of
 // the app (winassist.exe even as LocalSystem) is exactly what the sources in native/ make. CI runs it on
 // Ubuntu 22.04 with the distribution's mingw-w64, the same compiler as the build server's.
@@ -17,10 +17,13 @@ const strict = process.argv.includes('--strict');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 let compiler = '';
 try { compiler = execSync('x86_64-w64-mingw32-g++ --version', { encoding: 'utf8' }).split('\n')[0].trim(); } catch { console.log('FAIL  x86_64-w64-mingw32-g++ is not installed (apt install mingw-w64)'); process.exit(1); }
+let gcc = '';
+try { gcc = execSync('gcc --version', { encoding: 'utf8' }).split('\n')[0].trim(); } catch { console.log('FAIL  gcc is not installed'); process.exit(1); }
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pangmote-native-'));
 let failed = 0;
-for (const rec of fs.readdirSync(path.join(ROOT, 'host', 'bin')).filter((n) => /\.(dll|exe)\.json$/.test(n))) {
-  const r = JSON.parse(fs.readFileSync(path.join(ROOT, 'host', 'bin', rec), 'utf8'));
+const records = [...fs.readdirSync(path.join(ROOT, 'host', 'bin')).filter((n) => /\.(dll|exe)\.json$/.test(n)).map((n) => ['host/bin', n]), ['app', 'Start-Pangmote.json']];
+for (const [dir, rec] of records) {
+  const r = JSON.parse(fs.readFileSync(path.join(ROOT, dir, rec), 'utf8'));
   const bin = rec.replace(/\.json$/, '');
   const src = path.basename(r.source);
   // Line ends make no difference to the bytes (checked); the output path does: GNU ld puts it into a
@@ -31,10 +34,10 @@ for (const rec of fs.readdirSync(path.join(ROOT, 'host', 'bin')).filter((n) => /
   const cmd = r.command.replace(` -o ${bin} `, ` -o out/${bin} `);
   try { execSync(cmd, { cwd: work, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { failed++; console.log(`FAIL  ${bin}: the recorded command failed\n      ${String(e.stderr || e.message).split('\n').slice(0, 4).join('\n      ')}`); continue; }
   const built = sha(fs.readFileSync(path.join(work, 'out', bin)));
-  const same = built === r.dllSha256 && built === sha(fs.readFileSync(path.join(ROOT, 'host', 'bin', bin)));
-  const sameCompiler = r.compiler === compiler;
+  const same = built === r.dllSha256 && built === sha(fs.readFileSync(path.join(ROOT, dir, bin)));
+  const here = dir === 'app' ? gcc : compiler, sameCompiler = r.compiler === here;
   if (same) console.log(`PASS  ${bin} rebuilt from ${r.source} is byte for byte the committed file`);
-  else if (!sameCompiler) { console.log(`${strict ? 'FAIL' : 'INFO'}  ${bin} differs, but the compiler does too (recorded "${r.compiler}", here "${compiler}")`); if (strict) failed++; }
+  else if (!sameCompiler) { console.log(`${strict ? 'FAIL' : 'INFO'}  ${bin} differs, but the compiler does too (recorded "${r.compiler}", here "${here}")`); if (strict) failed++; }
   else { failed++; console.log(`FAIL  ${bin} rebuilt from ${r.source} with the same compiler is NOT the committed file (built ${built.slice(0, 16)}, committed ${String(r.dllSha256).slice(0, 16)})`); }
 }
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

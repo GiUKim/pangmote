@@ -1221,6 +1221,43 @@ the client app instead).
     the Chrome Remote Desktop and outline checks (`others` is `{crd: false, outline: false}`),
     `--dragout-check`, `--cursor-check`.
 
+- **A first install on clean PCs** (2026-12-24, before telling people about Pangmote: a fresh Windows 11 25H2 and a fresh
+  Ubuntu 26.04.1 in VMs, from the home page's download to the first connection). Found and fixed:
+  - **`app.relaunch` on Linux** starts the new process through Chromium's helper, which sets the kernel's
+    no-new-privileges flag; a setuid program then gets no rights, so Chromium's sandbox helper failed and an app without a
+    face on its command line (`pangmote.sh` alone, `boot.js` `relaunch`) ended without a word on Ubuntu 23.10 and later.
+    `host/relaunch.js` replaces `app.relaunch` there (a detached `sh` that waits for this process to be gone, then
+    `exec`s the program); `boot.js` has the same lines of its own, and `pangmote.sh` alone goes straight to the start screen.
+  - **Double-clicking `pangmote`** did nothing there either (Chromium aborts on its sandbox helper). The Linux package has
+    `Start-Pangmote` (`native/start-pangmote.c`, a tiny static ELF: file managers run a program, but open a script as text) that
+    runs `pangmote.sh`, and `.hidden` keeps the rest out of the file manager's sight. The launcher asks for the helper's
+    rights once in a window of its own (`install_helper`: zenity, then pkexec), and `shellswap.js`'s script carries the
+    root-owned helper over to the new folder and back.
+  - **"Turn on" for the lock screen ended as "cancelled in the Windows prompt"** on every freshly downloaded Windows PC:
+    Explorer puts the download's mark (`Zone.Identifier`) on every file it unpacks, SmartScreen checks a marked program
+    started with administrator rights, and `Start-Process` lets it show no window, so it answers "cancelled" (1223).
+    `assist.howElevated` now has a marked copy installed by Pangmote.exe itself (which the person has allowed by then):
+    `--assist=install`, `assist.errand` in main.js, only `install`/`uninstall` and only this app's own winassist.exe. The mark is
+    never taken off a file.
+  - **Pangmote.exe started from inside the zip** shows nothing at all: Windows unpacks that one file into a temporary folder and
+    Electron without the files beside it ends silently. The zip has `EXTRACT-ALL-FIRST.txt` next to the folder; the home page and
+    README say so. The first start of a fresh folder takes 6 to 20 s without a sign (Defender's scan).
+  - **Smart App Control on** (Windows 11; a fresh one is in evaluation) blocks the unsigned Pangmote.exe with a window of its
+    own and no way to run it; programs cannot be allowed one by one. Only a code signature helps.
+  - **A PC whose clock is over 5 minutes off** was dropped without a word (`MAX_AGE`), and its client said the key or code
+    might be wrong. The host now answers `denied` `clock` and logs by how much, once a minute at most (`wrongClock` in
+    host.js); the request itself is still never taken. Loaders from before say only that the host refused.
+  - Started over ssh on GNOME 50, the desktop's variables come from the user's systemd (`systemctl --user show-environment`).
+  Seen working: SmartScreen's "More info" > "Run anyway", the firewall's prompt at the first connection, one-time codes, the
+  host back after a restart (Windows 11), GNOME 50 (screen, pointer, keys through the real relay). Two VMs behind the same nested
+  NAT did not reach each other, and Chromium's mDNS names do not cross into the VMs' network: test limits, not faults.
+- **GNOME 50 / Ubuntu 26.04** (no X11 session any more; probed 2026-12-24, nothing of this built yet): while the screen is
+  locked (Ubuntu's default: after 5 idle minutes) Mutter refuses new remote sessions ("Session creation inhibited"), so a
+  host there cannot be reached. The session's own user can check their password with PAM (service `common-auth`) without
+  root and then `loginctl unlock-session`, after which sessions are allowed at once. The clipboard works both ways
+  without the focus through an X11 Electron on Xwayland (`--ozone-platform=x11` on the command line; set from
+  JavaScript it is too late), a file dragged on the desktop can be read by a small always-on-top X11 window under the
+  pointer, and a drag started from such a window was not taken by GNOME Files.
 - **GNOME on Wayland** (2026-12-01; the user's go-ahead for "Linux Wayland" after a probe the same day). X11 programs
   reach nothing of a Wayland session, and the desktop's portals ask the person at the PC to pick a screen (every session,
   unless it remembers), so the host uses GNOME's own remote desktop API on the session bus instead, as
@@ -2272,7 +2309,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-relay-watch.js`, `test-inquiry.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-relay-watch.js`, `test-inquiry.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows self-test` (`test-assist.js`, `test-curtain.js --real --inject`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb), `Linux X11 packaged app` (`test-app.js --packaged`), `Android app` (the test APK, the bundle and lint; Gradle's downloads kept between runs with `actions/cache`) and the `performance
@@ -2423,6 +2460,7 @@ Run from `host/` with Electron's env var cleared.
 | `electron . --selftest --curtain-check [--curtain-wait=<s>]` | Windows, a test PC: the privacy screen with the real helper in the self-test's session. Every monitor goes black for some seconds (the system cursors hidden too); checked that each is covered where Windows has it and left out of the capture, and that the client's picture still shows the desktop. `--curtain-wait` then waits for the mouse or a key at the PC (nothing is injected), which must lift it |
 | `electron . --selftest --taskmgr-check` | Windows, a test PC (or with the user's agreement): only Task Manager at the host's own level for real. Starts one as at the PC (elevated on an administrator's account with UAC on), lets the host's way replace it with one at its own level, then once more with none open, and closes what it opened. Windows open and close on the screen for some seconds; no input is injected. A Task Manager open already is left alone (nothing checked) |
 | `node release/test-restart.js` | The host PC restarted from the client (`host/restart.js`) in plain Node with a stand-in for the Win32 call: the ARSO flags with and without force, the Win32 errors as the client reads them, what the person is told before (`plan`), the pass for after the restart (written before the call, taken away when it fails, read once, expired, broken, too long). Restarts nothing. A second |
+| `node release/test-relaunch.js` | The app started again after it ended (`host/relaunch.js`): starts once the old process is gone, its arguments as they are, no no-new-privileges flag (Linux). Seconds |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
 | `node release/test-signal.js` | The signaling channel (`host/signal.js`) in plain Node against a relay of its own that keeps long bodies as attachments as ntfy.sh does: chunks within 4096 bytes, the client page as one attachment and the receiver fetching only the relay's own file address, a relay that keeps no files, chunks of 3000 characters from older senders, a 429; and `natOf` on made-up candidates. A second |
 | `node release/test-relay-watch.js` | The relay's watch (`relay/watch.js`) in plain Node against a relay and a GitHub of its own: what counts as wrong, three looks before a word, one issue opened, none twice, closed when right again. A few seconds |
@@ -2509,6 +2547,8 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/dragcheck.js` | The opt-in real-input checks `--dragout-check` and `--dropin-check` |
 | `native/capprobe.cpp` | Bench only: watches a display natively and reports when each bench frame was presented and handed over |
 | `native/build.js` | Sends the sources in `native/` to a Linux machine, builds them there with mingw-w64 and brings the DLLs back: `capture.dll` (and its record) into `host/bin`, the rest into `tools/native` |
+| `host/relaunch.js`, `release/test-relaunch.js` | The app started again after it ended on Linux without the kernel's no-new-privileges flag (see "A first install on clean PCs"); its test, plain Node |
+| `native/start-pangmote.c`, `app/Start-Pangmote` (+ `.json`) | The program a person double-clicks in the Linux package; built and recorded by `native/build.js` like the DLLs |
 | `host/input.js` | Input injection, platform-neutral half: the client's messages mapped to the desktop, held keys and buttons, the self-test's dry run; picks the platform module and exports one interface |
 | `host/imecheck.js`, `release/test-imecheck.js` | Whether the Korean keys can work on this host (Linux input methods and their Korean engines, Windows' Korean keyboard) and what fixes it; its test with made-up systems (see "The 한/영 and 한자 keys") |
 | `host/platform/win32.js` | Win32 through koffi FFI: `SendInput`, cursor shape and picture, hiding/restoring the system cursors, HDR displays, drag detection, the clipboard's file list, the client app's drop helpers |
@@ -2650,7 +2690,7 @@ both kinds, connect.log has them on `failed`, host.log on connected and failed. 
 Signaling (through the relay, each message deflated, encrypted, chunked to 4000 chars, 3000 before 2026-12-01):
 
 1. client -> host topic: `{t:'hello', sid, ts, mode, codec, pk, hsig, pair?, from?}` (`codec` optional: `H264`, `H264HQ`, `VP9`, `AV1`; `pk`: the page's own ECDSA P-256 public key, SPKI base64, `hsig` its signature of `hello\n<sid>\n<ts>\n<pk>`; `pair`: a client app connected with the key asks for a device token, `{ pc, os, osName, app }`; `from` (0.9.0, the client app only): the id of the host running on the client's own PC, for `cycle.js`; refused with `denied` `self` or `loop`, see "Connections that come back on themselves")
-   - with new devices confirmed: host -> client `{t:'confirm', sid, ts, code, otp, locked, wait}` (the number both screens show; `otp`: a code may be given; `locked`: the code check is locked for now), client -> host `{t:'otp', sid, ts, code, sig}` and `{t:'cancel', sid, ts, sig}`, host -> client `{t:'otp', sid, ok: false, why: 'code' | 'locked', left}`; allowed: the offer follows; else `{t:'denied', sid, why}` (`refused`, `timeout`, `busy`, `old`, `blocked`)
+   - with new devices confirmed: host -> client `{t:'confirm', sid, ts, code, otp, locked, wait}` (the number both screens show; `otp`: a code may be given; `locked`: the code check is locked for now), client -> host `{t:'otp', sid, ts, code, sig}` and `{t:'cancel', sid, ts, sig}`, host -> client `{t:'otp', sid, ok: false, why: 'code' | 'locked', left}`; allowed: the offer follows; else `{t:'denied', sid, why}` (`refused`, `timeout`, `busy`, `old`, `blocked`; `clock`: the two PCs' clocks are over 5 minutes apart, also the answer to a `ver`)
 2. host -> client topic: `{t:'offer', sid, ts, sdp, ice, audio, codec, cursorHidden, app, os, instance, monitors:[{idx, mid, x, y, width, height, primary, hdr?}]}`
    (`instance`, 0.9.0: this start of the host, random; the client app keeps it in its `live.json` while it controls the host)
    (`os`: `{os: 'windows'|'linux'|'mac', name, pc}`, what the host runs, e.g. `Windows 10` or `Ubuntu 22.04.5 LTS`, and from 0.4.0 the computer's name (`os.hostname()`); the arrangement panel shows them with a logo, the client app's list keeps them)
