@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('hostApi', {
   onKick: (fn) => ipcRenderer.on('kick', () => fn()),
   onHostLock: (fn) => ipcRenderer.on('host-lock', (_e, on) => fn(!!on)),
   hostLocked: () => ipcRenderer.invoke('host-locked'),
+  unlock: (pw, who) => ipcRenderer.invoke('unlock', pw, who), // GNOME on Wayland: this PC's password from the client (waylock.js)
   onDisplaysChanged: (fn) => ipcRenderer.on('displays-changed', (_e, o) => fn(o || {})),
   copyKey: () => ipcRenderer.invoke('copy-key'),
   copyLog: (text) => ipcRenderer.invoke('copy-log', text),
@@ -231,6 +232,7 @@ function capturer() {
 // (seen on reload). Closing waits for the wait under way, which is at most REPEAT_MS long (plus one
 // try to start the capture again while the screen cannot be read).
 const loops = new Set();
+ipcRenderer.on('host-lock', (_e, on) => { if (lib && lib.setLocked) lib.setLocked(on); }); // GNOME on Wayland (pwcapture.js)
 window.addEventListener('beforeunload', () => { for (const r of [...loops]) r.stop(); if (lib && lib.dispose) lib.dispose(); }); // (Wayland: kept streams too)
 // The GPU hand-over (capture: 'gpu', an experiment of 2026-11-18): the DLL copies each image on the graphics
 // card into a texture of its own and hands over its NT handle (mc_next_gpu); Electron's sharedTexture imports it
@@ -349,7 +351,7 @@ window.addEventListener('message', (e) => {
       // The DLL finds the monitor from a point inside it; X11 is told its rectangle on the root window.
       // GNOME on Wayland: the stream of Mutter's screen cast (its node; the rectangle gives the picture's size).
       let handle;
-      try { handle = !c ? -1 : c.openNode ? (m.node ? c.openNode(m.node, m.rect, m.cast) : -1) : c.openRect ? (m.rect ? c.openRect(m.rect) : -1) : c.open(m.x, m.y); }
+      try { handle = !c ? -1 : c.openNode ? (m.node ? c.openNode(m.node, m.rect, m.cast) : m.locked ? c.openLocked(m.rect) : -1) : c.openRect ? (m.rect ? c.openRect(m.rect) : -1) : c.open(m.x, m.y); }
       catch (e) { return port.postMessage({ t: 'opened', i: m.i, ok: false, error: 'opening threw: ' + e.message }); } // answered: else the page waits 4 s and gives native capture up
       if (handle < 0) return port.postMessage({ t: 'opened', i: m.i, ok: false, error: c ? c.error() : 'no native capturer' });
       // waiting: the lock screen or a permission prompt has the screen; the loop reports 'paused' until it can read it.

@@ -1251,10 +1251,33 @@ the client app instead).
   Seen working: SmartScreen's "More info" > "Run anyway", the firewall's prompt at the first connection, one-time codes, the
   host back after a restart (Windows 11), GNOME 50 (screen, pointer, keys through the real relay). Two VMs behind the same nested
   NAT did not reach each other, and Chromium's mDNS names do not cross into the VMs' network: test limits, not faults.
-- **GNOME 50 / Ubuntu 26.04** (no X11 session any more; probed 2026-12-24, nothing of this built yet): while the screen is
-  locked (Ubuntu's default: after 5 idle minutes) Mutter refuses new remote sessions ("Session creation inhibited"), so a
-  host there cannot be reached. The session's own user can check their password with PAM (service `common-auth`) without
-  root and then `loginctl unlock-session`, after which sessions are allowed at once. The clipboard works both ways
+- **The lock screen of GNOME on Wayland** (`host/waylock.js`, `host/pamcheck.js`; 2026-12-24, the user's go-ahead). While the
+  screen shield is up (Ubuntu's default: after 5 idle minutes) Mutter ends the remote desktop session and refuses new ones
+  ("Session creation inhibited"): neither the lock screen's picture nor input into it is possible, and a host on Ubuntu 26.04 (no
+  X11 session any more) could not be reached from then on. So the client asks for the password that person signs in to that
+  PC with (a field over the picture, `lockForm`), sends it over the session's channel (`unlock`, DTLS, never the relay), and
+  the host has PAM check it, as a screen locker does, and only then lets logind unlock the session (`loginctl
+  unlock-session`: allowed to the session's owner without any password, which is why the check is ours: **the access key alone
+  must never unlock a PC**).
+  - `waylock.js`: `state()` (`org.gnome.ScreenSaver` GetActive for the shield; logind's LockedHint for whether a password is
+    due, anything unreadable = locked), `watch()` (ActiveChanged; said once GNOME settled which of the two it is), `wake()`
+    (a dark screen without a lock, `SetActive(false)`), `unlock(pw)`. Five wrong ones in a row and it waits a minute, doubling up
+    to an hour, for the whole host whoever asks; one check at a time. The session is logind's `Display` of the user, not
+    XDG_SESSION_ID (a host started at sign-in runs in the service manager's session).
+  - `pamcheck.js` is a process of its own (PAM's modules block for seconds after a wrong password): the password goes in
+    through its stdin, only a number comes back. No root: pam_unix has its setuid helper check the caller's own password,
+    which a program with the no-new-privileges flag cannot start (`noNewPrivs`, said as `nopam`, not as a wrong password). PAM's
+    replies are allocated with the process's own calloc/strdup (Chromium replaces malloc), looked up in the program itself.
+  - A locked host is let in all the same: `lockedSources` (main.js) gives Mutter's layout without nodes, pwcapture.js opens such
+    monitors with no stream (`openLocked`: size 2, reads 2, like the DLL's lock screen), and a stream that fails while the lock's
+    word is still under way gets 5 s (`LOST_MS`). The unlock makes the session anew (`renew` with `why: 'unlock'`).
+  - Every try is in the access log (`unlock`, with `wrong`, `wait` or `failed`), not those during the wait; the password in none.
+    A view-only page has no field and sends nothing.
+  - Checked: `release/test-waylock.js` (23), the self-test (acted out with a stand-in), and end to end on Ubuntu 26.04.1 (GNOME 50.1,
+    a VM) from a client on another PC through the real relay: locked during a session: the field with the keyboard in it, a
+    wrong password told (4 tries left), the right one: picture back 6.6 s later; locked before connecting: the same. Not tried: a
+    fingerprint or smart card only account, pam_faillock (Fedora), a PC joined to a domain, a phone.
+- **GNOME 50 / Ubuntu 26.04** (no X11 session any more; probed 2026-12-24). The clipboard works both ways
   without the focus through an X11 Electron on Xwayland (`--ozone-platform=x11` on the command line; set from
   JavaScript it is too late), a file dragged on the desktop can be read by a small always-on-top X11 window under the
   pointer, and a drag started from such a window was not taken by GNOME Files.
@@ -1323,8 +1346,8 @@ the client app instead).
     nobody to type its password made `safeStorage.isAsyncEncryptionAvailable()` never answer (a real desktop unlocks it
     at sign-in). Probes there: the click and a key reached the overview's search; 51 pictures a second while the pointer
     moved; a stream opened, closed and opened again four times. Not built yet: the pointer's shape (the client shows its
-    own), the clipboard (Mutter's Selection* calls pass file descriptors), drags and dropped files, the sound, the lock
-    screen (GNOME ends remote desktop sessions when it locks), scales other than 1, KDE. Not tried: a real GNOME Wayland
+    own), the clipboard (Mutter's Selection* calls pass file descriptors), drags and dropped files, the sound,
+    scales other than 1, KDE. Not tried: a real GNOME Wayland
     desktop with a graphics card (DMA-BUF), several monitors, a real client controlling it end to end.
 - **`ELECTRON_RUN_AS_NODE`**: terminals inside VS Code / Cursor set it, and Electron then runs as plain
   Node and crashes with `Cannot read properties of undefined (reading 'requestSingleInstanceLock')` or
@@ -2309,7 +2332,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-relay-watch.js`, `test-turn.js`, `test-inquiry.js`, `test-dbus.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-relay-watch.js`, `test-turn.js`, `test-inquiry.js`, `test-dbus.js`, `test-waylock.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows self-test` (`test-assist.js`, `test-curtain.js --real --inject`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb), `Linux X11 packaged app` (`test-app.js --packaged`), `Android app` (the test APK, the bundle and lint; Gradle's downloads kept between runs with `actions/cache`) and the `performance
@@ -2453,6 +2476,7 @@ Run from `host/` with Electron's env var cleared.
 | `node release/test-lanrelay.js` | The host's own relay for its network (`host/lanrelay.js`) on 127.0.0.1: only the host's topics pass, both ways, in signal.js's format; made-up addresses outside the network cut off; limits; keepalive; a busy port. A second |
 | `electron . --selftest --capture-gpu` | The whole self-test with every session's images handed over on the graphics card (the GPU hand-over that same-network mode uses on Windows): every monitor, renegotiations, the lock screen's pictures |
 | `electron . --localtest --no-client --lan [--lan-only] [--lan-port=N]` | A local trial whose own relay for the network is open on every address (TCP 7264 unless given): a client on another PC of the network connects with the trial's loader plus `lan=<this PC>` in its preset. `--lan-only` leaves the trial's relay out, as a closed network would. It opens a port to the network: on the person's PC only when they agreed |
+| `node release/test-waylock.js [--real=<password file>]` | The lock screen of GNOME on Wayland (`host/waylock.js`) with stand-ins for the bus, logind and PAM: what counts as locked, the password's check and its limits, the watch, the password written nowhere. `--real` (a Linux test PC) asks PAM. Five seconds |
 | `node release/test-dbus.js` | GNOME on Wayland without GNOME: `host/dbus.js` (signatures, the wire format both ways, a call, an error, a signal) against a fake session bus of its own, `platform/mutter.js`'s session as the host starts it (layout, every monitor recorded, the nodes) and what each input sends, and `platform/wayland.js`. A second |
 | `node release/test-report.js` | The problem report (`host/report.js`) in plain Node: the log's tail, what `scrub` takes out (keys, tokens, topics, one-time codes, the home folder, names, e-mail and the ends of addresses) and what it leaves (versions, times, file:line, loopback), the report kept under its size. A second |
 | `node release/test-taskmgr.js` | Task Manager at the host's own level (`host/taskmgr.js`) in plain Node with stand-ins for the windows and the start: none open (started with RunAsInvoker, brought forward), one at this level (brought forward), an elevated one (closed first; minimized when it will not close), a start answered by the closing one (started again), started as administrator all the same, no start, no window, one at a time. Touches no real Task Manager. A second |
@@ -2555,6 +2579,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/imecheck.js`, `release/test-imecheck.js` | Whether the Korean keys can work on this host (Linux input methods and their Korean engines, Windows' Korean keyboard) and what fixes it; its test with made-up systems (see "The 한/영 and 한자 keys") |
 | `host/platform/win32.js` | Win32 through koffi FFI: `SendInput`, cursor shape and picture, hiding/restoring the system cursors, HDR displays, drag detection, the clipboard's file list, the client app's drop helpers |
 | `host/platform/linux.js` | X11 through koffi FFI: XTest input, XFixes cursor and selection events, the dragged data read from `XdndSelection`, the window under the pointer, the clipboard's file list |
+| `host/waylock.js`, `host/pamcheck.js`, `release/test-waylock.js` | The lock screen of GNOME on Wayland: the lock watched, that PC's password from the client checked by PAM, the session unlocked; its test, plain Node (see "The lock screen of GNOME on Wayland") |
 | `host/dbus.js`, `host/platform/mutter.js`, `host/platform/wayland.js`, `host/platform/pwcapture.js` | GNOME on Wayland: a D-Bus client in plain Node; Mutter's remote desktop and screen cast session (main process); input.js's backend on it; the PipeWire streams read in the host page (see "GNOME on Wayland") |
 | `host/platform/linuxkeys.js` | The Linux key tables (KeyboardEvent.code -> evdev, the Korean keys' keysyms, characters with keysyms of their own), shared by linux.js and wayland.js; loads no library (the CI job without packages loads wayland.js) |
 | `host/platform/x11capture.js` | Native screen capture on X11 for `preload.js` (XDamage + MIT-SHM through koffi, no pointer in the picture): the calls of `capture.dll` in JavaScript |
@@ -2779,6 +2804,8 @@ Data channel `input` (JSON text):
 | client -> host | `restart` | Restart the host PC now: `force` (programs and other users' sessions closed without asking). Only during a session; not sent by a view-only page |
 | host -> client | `restarting` | Sent before the call: the client keeps trying to connect for 10 minutes and says so |
 | host -> client | `restartfail` | Windows refused: `why` (`others`: another user signed in, `already`, `denied`, `os`, `failed`) and `code` (the Win32 error) |
+| client -> host | `unlock` | (GNOME on Wayland, 2026-12-24) `pw`: that PC's sign-in password, typed over the picture while `lock` came with `pw`. Checked by PAM on the host, kept nowhere. Not sent by a view-only page |
+| host -> client | `unlockres` | `ok`, or `why`: `wrong` (`left`: tries before a wait), `wait` (`wait`: seconds), `busy`, `empty`, `nopam` (this host cannot check a password), `stuck` |
 | client -> host | `sas` | Ctrl+Alt+Del for the host's lock screen (the bar's button; the client PC keeps that key combination itself). The helper honours it only while the session is locked, and only where `SoftwareSASGeneration` allows services to generate it |
 | host -> client | `cur` | Current host cursor: `c` = CSS cursor name, or `img` (PNG data URL) with hotspot `hx`,`hy` for an app-specific cursor. The host page asks main about 30 times a second and passes the cursor it has, so the picture is copied over IPC only when it changes |
 | host -> client | `hs` | Host-side statistics every 2 s (codec and `from`, whose choice it was: `client` (the 진단 dialog, kept in the client's localStorage `mr_codec`), `config` or `auto`; encoder, bitrate, per-monitor capture/encode fps and limiting factor) for the client's diagnostics report; the host's diagnostics log gets the same |
@@ -2798,7 +2825,7 @@ Data channel `input` (JSON text):
 | client -> host | `pair` | Right after the channel opened, when the hello asked for a token: `install`, the app's own random id (the host replaces the token of an app that pairs again). Here, not in the hello: key holders can read hellos on the relay |
 | host -> client | `device` | Answer to `hello.pair` (after `pair`): `ok`, `id`, `secret` (the device token: 32 bytes, base64url) or `why` (`full`, `nostore`, `unreadable`). Only over this channel, never through the relay |
 | host -> client | `bye` | Deliberate close; the client must not auto-reconnect |
-| host -> client | `renew` | Host monitors changed (or the capture method); the client reconnects at once and keeps its windows. A session whose input channel is not open yet gets it when it opens. After a native capturer's size renew, the matching `displays-changed` is ignored when the next session already has the current monitors (10 s) |
+| host -> client | `renew` | Host monitors changed (or the capture method, or with `why: 'unlock'` a locked GNOME was unlocked); the client reconnects at once and keeps its windows. A session whose input channel is not open yet gets it when it opens. After a native capturer's size renew, the matching `displays-changed` is ignored when the next session already has the current monitors (10 s) |
 
 Data channel `upload` (client -> host, opened by the client per transfer, ordered): text
 `{t:'begin', mode:'drop'|'paste', at:{d,x,y}|null}`, `{t:'dir', name}` for empty folders, per file

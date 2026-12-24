@@ -303,10 +303,13 @@ function sendLock(force) {
   // aid: the assist service is installed, but this host cannot reach its helper (assistTrouble): the client says that,
   // not "install it", over the lock screen it cannot show.
   const aid = why === 'lock' && !live && !seen && assist.trouble ? assist.trouble : '';
-  const key = why + (live ? (assist.input ? '+live+input:' : '+live:') + ds.join(',') : seen ? '+seen' : '') + (aid ? '+aid:' + aid : '');
+  // pw: GNOME on Wayland, where neither the lock screen's picture nor input into it is possible: the client asks for this
+  // PC's password itself and sends it here ('unlock'; waylock.js has it checked and lets the session be unlocked).
+  const pw = why === 'lock' && !!s.wl;
+  const key = why + (live ? (assist.input ? '+live+input:' : '+live:') + ds.join(',') : seen ? '+seen' : '') + (aid ? '+aid:' + aid : '') + (pw ? '+pw' : '');
   if (!force && screenGone.sentFor === s && screenGone.sent === key) return;
   screenGone.sentFor = s; screenGone.sent = key;
-  const msg = why ? { t: 'lock', on: true, why, live, input: live && assist.input, d: live ? ds[0] : undefined, ds: live ? ds : undefined, seen: seen || undefined, aid: aid || undefined } : { t: 'lock', on: false };
+  const msg = why ? { t: 'lock', on: true, why, live, input: live && assist.input, d: live ? ds[0] : undefined, ds: live ? ds : undefined, seen: seen || undefined, aid: aid || undefined, pw: pw || undefined } : { t: 'lock', on: false };
   try { dc.send(JSON.stringify(msg)); } catch {}
 }
 function screenPaused(i, on) {
@@ -321,7 +324,7 @@ function forgetPaused() { for (const t of screenGone.timers.values()) clearTimeo
 // it lasts, ask again every 2 s. A lock reported by an event is ended by the matching event.
 setInterval(() => {
   if (!screenGone.lock || screenGone.lockFrom !== 'query' || !session) return;
-  api.hostLocked().then((v) => { if (!v && screenGone.lock && screenGone.lockFrom === 'query') { screenGone.lock = false; unlocked(); log(t('이 PC의 잠금이 풀렸습니다')); sendLock(); } }, () => {});
+  api.hostLocked().then((v) => { if (!v && screenGone.lock && screenGone.lockFrom === 'query') { screenGone.lock = false; unlocked(); log(t('이 PC의 잠금이 풀렸습니다')); sendLock(); if (session && session.wl) renew(session, '잠금 풀림', 'unlock'); } }, () => {});
 }, 2000);
 
 // ---- the lock screen through the assist service (Windows; host/assist.js, native/winassist.cpp) --------
@@ -496,7 +499,7 @@ async function openNativeLoops(s, sources) {
     const r = await new Promise((done) => {
       nativeOpening.set(i, done);
       port.postMessage({ t: 'open', i, x: sources[i].x + 8, y: sources[i].y + 8, gap: Math.max(0, Number(cfg.captureGap) || 0), gpu: !!s.gpu, keep: keepAliveMs(),
-        rect: { x: sources[i].x, y: sources[i].y, w: sources[i].width, h: sources[i].height }, node: sources[i].node || undefined, cast: sources[i].cast || undefined });
+        rect: { x: sources[i].x, y: sources[i].y, w: sources[i].width, h: sources[i].height }, node: sources[i].node || undefined, cast: sources[i].cast || undefined, locked: sources[i].locked || undefined });
       // A capturer that has not answered in 4 s is not asked again: its answer, should it still come,
       // would be taken for the answer to a later request.
       setTimeout(() => { if (nativeOpening.get(i) === done) { nativeOpening.delete(i); nativeGiveUp('no answer'); } done({ ok: false, error: 'no answer' }); }, 4000);
@@ -572,10 +575,10 @@ function teardown(reason, silent) {
 // monitors or the capture method changed. The client hears 'renew' on the session's channel; a session
 // whose channel is not open yet is ended when it opens, because a client that heard nothing would wait
 // out its 20-s hello timer first.
-function renew(s, reason) {
+function renew(s, reason, why) { // why: 'unlock', said by the client in place of its usual word (the monitors changed)
   if (session !== s) return;
   if (s.dc && s.dc.readyState === 'open') {
-    try { s.dc.send(JSON.stringify({ t: 'renew' })); } catch {}
+    try { s.dc.send(JSON.stringify({ t: 'renew', why })); } catch {}
     teardown(reason, true);
   } else s.stale = reason;
 }
@@ -863,6 +866,12 @@ function capture(src, withAudio, refine) {
 // The client's 작업 menu: this PC restarted, signing in by itself after (restart.js; main's 'restart-pc', only during a
 // session). The client is told first (the restart may close this page before it could say so), then the call; a
 // refusal follows at once. Once at a time.
+async function unlockPc(s, pw) {
+  if (!s.wl) return;
+  const r = await Promise.resolve(api.unlock(pw, { via: s.route.kind, dev: s.route.id, name: s.who, relay: s.route.relay })).catch(() => null) || { ok: false, why: 'nopam' };
+  log(r.ok ? t('클라이언트가 보낸 비밀번호로 이 PC의 잠금을 풀었습니다') : r.why === 'wrong' || r.why === 'wait' ? t('클라이언트가 보낸 잠금 해제 비밀번호가 맞지 않거나 시도가 너무 많습니다') : t('클라이언트의 잠금 풀기 실패: {0}', `${r.why}${r.detail ? ' (' + r.detail + ')' : ''}`));
+  if (session === s) txTo(s, { t: 'unlockres', ok: !!r.ok, why: r.why || '', left: r.left, wait: r.wait });
+}
 async function restartPc(s, dc, force) {
   if (s.restarting) return;
   s.restarting = true;
@@ -948,6 +957,11 @@ function onClientMessage(s, dc, data) {
     api.restartPlan(s.route.kind).then((p) => { if (session === s && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'restartinfo', ...p })); }).catch(() => {});
   } else if (m.t === 'restart') {
     restartPc(s, dc, !!m.force);
+  } else if (m.t === 'unlock') {
+    // This PC's password for its lock screen (GNOME on Wayland). It goes to main and is kept nowhere; not written to any log.
+    const pw = typeof m.pw === 'string' ? m.pw : '';
+    m = null;
+    unlockPc(s, pw);
   } else if (m.t === 'curtain') {
     // The 작업 menu's 프라이버시 보호: main decides (allowed here, this session's route, this PC's Windows).
     api.curtain.set(!!m.on, curtainWho(s)).then((r) => curtainTell(s, { req: 1, ok: !!(r && r.ok), why: (r && r.why) || '' }), () => {});
@@ -1328,7 +1342,7 @@ async function startSession(hello, route) {
   if (!s.native && !s.capWhy) s.capWhy = cfg.capture === 'engine' ? 'config' : nativeOff() ? `given up: ${nativeOffWhy}` : !api.nativeCapture() ? `no capturer: ${api.nativeWhy ? api.nativeWhy() : '?'}` : 'not opened';
   // GNOME on Wayland (sources from Mutter's screen cast): never the engine's capturer, which would ask the person at this PC
   // to pick a screen every time (the portal).
-  const wl = !!sources[0].wayland;
+  const wl = (s.wl = !!sources[0].wayland);
   if (wl && !s.native) { log(t('GNOME(Wayland) 화면을 받지 못했습니다: {0}', s.capWhy || '?')); teardown('오류', true); return; }
   s.cursorHidden = s.native ? true : await api.hideCursor(true);
   if (session !== s) return;
@@ -1369,7 +1383,8 @@ async function startSession(hello, route) {
     if (a) pc.addTrack(a, new MediaStream([a]));
   }
   // A sound transceiver without a track goes into the offer, so that no renegotiation is needed later.
-  if (cfg.audio && unreadable && !audio) {
+  if (wl && unreadable) log(t('잠금 화면 상태에서 접속: 클라이언트에 이 PC의 비밀번호를 묻습니다'));
+  if (cfg.audio && unreadable && !audio && !wl) {
     s.soundLater = pc.addTransceiver('audio', { direction: 'sendonly', streams: [new MediaStream()] }).sender;
     audio = true;
     log(t('잠금 화면 상태에서 접속: 화면과 소리는 잠금이 풀리면 이어서 보냅니다'));
@@ -2319,7 +2334,8 @@ function renameDevice(d, el) {
 }
 // "접속 기록": what came to this host, the newest first (main.js keeps it in access.log, 90 days).
 // (Words of their own, not the buttons' '허용'/'거부' or the tray's '종료': a translation reads them as what happened.)
-const ACCESS_WHAT = { connect: '접속', end: '접속 종료', denied: '거부됨', paired: '기기 등록', asked: '허용 요청', approved: '허용됨', restart: '원격으로 PC 다시 시작' };
+const ACCESS_WHAT = { connect: '접속', end: '접속 종료', denied: '거부됨', paired: '기기 등록', asked: '허용 요청', approved: '허용됨', restart: '원격으로 PC 다시 시작', unlock: '원격으로 잠금 풀기' };
+const UNLOCK_WHY = { wrong: '비밀번호가 맞지 않음', wait: '비밀번호를 여러 번 틀림', failed: '잠금을 풀지 못함' };
 // The privacy screen's entries say on or off.
 const accessWhat = (e) => (e.ev === 'curtain' ? (e.on ? '프라이버시 보호 켜짐' : '프라이버시 보호 꺼짐') : ACCESS_WHAT[e.ev]);
 // A restart from the client (restart.js): how programs were closed, or what refused it.
@@ -2454,6 +2470,7 @@ async function renderAccess() {
     if (e.ev === 'denied') parts.push(ACCESS_WHY[e.why] ? t(ACCESS_WHY[e.why]) : e.why || '');
     if (e.ev === 'approved') parts.push(GATE_HOW[e.how] ? t(GATE_HOW[e.how]) : e.how || '');
     if (e.ev === 'restart' && (RESTART_WHY[e.why] || RESTART_WHY[e.how])) parts.push(t(RESTART_WHY[e.why] || RESTART_WHY[e.how]));
+    if (e.ev === 'unlock' && e.why) parts.push(t(UNLOCK_WHY[e.why] || UNLOCK_WHY.failed));
     if (e.ev === 'curtain' && !e.on && CURTAIN_WHY[e.how]) parts.push(t(CURTAIN_WHY[e.how]));
     const line = document.createElement('div');
     line.textContent = parts.filter(Boolean).join(' · ');
@@ -2590,6 +2607,8 @@ $('otpCancel').onclick = () => otpForm(false);
     if (!on) unlocked();
     log(on ? t('이 PC가 잠겼습니다') : t('이 PC의 잠금이 풀렸습니다'));
     sendLock();
+    // GNOME on Wayland ended the screen cast with the lock: a new session gets a new one.
+    if (!on && session && session.wl) renew(session, '잠금 풀림', 'unlock');
   });
   api.onDisplaysChanged(async (o) => {
     const s = session;

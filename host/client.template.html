@@ -325,7 +325,7 @@ I18N.apply(document, tr);
 // (the self-test's picture of the phone layout).
 const TOUCH = matchMedia('(pointer: coarse)').matches || hash.has('touch');
 if (TOUCH) document.documentElement.classList.add('touch');
-const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'taskmgr', 'restartq', 'restart', 'curtain', 'sas']);
+const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'taskmgr', 'restartq', 'restart', 'curtain', 'sas', 'unlock']);
 const CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help']);
 const HINT = 'Ctrl+Alt+←/→ 모니터 전환 · ↑ 전체 보기 · ↓ 원본 크기 · Enter 전체화면 끝내기'; // tr(HINT) where shown
 
@@ -3006,6 +3006,51 @@ let hostLockSeen = false;
 // The host has the lock screen support (the assist service) installed, but cannot reach its helper (host.js sendLock
 // `aid`, a code): that is said instead of the text for a host without it, which told the person to install it.
 let hostLockAid = '';
+// The host shows no lock screen and takes no input there, but asks for its own password here (GNOME on Wayland; host.js
+// sendLock `pw`): a field over the picture. The password goes over this connection only, and is kept nowhere.
+let hostLockPw = false;
+const LOCK_PW_TEXT = ['호스트 PC가 잠겨 있습니다', '그 PC에 로그인할 때 쓰는 비밀번호를 입력하면 잠금이 풀리고 화면이 이어집니다. (접속 키가 아닙니다)'];
+function lockForm(view, box) {
+  const d = view.win.document, f = view.lockForm = d.createElement('form');
+  f.style.cssText = 'display:none;margin-top:14px;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:auto';
+  const pw = d.createElement('input'), go = d.createElement('button'), say = d.createElement('div');
+  pw.type = 'password'; pw.autocomplete = 'off'; pw.maxLength = 512; pw.placeholder = tr('그 PC의 로그인 비밀번호'); pw.setAttribute('aria-label', pw.placeholder);
+  pw.style.cssText = 'flex:1 1 220px;min-width:0;max-width:320px;font:inherit;padding:8px 10px;border-radius:6px;border:1px solid #4a5563;background:#0e1116;color:#fff;user-select:text';
+  go.textContent = tr('잠금 풀기');
+  go.style.cssText = 'font:inherit;background:#2f6bff;color:#fff;border:0;border-radius:6px;padding:8px 16px;cursor:pointer';
+  say.style.cssText = 'flex:1 0 100%;min-height:1.6em;color:#ffb4a8';
+  say.setAttribute('role', 'status');
+  f.append(pw, go, say);
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    if (!pw.value || go.disabled || !dc || dc.readyState !== 'open') return;
+    send({ t: 'unlock', pw: pw.value });
+    pw.value = '';
+    unlockSay(tr('확인하는 중…'), false, true);
+    clearTimeout(unlockWait);
+    unlockWait = setTimeout(() => unlockSay(tr('호스트가 답하지 않습니다. 다시 시도하세요'), true), 40000);
+  };
+  box.append(f);
+}
+let unlockWait = 0;
+// The same words in every window's field (any of them may have been used). `wait`: asked, no second try meanwhile.
+function unlockSay(text, bad, wait) {
+  window.__rd.unlockSay = text;
+  for (const v of liveViews()) if (v.lockForm) {
+    const [, go, say] = v.lockForm.children;
+    say.textContent = text; say.style.color = bad ? '#ffb4a8' : '#b9c4d0';
+    go.disabled = !!wait; go.style.opacity = wait ? .6 : 1;
+  }
+}
+function unlockAnswer(m) {
+  clearTimeout(unlockWait);
+  if (m.ok) return unlockSay(tr('잠금이 풀렸습니다. 화면을 다시 불러옵니다…'), false, true);
+  const left = Number(m.left) || 0, min = Math.max(1, Math.ceil((Number(m.wait) || 60) / 60));
+  unlockSay(m.why === 'wrong' ? tr('비밀번호가 맞지 않습니다 (남은 시도 {0}번)', left)
+    : m.why === 'wait' ? tr('여러 번 틀려서 지금은 풀 수 없습니다. {0}분 뒤에 다시 시도하세요', min)
+      : m.why === 'busy' ? tr('확인하는 중…') : m.why === 'empty' ? '' : tr('이 호스트에서는 비밀번호를 확인할 수 없습니다. 호스트 PC 앞에서 잠금을 풀어 주세요'), true);
+  for (const v of liveViews()) if (v.lockForm && v.win.document.hasFocus()) v.lockForm.firstChild.focus();
+}
 const LOCK_AID_TEXT = ['호스트 PC가 잠겨 있습니다', '호스트에 잠금 화면 도우미가 설치되어 있지만 연결되지 않아 잠금 화면을 보여 줄 수 없습니다. 지금은 호스트 PC 앞에서 잠금을 풀어야 합니다. 원인은 툴바의 설정 ▾ > 진단에 있는 호스트 보고서에서 볼 수 있습니다.'];
 const LOCK_TEXT = { // said through tr() where shown
   lock: ['호스트 PC가 잠겨 있습니다', '잠금 화면은 원격으로 보이지도 조작되지도 않습니다. 호스트 PC 앞에서 잠금을 풀면 화면이 이어집니다. (Windows 호스트는 호스트 창에서 "잠금 화면에서도 원격 조종"을 설치하면 원격에서 풀 수 있습니다.)'],
@@ -3021,7 +3066,7 @@ function showLock() {
     // screen stays visible and can be typed into.
     const onLive = !!live && selList(view.sel).some((i) => live.ds.includes(i));
     const seen = !live && hostLock === 'lock' && hostLockSeen;
-    const text = onLive || seen ? null : live ? liveLockText(live) : hostLock === 'lock' && hostLockAid ? LOCK_AID_TEXT.map((s) => tr(s)) : LOCK_TEXT[hostLock] ? LOCK_TEXT[hostLock].map((s) => tr(s)) : null;
+    const text = onLive || seen ? null : live ? liveLockText(live) : hostLock === 'lock' && hostLockPw && !READONLY ? LOCK_PW_TEXT.map((s) => tr(s)) : hostLock === 'lock' && hostLockAid ? LOCK_AID_TEXT.map((s) => tr(s)) : LOCK_TEXT[hostLock] ? LOCK_TEXT[hostLock].map((s) => tr(s)) : null;
     let el = view.lockEl;
     if (el || text) {
       if (!el) {
@@ -3032,11 +3077,20 @@ function showLock() {
         box.style.cssText = 'max-width:min(88%,560px);padding:16px 22px;border-radius:10px;background:rgba(20,23,28,.94);border:1px solid #3a4350;color:#e6e8eb;font:14px/1.6 var(--mr-font);text-align:center';
         head.style.cssText = 'font-size:18px;font-weight:600;margin-bottom:6px';
         box.append(head, body);
+        lockForm(view, box);
         el.appendChild(box);
         view.root.insertBefore(el, view.toastEl); // under the toasts
       }
       el.style.display = text ? 'flex' : 'none';
-      if (text) { el.firstChild.firstChild.textContent = text[0]; el.firstChild.lastChild.textContent = text[1]; }
+      if (text) { el.firstChild.children[0].textContent = text[0]; el.firstChild.children[1].textContent = text[1]; }
+      const f = view.lockForm, ask = !!text && hostLock === 'lock' && hostLockPw && !READONLY, shown = f.style.display === 'flex';
+      if (ask !== shown) {
+        f.style.display = ask ? 'flex' : 'none';
+        f.firstChild.value = '';
+        // Typed at once, as at the PC; a phone's keyboard comes up when the field is touched. Back to the picture afterwards.
+        if (ask && !TOUCH && view.win.document.hasFocus()) f.firstChild.focus();
+        else if (!ask && view.panes[0] && view.win.document.hasFocus()) view.panes[0].video.focus();
+      }
     }
     let bar = view.lockBar;
     if (bar || onLive || seen) {
@@ -3331,7 +3385,7 @@ function forgetSession() {
   tellList(false);
   hostDrag = false; hostDragWhat = null; held = 0; lastAt = null; outPending = 0;
   if (ghostAt) ghost(false);
-  hostLockLive = null; window.__rd.lockLive = null; hostLockSeen = false; window.__rd.lockSeen = false; hostLockAid = ''; window.__rd.lockAid = '';
+  hostLockLive = null; window.__rd.lockLive = null; hostLockSeen = false; window.__rd.lockSeen = false; hostLockAid = ''; window.__rd.lockAid = ''; hostLockPw = false; clearTimeout(unlockWait);
   if (hostLock) { hostLock = ''; window.__rd.lock = ''; showLock(); } // the next session says how the screen is
   if (hostElev) gotElev({ on: false }); // likewise a window running as administrator in front
   clipSeqSeen = null; // the next session starts from the clipboard as it is then (the host's text counts)
@@ -3417,6 +3471,7 @@ function onHostMessage(data) {
   else if (m.t === 'restartinfo') restartInfo(m);
   else if (m.t === 'restarting') restartBegan();
   else if (m.t === 'restartfail') restartFailed(m);
+  else if (m.t === 'unlockres') unlockAnswer(m);
   else if (m.t === 'drag') {
     hostDrag = !!m.on;
     hostDragWhat = m.on ? (m.what && typeof m.what === 'object' ? m.what : hostDragWhat) : null;
@@ -3432,6 +3487,9 @@ function onHostMessage(data) {
     hostLockSeen = hostLock === 'lock' && !hostLockLive && !!m.seen;
     hostLockAid = hostLock === 'lock' && !hostLockLive && typeof m.aid === 'string' ? m.aid.slice(0, 20) : '';
     window.__rd.lockAid = hostLockAid;
+    const asked = hostLockPw;
+    hostLockPw = hostLock === 'lock' && !hostLockLive && !hostLockSeen && !!m.pw;
+    if (hostLockPw && !asked) setTimeout(() => unlockSay('', false));
     window.__rd.lock = hostLock;
     window.__rd.lockLive = hostLockLive;
     window.__rd.lockSeen = hostLockSeen;
@@ -3469,7 +3527,7 @@ function onHostMessage(data) {
   else if (m.t === 'bye') disconnect(tr('호스트에서 연결을 종료했습니다.'));
   else if (m.t === 'renew') {
     // The host's monitors changed (plugged, unplugged, resolution): renegotiate, keep the windows.
-    overlay(tr('호스트의 모니터 구성이 바뀌어 다시 연결합니다…'));
+    overlay(m.why === 'unlock' ? tr('잠금이 풀렸습니다. 화면을 다시 불러옵니다…') : tr('호스트의 모니터 구성이 바뀌어 다시 연결합니다…'));
     window.__rd.state = 'reconnecting';
     cleanupPc();
     retryTimer = setTimeout(begin, 1200);

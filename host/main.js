@@ -1070,9 +1070,30 @@ function mutterLater() {
     s.stop().then(() => console.log('[host] GNOME remote desktop session stopped'));
   }, 60000);
 }
+// The lock screen there (waylock.js): Mutter ends the session and refuses a new one while it is up. The host session goes on
+// all the same, or begins, with the monitors as Mutter lays them out and nothing in their videos; the client asks for this
+// PC's password, and the unlock makes a new session (host.js). A dark screen without a lock is only woken.
+const waylock = require('./waylock');
+waylock.T.log = (s) => console.log('[host] ' + s);
+async function lockedSources() {
+  const list = (await require('./platform/mutter').layout()).sort((a, b) => a.x - b.x || a.y - b.y);
+  const out = list.map((m, i) => ({ id: 'mutter:' + m.connector, idx: i, x: m.x, y: m.y, width: m.w, height: m.h, primary: m.primary, hdr: false, locked: true, wayland: true }));
+  input.setMonitors(out.map((o) => ({ x: o.x, y: o.y, width: o.width, height: o.height })));
+  return out;
+}
 async function waylandSources() {
   let s;
-  try { s = await mutterSession(); } catch (e) { console.error('[host] GNOME remote desktop session: ' + e.message); return []; }
+  try {
+    const lk = await waylock.state();
+    if (lk.locked) return await lockedSources();
+    if (lk.active) await waylock.wake();
+    // Right after an unlock Mutter may refuse for another moment.
+    for (let i = 0; !s; i++) try { s = await mutterSession(); } catch (e) {
+      if (!/inhibited/i.test(e.message) || i > 7) throw e;
+      if ((await waylock.state()).locked) return await lockedSources();
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  } catch (e) { console.error('[host] GNOME remote desktop session: ' + e.message); return []; }
   const list = s.streams.slice().sort((a, b) => a.x - b.x || a.y - b.y);
   const out = list.map((st, i) => ({ id: 'mutter:' + st.connector, idx: i, x: st.x, y: st.y, width: st.w, height: st.h, primary: st.primary, hdr: false, node: st.node, cast: s.scPath, wayland: true }));
   input.setMonitors(out.map((o) => ({ x: o.x, y: o.y, width: o.width, height: o.height })));
@@ -1697,7 +1718,22 @@ else {
     powerMonitor.on('lock-screen', () => lockChanged(true));
     powerMonitor.on('unlock-screen', () => lockChanged(false));
     powerMonitor.on('shutdown', () => { quitAs('quit', 'the system shuts down'); markQuit(); }); // Linux and macOS: not a crash (the watchdog leaves it)
-    ipcMain.handle('host-locked', () => { try { return powerMonitor.getSystemIdleState(1) === 'locked'; } catch { return screenLocked; } });
+    if (input.wayland) {
+      waylock.watch((locked, active) => {
+        if (active && !locked) { if (sessionLive) waylock.wake().catch(() => {}); return; } // dark, not locked, and somebody is working here from afar
+        lockChanged(locked);
+      });
+    }
+    // This PC's password from the client (host.js unlockPc). Every try is in the access log; the password is in none.
+    ipcMain.handle('unlock', async (_e, pw, who) => {
+      const r = waylock.T.standIn ? await waylock.T.standIn(pw) : input.wayland ? await waylock.unlock(pw) : { ok: false, why: 'nopam', detail: 'not GNOME on Wayland' }; // standIn: the self-test
+      who = who || {};
+      if (r.how !== 'open' && r.why !== 'busy' && r.why !== 'empty' && (r.why !== 'wait' || r.wrong)) { // not every try while it waits: they would fill the log
+        try { accessLog.add({ ev: 'unlock', via: who.via, dev: who.dev, name: who.name, relay: who.relay, why: r.ok ? '' : r.why === 'wrong' || r.why === 'wait' ? r.why : 'failed' }); } catch {}
+      }
+      return r;
+    });
+    ipcMain.handle('host-locked', async () => { if (input.wayland) return (await waylock.state()).locked; try { return powerMonitor.getSystemIdleState(1) === 'locked'; } catch { return screenLocked; } });
     // `nudge`: the pointer a pixel aside and back first (see input.nudge), while the client waits to learn
     // whether its drag became a drag-and-drop here.
     ipcMain.handle('dragging', (_e, nudge) => timed('dragging', () => { try { if (nudge) input.nudge(); return input.dragging(); } catch { return false; } }));

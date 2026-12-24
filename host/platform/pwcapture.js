@@ -23,6 +23,11 @@ const MAX = 8, POLL_MS = 4, PARK_MS = 50000;
 const parked = new Map(); // node -> capturer
 const DRAIN_MS = 40;
 let L = null, lastError = '';
+// The screen is locked (preload.js, from main.js's waylock.js): Mutter has ended its screen cast, and nothing can be read
+// until the lock is gone. Every read answers 2 then, as the DLL does for the lock screen: the session stays, and a new one
+// is made after the unlock. A stream that fails is given LOST_MS for that word to come (Mutter ends the cast first).
+let screenLocked = false;
+const LOST_MS = 5000, IDLE_MS = 50;
 let loop = null, core = null, ctx = null; // one PipeWire thread and connection for every capturer of this page
 const caps = new Array(MAX).fill(null);
 let live = 0;
@@ -175,6 +180,15 @@ function openNode1(node, rect) {
   }
 }
 
+// A monitor of a locked screen (main.js lockedSources): there is no stream to read, only its size. Its reads say 2.
+function openLocked(rect) {
+  const h = caps.indexOf(null);
+  if (h < 0) return fail('too many capturers');
+  if (!(rect && rect.w > 0 && rect.h > 0)) return fail('no monitor');
+  caps[h] = { node: 0, none: true, w: rect.w | 0, h: rect.h | 0, stream: null, busy: false, closed: false, gen: 0, cast: castNow };
+  return h;
+}
+
 // The newest picture waiting, copied to buf: 1, or 0 when none; -3 a size other than asked; -4 the stream failed.
 function take(c, buf, info) {
   const f = L;
@@ -218,11 +232,14 @@ function nextAsync(h, buf, len, timeoutMs, info, cb) {
   if (len < c.w * c.h * 4 || buf.length < c.w * c.h * 4) return void cb(null, -3);
   c.busy = true;
   const gen = c.gen, deadline = performance.now() + timeoutMs;
+  const away = () => { lastError = screenLocked || c.none ? 'the screen is locked' : lastError; setTimeout(() => done(2), IDLE_MS); };
   const done = (r) => { if (c.gen === gen) c.busy = false; cb(null, c.closed || c.gen !== gen ? -1 : r); };
   const tick = () => {
     if (c.closed || c.gen !== gen) return done(-1);
+    if (screenLocked || c.none) return away();
     let r;
     try { r = take(c, buf, info); } catch (e) { lastError = e.message; r = -4; }
+    if (r === -4) { c.lostAt = c.lostAt || performance.now(); if (performance.now() - c.lostAt < LOST_MS) return away(); }
     // Taken over from a stream let go a moment ago: its last picture first, unless a newer one came.
     // (The loop's buffer is a Uint8Array in the page, not a Node Buffer: set(), which both have.)
     if (r === 0 && c.fresh && c.lastBuf && c.lastBuf !== buf) { buf.set(c.lastBuf.subarray(0, c.w * c.h * 4), 0); c.lastBuf = buf; const now = Date.now(); info[0] = now; info[1] = now; info[2] = now; info[3] = 1; info[4] = 1; r = 1; }
@@ -236,6 +253,7 @@ function nextAsync(h, buf, len, timeoutMs, info, cb) {
 
 function close1(c) {
   const f = L;
+  if (c.none) { c.freed = c.closed = true; return; }
   if (!f || c.freed) return;
   const t0 = performance.now();
   c.freed = true; c.closed = true; live--;
@@ -271,7 +289,7 @@ function close(h) {
   c.closed = true;
   c.gen++; // a read under way ends (-1) without touching it again
   c.busy = false;
-  park(c);
+  if (c.none) close1(c); else park(c);
 }
 // Everything let go at once, kept streams too (the page goes away).
 function dispose() {
@@ -284,7 +302,9 @@ module.exports = {
   available: () => !!libs(),
   openCount: () => live,
   openNode,
-  size: (h, w, hh) => { const c = caps[h]; if (!c) return -1; w[0] = c.w; hh[0] = c.h; return 0; },
+  openLocked,
+  setLocked: (on) => { screenLocked = !!on; },
+  size: (h, w, hh) => { const c = caps[h]; if (!c) return -1; w[0] = c.w; hh[0] = c.h; return c.none ? 2 : 0; }, // 2: opened on a locked screen
   next: { async: nextAsync },
   close,
   dispose,

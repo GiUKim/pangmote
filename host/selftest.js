@@ -1921,6 +1921,49 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       check('the lock screen helper installed but out of reach: over a locked screen the client says so (and to unlock at the PC), the host window\'s log names why; gone with the lock',
         on && /도우미가 설치되어 있지만/.test(text) && logged && off, JSON.stringify({ on, aid: s1 && s1.lockAid, text: text.slice(0, 80), logged, off }));
     }
+    // A locked GNOME on Wayland (host/waylock.js): neither its picture nor input into it is possible, so the client asks for
+    // that PC's password over the picture, the host has it checked and unlocks, and a new session brings the screen back.
+    // Acted out: the session marked as such a one, a stand-in for the check, the lock events main sends. A view-only page
+    // shows no field and sends nothing; the password is in no log and not in the page afterwards.
+    {
+      const WL = require('./waylock');
+      const hjs = (code) => hostWin.webContents.executeJavaScript(code);
+      const PW = 'self-test-pass-1', t0 = Date.now(), asked = [];
+      WL.T.standIn = async (pw) => {
+        asked.push(pw === PW ? 'right' : pw === 'nope' ? 'wrong' : 'other');
+        await sleep(150);
+        if (pw !== PW) return { ok: false, why: 'wrong', left: 4 };
+        setTimeout(() => hostWin.webContents.send('host-lock', false), 100);
+        return { ok: true, how: 'password' };
+      };
+      await hjs(`session.wl = true; 1`);
+      hostWin.webContents.send('host-lock', true);
+      const [locked] = await until((x) => x.lock === 'lock', 6);
+      const form = () => js(`(() => { const f = mainView.lockForm; if (!f) return { shown: false }; const [pw, go, say] = f.children;
+        return { shown: f.style.display === 'flex' && mainView.lockEl.style.display === 'flex', head: mainView.lockEl.firstChild.children[0].textContent, body: mainView.lockEl.firstChild.children[1].textContent,
+          type: pw.type, left: pw.value, busy: go.disabled, say: say.textContent, takes: getComputedStyle(pw).pointerEvents }; })()`);
+      const ro = await form();
+      await js(`send({ t: 'unlock', pw: 'nope' }); 1`);
+      await sleep(400);
+      const roAsked = asked.length;
+      const before = (await state()).connects;
+      const type = (pw) => js(`(async () => { READONLY = false; try { showLock(); const f = mainView.lockForm; f.firstChild.value = ${JSON.stringify(pw)}; f.requestSubmit(); return { busy: f.children[1].disabled, left: f.firstChild.value }; } finally { READONLY = true; } })()`);
+      const s1 = await type('nope');
+      let a1; for (let i = 0; i < 40; i++) { a1 = await form(); if (/4/.test(a1.say)) break; await sleep(100); }
+      const s2 = await type(PW);
+      const [back, s3] = await until((x) => x.connects > before && x.state === 'connected' && !x.lock && x.frames > 5, 40);
+      const after = await form();
+      const logs = await hjs(`document.getElementById('log').textContent`);
+      const hostLog = (() => { try { return fs.readFileSync(path.join(app.getPath('userData'), 'host.log'), 'utf8'); } catch { return ''; } })();
+      const acc = accessLog.read(50).filter((e) => e.t >= t0 && e.ev === 'unlock');
+      delete WL.T.standIn;
+      check('a locked GNOME host on Wayland: the client asks for that PC\'s password (a view-only one shows no field and sends nothing); a wrong one is said with the tries left, the right one unlocks and a new session brings the screen back; both in the access log, the password in no log',
+        locked && !ro.shown && roAsked === 0 && a1.shown && a1.type === 'password' && a1.takes === 'auto' && /잠겨/.test(a1.head) && /접속 키가 아닙니다/.test(a1.body)
+        && s1.busy && s1.left === '' && /남은 시도 4번/.test(a1.say) && !a1.busy && s2.left === '' && back && !after.shown
+        && asked.join() === 'wrong,right' && acc.length === 2 && acc.some((e) => e.why === 'wrong') && acc.some((e) => !e.why)
+        && /비밀번호로 이 PC의 잠금을 풀었습니다/.test(logs) && !(logs + hostLog + JSON.stringify(acc)).includes(PW),
+        JSON.stringify({ locked, ro: ro.shown, roAsked, a1, s1, s2, back, connects: [before, s3 && s3.connects], after: after.shown, asked, acc }));
+    }
     // The lock screen through the Windows assist service on every monitor (a service of 2026-11-18 on): the
     // helper's picture of each monitor, by its place, goes into that monitor's video, and the client shows the
     // lock screen live (its bar, no cover) on every window that shows one of them. Acted out with what main
