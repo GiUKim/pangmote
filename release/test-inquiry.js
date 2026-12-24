@@ -204,7 +204,7 @@ const everything = (dir) => fs.readdirSync(dir, { withFileTypes: true }).map((e)
   await until(async () => (await ask('GET')).o.failed);
   mode = 'ok';
   await ask('POST', inq({ text: 'But it takes the next one' }));
-  await until(() => issues.length === before + 2);
+  await until(() => issues.length === before + 2 && !files().length); // the issue is there a moment before the service lets go of its file
   r = await ask('GET');
   check('one GitHub refuses is put aside, and the next goes on', issues.length === before + 2 && r.o.failed === 1 && r.o.waiting === 0, r.o);
   await stop();

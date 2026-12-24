@@ -2364,7 +2364,9 @@ Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하�
   host's "인코더가 4초째 받지 않습니다", the stall check's INFO "1 real one(s) earlier in this run") renewed the
   session in the middle of "drag out: the host pointer waits ...", whose later parts (`ctrlCrossedAtOnce` on)
   then failed; passed on the re-run. Read the job's log (`gh run view <run> --job <id> --log`, the owner's login)
-  for a `[host]` renewal line next to a failed check before suspecting the code. `gh` is not on the Windows PC's PATH: it is under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\GitHub.cli_*`.
+  for a `[host]` renewal line next to a failed check before suspecting the code. The performance gate too, once
+  (2026-12-24, commit 1574bea, README only): its first run read 303 frames of the client, none of them of the measured
+  time (`scroll.lat.n = 0`), while host and network figures were normal and the second run was fine; the cause is not known. `gh` is not on the Windows PC's PATH: it is under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\GitHub.cli_*`.
 
 ## Commands
 
