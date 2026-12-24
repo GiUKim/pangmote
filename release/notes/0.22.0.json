@@ -1,0 +1,12 @@
+{
+  "ko": [
+    "두 PC가 직접 연결되지 않는 네트워크(일부 회사망, 모바일망)에서도 접속됩니다. 그때만 Pangmote의 중계 서버를 거치며, 두 PC끼리 암호화되어 있어 서버는 내용을 볼 수 없습니다. 화질과 반응은 직접 연결보다 떨어집니다",
+    "Ubuntu 26.04 같은 GNOME Wayland 호스트의 화면이 잠겨도 접속됩니다. 그 PC의 비밀번호를 넣으면 잠금이 풀립니다",
+    "GNOME Wayland 호스트에서도 클립보드가 양쪽으로 이어지고, 파일과 폴더, 글자를 원격 화면에서 끌어내 이 PC에 놓을 수 있습니다"
+  ],
+  "en": [
+    "Networks that let no direct connection through (some company and mobile networks) work too. Only there the two PCs meet at Pangmote's own server, which cannot read what they encrypted for each other. The picture is less sharp and slower than on a direct connection",
+    "A GNOME Wayland host such as Ubuntu 26.04 can be reached while its screen is locked: type that PC's password and it unlocks",
+    "On a GNOME Wayland host the clipboard now works both ways, and files, folders and text can be dragged out of the remote screen onto your PC"
+  ]
+}
