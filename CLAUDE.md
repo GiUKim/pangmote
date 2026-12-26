@@ -389,8 +389,12 @@ the client app instead).
     an ordinary window by the taskbar and back; `winassist.exe uninstall` allowed in UAC from the client: the service stayed;
     a program named Pangmote.exe as administrator: nothing arrived, the note said why; the client killed while it held Shift
     and the mouse button there: both let go within 4 s; the lock screen as before, also with a 0.22.0 host on the new service.
-    Not tried: a standard account (its UAC prompt wants a password), several monitors, an installer's own windows, a person's
-    real mouse and keyboard on the client.
+    The Android app the same day (0.4.0 with the trial's page key and relay, in Google's emulator, Android 16, on the test server beside the
+    Windows 10 VM): added with the QR code, the page's signature checked, its key told, allowed at the PC (one UAC prompt), then with
+    the finger: UAC answered, the registry editor used and closed, an installer (made with IExpress, started by a long press and
+    "Run as administrator") gone through to its end, Task Manager from the menu and under the trackpad.
+    Not tried: a standard account (its UAC prompt wants a password), several monitors, a person's real mouse and keyboard on the
+    client, a real phone.
 - **The privacy screen** (`host/curtain.js`, `host/curtain-win.js`; 2026-12-21, the user's go-ahead after the feasibility
   tests in both test VMs, on their conditions: never on a one-time code, allowed at the PC only and off by default, any
   real input at the PC lifts it as a screen saver, gone with the session (a grace for a lost one), logged, Windows first and
@@ -1081,6 +1085,10 @@ the client app instead).
       Chromium unless the page captures through the browser) or the processor limiting it for 10 s ends the mode for the
       host page's life (`lanNoHw`). GitHub's Windows runner has no graphics card: there the self-test's session in this
       mode runs on the read-back path (the loop falls back by itself) and OpenH264.
+    - **Black without a graphics card** (found 2026-12-26 with the phone's second connection to a test VM; from 0.13.0 on): where
+      Chromium draws with the processor (a virtual machine), an image handed over on the card is black (`gpu` true, frames sent, every
+      pixel 0). So `s.gpu` is asked of main at each session's start (`soft-gpu`: `gpu_compositing` is `disabled_software`), and there the
+      images are read back as in any other session. The self-test looks at a frame of that session.
     - The diagnostics report says the codec came from 'lan' ("같은 망 연결"); the host log says when it is used, when a
       guess was wrong, and when the next connection will use it.
     - `--capture-gpu` (isolated runs): every session hands its images over on the card, to run the whole self-test that

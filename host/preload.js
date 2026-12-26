@@ -157,6 +157,7 @@ contextBridge.exposeInMainWorld('hostApi', {
     onAllowed: (fn) => ipcRenderer.on('curtain-allowed', (_e, on) => fn(!!on)),
   },
   nativeCapture: () => !!capturer(),
+  softGpu: () => ipcRenderer.invoke('soft-gpu'),
   nativeWhy: () => { capturer(); return libWhy; }, // why there is no native capturer ('' when there is one)
   nativeOpen: () => { const c = capturer(); return c && c.openCount ? c.openCount() : -1; }, // X11: capturers not let go yet (the self-test)
   // The self-test: new captures act as while the lock screen has the screen (Windows' DLL only; false elsewhere).

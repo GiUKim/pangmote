@@ -2104,6 +2104,9 @@ else {
     // The card "휴대폰 추가" (host.js qrShow): never during a remote session (whoever is connected, a helper on a one-time
     // code too, must not add a phone of theirs for good), and only on the default relay, the one the Android app's loader
     // talks to. '' = it may show a code.
+    // No graphics card (a virtual machine): Chromium draws with the processor, and an image handed over "on the card" comes
+    // out black there (seen in both test VMs, 2026-12-26). Asked when a session starts: right after the start it is not known.
+    ipcMain.handle('soft-gpu', () => { try { return app.getGPUFeatureStatus().gpu_compositing === 'disabled_software'; } catch { return false; } });
     ipcMain.handle('qr-allowed', () => (remoteNow() ? 'remote' : cfg.lanRelay && cfg.lanOnly ? 'lanonly' : !ISOLATED && cfg.server !== builder.DEFAULT_SERVER ? 'relay' : ''));
     // The relay for this network (see lanSet).
     ipcMain.handle('lan-state', () => { lanFirewall(false); return lanState(); });

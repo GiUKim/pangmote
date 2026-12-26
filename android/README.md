@@ -40,6 +40,8 @@ inject input only through an accessibility service).
   `adminKey/adminOpen/adminAnswer` - only for a PC of the list with its token, and only when the page is one a release signed:
   `pageCheck`, asked by the loader once per load (`Ed25519`: Android's own has it from version 13 only), with the keys of
   `app/update-config.json`, copied into the assets at build time. `test-java.js` tries both classes against the JavaScript.
+  Tried on 2026-12-26 in Google's emulator (Android 16) against a Windows 10 test PC: UAC prompts, an installer, the registry
+  editor and Task Manager used with the finger and the trackpad; not on a real phone yet.
 - `HomeAds` (0.3.0, versionCode 5; the user's request, 2026-12-18): one Google AdMob anchored adaptive banner (the large
   kind) under the list of PCs, never in a session: it is destroyed when a PC opens (no ad requests while the picture runs)
   and made anew back on the list. Its box stays `GONE` until an ad loaded and goes again on a failure or offline (retried

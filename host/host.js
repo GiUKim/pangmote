@@ -1356,7 +1356,8 @@ async function startSession(hello, route) {
   s.lanKey = lanKeyOf(hello, route);
   s.lanGuess = lanPredict(hello, route);
   Object.assign(s, pickCodec(hello, !!s.lanGuess && lanModeOn()));
-  s.gpu = cfg.capture === 'gpu' || s.codecFrom === 'lan';
+  s.gpu = (cfg.capture === 'gpu' || s.codecFrom === 'lan') && !(await api.softGpu().catch(() => false)); // without a graphics card such images are black
+  if (session !== s) return;
   if (s.codecFrom === 'lan') log(t('같은 망 연결로 보고 그래픽카드의 H.264로 보냅니다 (더 부드럽고, 이 PC의 CPU를 덜 씁니다)'));
 
   // The native capturer when it is there: its images carry no pointer, so nothing has to be hidden

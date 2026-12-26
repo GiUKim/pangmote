@@ -966,7 +966,7 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         await page(`window.__admRo = READONLY; READONLY = false; window.__admSent = [];
           const ask = (k, b) => new Promise((r) => { window.__admAsk = { k, b }; window.__admReply = r; });
           window.__admApp = adm.app; adm.app = { adminKey: () => ask('key'), adminOpen: () => ask('open'), adminAnswer: (b) => ask('answer', b) };
-          const real = dc.send; window.__admDc = dc; dc.send = function (s) { const m = JSON.parse(s); if (m.t === 'adm' || m.t === 'admkey') return real.call(this, s); window.__admSent.push(m); };
+          const real = dc.send; window.__admDc = dc; dc.send = function (s) { const m = JSON.parse(s); if (!['kd', 'ku', 'md', 'mu', 'mm', 'mw', 'text', 'reset', 'taskmgr'].includes(m.t)) return real.call(this, s); window.__admSent.push(m); }; // input only: the measurements (cs) go every 2 s
           admHello(); return 1;`);
         const asked = await until('window.__rd.admin');
         await page(`gotElev({ on: true, title: '설치 - 시험', exe: 'setup.exe', d: 0, hit: true }); return 1;`);
@@ -2966,9 +2966,18 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         let lm = null;
         for (let i = 0; i < 20 && !(lm && lm.path); i++) { await sleep(500); lm = await hjs('session ? { from: session.codecFrom, codec: session.codec, rate: session.rateX || 1, want: LAN_RATE, gpu: !!session.gpu, path: session.path || "", key: session.lanKey, seen: !!lanSeen()[session.lanKey] } : null'); }
         const winNative = await hjs('cfg.hostOs.os === "windows" && !!api.nativeCapture() && !nativeOff()');
-        check('same-network mode: the session through the relay for the network is taken for one, sends H.264 from the graphics card on a Windows host with native capture (else as usual), and its path is read as the network\'s and remembered',
-          !!lm && lm.path === 'lan' && lm.seen && (winNative ? lm.from === 'lan' && lm.codec === 'H264' && lm.rate === lm.want && lm.gpu : lm.from !== 'lan' && !lm.gpu),
-          JSON.stringify({ lm: lm && { ...lm, key: !!lm.key }, winNative }));
+        // Without a graphics card (a virtual machine) such images would be black: they are read back there.
+        const softGpu = await hjs('api.softGpu()');
+        const light = await hjs(`(async () => {
+          const c = session.pc.getSenders().map((x) => x.track).find((x) => x && x.kind === 'video').clone(), r = new MediaStreamTrackProcessor({ track: c }).readable.getReader();
+          const f = (await Promise.race([r.read(), new Promise((k) => setTimeout(() => k({}), 5000))])).value;
+          if (!f) { c.stop(); return -1; }
+          const g = new OffscreenCanvas(64, 40).getContext('2d'); g.drawImage(f, 0, 0, 64, 40); f.close(); c.stop();
+          const d = g.getImageData(0, 0, 64, 40).data; let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, d[i], d[i + 1], d[i + 2]);
+          return m; })()`);
+        check('same-network mode: the session through the relay for the network is taken for one, sends H.264 from the graphics card on a Windows host with native capture (else as usual), and its path is read as the network\'s and remembered; its picture is no black one, without a graphics card either',
+          !!lm && lm.path === 'lan' && lm.seen && (winNative ? lm.from === 'lan' && lm.codec === 'H264' && lm.rate === lm.want && lm.gpu === !softGpu : lm.from !== 'lan' && !lm.gpu) && light > 30,
+          JSON.stringify({ lm: lm && { ...lm, key: !!lm.key }, winNative, softGpu, light }));
         // A phone's own H.264 (the hello's `prefer`) comes after the same-network mode, a codec the person chose before it:
         // a phone on the host's Wi-Fi gets that mode. And a path on the network's addresses that answers late (a phone's
         // radio) counts as away only after three readings, one quick answer meanwhile making it the network's.
