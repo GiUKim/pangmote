@@ -125,6 +125,8 @@
   .padcur { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; display: none; will-change: transform; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
   .padcur img { display: block; }
   .padring { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; box-sizing: border-box; border-radius: 50%; border: 3px solid #2b6cff; background: rgba(43,108,255,.15); z-index: 3; pointer-events: none; display: none; }
+  /* the finger is at the glass's edge and the pointer goes on by itself (edgeGo) */
+  .edgeglow { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .15s; }
   /* two fingers moved sideways: the monitor that comes in, at the side it comes from; blue once letting go brings it (swipeShow) */
   .swipe { position: absolute; top: 50%; z-index: 4; display: none; padding: 10px 18px; border-radius: 22px; background: rgba(20,23,28,.9); border: 1px solid #3a4350; color: #e6e8eb; font: 600 15px var(--mr-font); white-space: nowrap; pointer-events: none; transform: translateY(-50%); box-shadow: 0 4px 14px rgba(0,0,0,.5); transition: background .12s, border-color .12s; }
   .swipe.go { background: #2b6cff; border-color: #2b6cff; color: #fff; }
@@ -1848,7 +1850,8 @@ function attachPointer(view, pane) {
 // - 'pad', the trackpad (phones; the user's choice, 2026-11-26: more precise on a small screen, as in Chrome Remote
 //   Desktop): the picture is a laptop's touchpad. One finger moves the host's pointer by how far it moves, further
 //   when it moves fast (PAD_GAIN), and the pointer is drawn here, big enough for a phone (placePad); a zoomed picture
-//   follows it to the edges. A tap clicks where the pointer is, two taps double-click.
+//   follows it to the edges. A tap clicks where the pointer is, two taps double-click. A finger that has run into the
+//   edge of the glass keeps the pointer going (edgeGo).
 // - 'direct' (tablets, touch screens): the host's pointer goes where the finger is; a tap clicks there, a quick swipe
 //   scrolls (the wheel, so that the content follows the finger).
 // In both: a long press (LONG_MS, a short vibration and a ring) let go is the right button, and moved on it is the
@@ -1919,10 +1922,14 @@ function placePad(view) {
 // The pointer moved by a finger's (dx, dy) in dt ms. It stays on the pictures of this window; on a zoomed picture the
 // picture moves along when the pointer comes near the window's edge (EDGE), so that every part of the host is reached.
 function padMove(view, dx, dy, dt) {
+  const gain = PAD_GAIN(Math.hypot(dx, dy) / Math.max(dt, 4));
+  return padBy(view, dx * gain, dy * gain);
+}
+// The same by (dx, dy) on the screen, no gain.
+function padBy(view, dx, dy) {
   const p = padXY(view);
   if (!p) return null;
-  const gain = PAD_GAIN(Math.hypot(dx, dy) / Math.max(dt, 4));
-  let x = p.x + dx * gain, y = p.y + dy * gain, pane = p.pane, r = p.r;
+  let x = p.x + dx, y = p.y + dy, pane = p.pane, r = p.r;
   const R = p.R;
   const other = view.panes.find((q) => { const b = q.video.getBoundingClientRect(); return x >= b.left - R.left && x < b.right - R.left && y >= b.top - R.top && y < b.bottom - R.top; });
   if (other && other !== pane) { pane = other; r = other.video.getBoundingClientRect(); }
@@ -1935,6 +1942,34 @@ function padMove(view, dx, dy, dt) {
   }
   placePad(view);
   return view.padAt;
+}
+// At the edge of the glass (the user's idea, 2026-12-26): a finger that runs into the edge while the pointer still has
+// a way to go would have to be lifted and put down again, over and over on a zoomed picture. So the pointer goes on by
+// itself in that direction, as fast as it was going, for as long as the finger stays there (attachTouch, edgeGo). Only
+// a finger that came with some speed starts it: one that came to rest near the edge is aiming at something there.
+// band: px from the edge that count as the edge (a fingertip's middle never quite gets there); start: the finger's
+// speed towards the edge that starts it, px/ms; max: the pointer's speed at most, px/ms on the screen; back: px the
+// finger comes back that end it (less is a finger's tremble).
+const GLIDE = { band: 24, start: 0.25, max: 0.9, back: 4 };
+// How far a finger is from each edge of the glass. The page's own edges are not always the glass's: a finger goes on
+// over a browser's address bar, the keyboard or the space beside a camera. So by the screen's coordinates, unless they
+// cannot be this window's (made-up events; a second screen): then by the window's.
+function glassEdges(win, ev) {
+  const s = win.screen, ox = ev.screenX - ev.clientX, oy = ev.screenY - ev.clientY;
+  if (ox >= -1 && oy >= -1 && ox + win.innerWidth <= s.width + 1 && oy + win.innerHeight <= s.height + 1) return { left: ev.screenX, right: s.width - ev.screenX, top: ev.screenY, bottom: s.height - ev.screenY };
+  return { left: ev.clientX, right: win.innerWidth - ev.clientX, top: ev.clientY, bottom: win.innerHeight - ev.clientY };
+}
+// A soft light along the edge the pointer is going on towards (x, y: -1, 0 or 1).
+function edgeGlow(view, x, y) {
+  if (!view.glowEl) {
+    if (!x && !y) return;
+    view.glowEl = view.win.document.createElement('div'); view.glowEl.className = 'edgeglow'; view.root.appendChild(view.glowEl);
+  }
+  const s = [];
+  if (x) s.push(`inset ${-x * 18}px 0 16px -12px rgba(90,150,255,.8)`);
+  if (y) s.push(`inset 0 ${-y * 18}px 16px -12px rgba(90,150,255,.8)`);
+  if (s.length) view.glowEl.style.boxShadow = s.join(',');
+  view.glowEl.style.opacity = s.length ? '1' : '0';
 }
 // The ring of a long press: let go now for the right button, move on for a drag.
 function padRing(view, at) {
@@ -2069,9 +2104,52 @@ function attachTouch(view) {
       layout(view);
     }
   };
+  // Going on at the edge of the glass (GLIDE), each direction for itself: the blocked one goes by itself, the other one
+  // still follows the finger. g.glide: { x, y: the pointer's own speed, px/ms; px, py: the furthest the finger got }.
+  const goOff = () => { if (g && g.glide) { view.win.cancelAnimationFrame(g.glide.raf); g.glide = null; edgeGlow(view, 0, 0); } };
+  const goStep = () => {
+    const a = g && g.glide;
+    if (!a) return;
+    const now = performance.now(), dt = Math.min(50, now - a.t), was = view.padAt;
+    a.t = now;
+    const p = padBy(view, a.x * dt, a.y * dt);
+    if (!p) return goOff();
+    // The end of the host's screen in that direction: nothing more to go for there.
+    if (dt > 0 && p.d === was.d) { if (p.x === was.x) a.x = 0; if (p.y === was.y) a.y = 0; }
+    if (p.d !== was.d || p.x !== was.x || p.y !== was.y) queueMove(view, p, g.kind === 'drag' ? 1 : 0);
+    if (!a.x && !a.y) return goOff();
+    edgeGlow(view, Math.sign(a.x), Math.sign(a.y));
+    a.raf = view.win.requestAnimationFrame(goStep);
+  };
+  // What of a finger's move (dx, dy) still moves the pointer; starts, speeds up and ends its going on by itself.
+  const edgeGo = (ev, now, dx, dy) => {
+    const h = g.hist || (g.hist = []); // the last 80 ms, for the finger's speed
+    h.push({ t: now, x: ev.clientX, y: ev.clientY });
+    while (h.length > 2 && now - h[1].t > 80) h.shift();
+    const ms = now - h[0].t, vx = ms > 8 ? (ev.clientX - h[0].x) / ms : 0, vy = ms > 8 ? (ev.clientY - h[0].y) / ms : 0;
+    const e = glassEdges(view.win, ev), gain = PAD_GAIN(Math.hypot(vx, vy)), had = g.glide;
+    const a = had || { x: 0, y: 0, px: 0, py: 0, t: now, raf: 0 };
+    const axis = (k, v, other, pos, low, high, d) => {
+      const out = v < 0 && low <= GLIDE.band ? -1 : v > 0 && high <= GLIDE.band ? 1 : 0, fast = Math.min(GLIDE.max, Math.abs(v) * gain);
+      if (a[k]) {
+        const dir = Math.sign(a[k]), far = a['p' + k];
+        if ((far - pos) * dir > GLIDE.back) { a[k] = 0; g.hist = [{ t: now, x: ev.clientX, y: ev.clientY }]; return d; } // the finger comes back
+        if ((pos - far) * dir > 0) a['p' + k] = pos;
+        if (out === dir && fast > Math.abs(a[k])) a[k] = dir * fast;
+        return 0;
+      }
+      if (out && Math.abs(v) >= GLIDE.start && Math.abs(v) > Math.abs(other) / 2) { a[k] = out * fast; a['p' + k] = pos; }
+      return d;
+    };
+    const x = axis('x', vx, vy, ev.clientX, e.left, e.right, dx), y = axis('y', vy, vx, ev.clientY, e.top, e.bottom, dy);
+    if (!a.x && !a.y) goOff();
+    else if (!had) { g.glide = a; a.raf = view.win.requestAnimationFrame(goStep); }
+    return { x, y };
+  };
   const down = (ev) => {
     if (ev.pointerType !== 'touch' || !ours(ev)) return;
     take(ev);
+    goOff();
     try { root.setPointerCapture(ev.pointerId); } catch {}
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, t: performance.now() });
     if (pts.size === 1 && (!g || g.kind !== 'after')) {
@@ -2126,7 +2204,8 @@ function attachTouch(view) {
       button(true, 0, here());
     }
     if (g.kind === 'move' || (g.kind === 'drag' && g.pad)) {
-      const p = padMove(view, dx, dy, dt);
+      const m = edgeGo(ev, now, dx, dy);
+      const p = (m.x || m.y) && padMove(view, m.x, m.y, dt);
       if (p) queueMove(view, p, g.kind === 'drag' ? 1 : 0);
     } else if (g.kind === 'drag') {
       const p = at(g.pane, pt.x, pt.y); // past the picture's edge (in the margin): along the edge
@@ -2136,6 +2215,7 @@ function attachTouch(view) {
   const end = (ev, cancelled) => {
     if (ev.pointerType !== 'touch' || !pts.has(ev.pointerId)) return;
     take(ev);
+    goOff();
     if (g && pts.size === 2 && TWO.has(g.kind) && seen.size) twoStep(performance.now()); // a move not looked at yet
     pts.delete(ev.pointerId);
     if (!g) return;

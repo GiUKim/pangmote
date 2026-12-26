@@ -2430,6 +2430,56 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       check(two ? 'a phone: the black margins move and click like the picture (direct touch clicks nothing there, a drag goes on along the edge), two fingers sideways go to the monitor beside'
         : 'a phone: the black margins move and click like the picture (direct touch clicks nothing there, a drag goes on along the edge), two fingers sideways scroll with one monitor',
         edgeOk, JSON.stringify(edge));
+      // A finger that runs into the edge of the glass (2026-12-26, the user's idea): the pointer goes on by itself that way,
+      // the zoomed picture with it, and the other direction still follows the finger; a trembling finger does not end it,
+      // one that comes back does, as do its lifting, a second finger, a cancelled touch and the end of the host's screen; a
+      // finger that came slowly starts nothing; with the button held it goes on too, and lets go where the pointer is.
+      const glide = await js(`(async () => {
+        if (typeof mainView.sel !== 'number') setSel(mainView, 0);
+        if (mainView.fit !== 'fit') setFit(mainView, 'fit');
+        const ak = autoKbd, ro0 = READONLY; autoKbd = false; READONLY = false; // traced: nothing is sent
+        const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), W = window.innerWidth, out = {};
+        const R = mainView.root.getBoundingClientRect(), y0 = Math.round(R.top + R.height / 2);
+        const P = (type, id, x, y) => mainView.root.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: id, isPrimary: id === 71, clientX: x, clientY: y == null ? y0 : y, bubbles: true, cancelable: true }));
+        const X = () => mainView.padAt.x, going = () => !!mainView.glowEl && mainView.glowEl.style.opacity === '1';
+        const reset = (zoom, x) => { mainView.zoom = zoom; mainView.padAt = { d: mainView.sel, x, y: 0.5 }; layout(mainView); window.__rd.trace = []; };
+        // To the right edge, step px every 16 ms; there the finger stands still.
+        const run = async (step, long) => {
+          P('pointerdown', 71, W - 8 - step * 12); if (long) await wait(560);
+          for (let i = 11; i >= 0; i--) { await wait(16); P('pointermove', 71, W - 8 - step * i); }
+        };
+        // How far the pointer goes in ms while nothing else happens.
+        const during = async (ms) => { const a = X(); await wait(ms); return +(X() - a).toFixed(4); };
+        // This window is hidden and hardly ever asked to draw: its frames come from a timer meanwhile.
+        const raf = window.requestAnimationFrame, caf = window.cancelAnimationFrame;
+        window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 16); window.cancelAnimationFrame = (i) => clearTimeout(i);
+        setTouchMode('pad');
+        reset(3, .3); await run(20);
+        const pan0 = mainView.pan.x;
+        out.on = await during(400); out.lit = going(); out.panned = pan0 - mainView.pan.x > 20;
+        P('pointermove', 71, W - 10); out.tremble = await during(200);
+        const y1 = mainView.padAt.y; for (let i = 1; i <= 5; i++) { P('pointermove', 71, W - 10, y0 + 8 * i); await wait(16); } out.other = mainView.padAt.y > y1;
+        P('pointermove', 71, W - 22, y0 + 40); await wait(30); out.back = await during(200); out.dark = !going();
+        P('pointerup', 71, W - 22);
+        reset(3, .3); await run(2); out.slow = await during(200); P('pointerup', 71, W - 8);
+        reset(3, .3); await run(20); P('pointerup', 71, W - 8); out.lifted = await during(200);
+        reset(3, .3); await run(20); P('pointerdown', 72, W / 2); out.second = await during(200); P('pointerup', 72, W / 2); P('pointerup', 71, W - 8);
+        reset(3, .3); await run(20); P('pointercancel', 71, W - 8); out.cancelled = await during(200);
+        reset(3, .97); await run(20); for (let i = 0; i < 40 && X() < .9999; i++) await wait(50);
+        await wait(80); window.__rd.trace = []; await wait(200); out.end = { x: X(), sent: window.__rd.trace.filter((m) => m.t === 'mm').length, lit: going() }; P('pointerup', 71, W - 8);
+        reset(3, .3); await run(20, true); window.__rd.trace = []; out.drag = await during(300); P('pointerup', 71, W - 8); await wait(60);
+        const d = window.__rd.trace.filter((m) => m.t === 'mm' || m.t === 'mu');
+        out.held = d.length > 3 && d.slice(0, -1).every((m) => m.t === 'mm' && m.h === 1) && d[d.length - 1].t === 'mu' && d[d.length - 1].x === X();
+        window.requestAnimationFrame = raf; window.cancelAnimationFrame = caf;
+        window.__rd.trace = null; autoKbd = ak; READONLY = ro0;
+        mainView.zoom = 1; layout(mainView); document.getElementById('zoomBtn').style.display = 'none';
+        setTouchMode('direct');
+        lastView = ''; sendView(true);
+        return out;
+      })()`);
+      check('a phone\'s trackpad: a finger that ran into the edge of the glass keeps the pointer and the zoomed picture going, until it comes back or is lifted; one that came slowly does not',
+        glide.lit && glide.on > 0.02 && glide.panned && glide.tremble > 0.01 && glide.other && glide.back === 0 && glide.dark && glide.slow === 0 && glide.lifted === 0 && glide.second === 0
+          && glide.cancelled === 0 && glide.end.x > 0.999 && glide.end.sent === 0 && !glide.end.lit && glide.drag > 0.02 && glide.held, JSON.stringify(glide));
       // The keyboard comes up by itself (2026-11-26): the host says a text caret came up after the tap (a made-up answer
       // here: small text near the bottom of the picture): the hidden field takes the focus (the phone's keyboard), the
       // picture is zoomed in about the caret and the caret stays in the window; no caret after the next tap: the

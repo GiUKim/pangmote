@@ -1827,6 +1827,17 @@ the client app instead).
   vertical part; a spread of 28 px first is a zoom. Only while the window shows one monitor and the host has more than
   one (else the trackpad scrolls sideways as before), and with direct touch only while not zoomed (zoomed, two fingers
   move the picture). Nothing goes to the host.
+  **Going on at the edge of the glass** (2026-12-26, the user's idea: a finger that runs into the glass's edge cannot go on, and on
+  a zoomed picture had to be lifted and put down again and again). The trackpad only: a finger within `GLIDE.band` px of an edge
+  of the glass that came at `GLIDE.start` px/ms or more towards it keeps the pointer going that way by itself (`edgeGo`, `goStep`,
+  a frame at a time through `padBy`), at the speed it had, at most `GLIDE.max`; each direction for itself, the other one still
+  follows the finger; also with the button held (a drag). It ends when the finger comes back by more than `GLIDE.back`, is lifted or cancelled, a second
+  finger comes down, or the host's screen ends that way. A finger that came slowly starts nothing. A soft light along that edge
+  (`edgeGlow`) says so. The edges are the glass's, not the page's (`glassEdges`, by `screenX/Y`): a finger goes on over a toolbar, the
+  keyboard or the space beside a camera. Seen in Google's emulator (Android 16, gesture navigation, both ways up): the coordinates
+  are the screen's to the pixel, also beside the camera's cut-out where the page ends 49 px earlier; a finger that comes from inside
+  is not taken for "back" or for the status bar, however long it stays; one put down within some 25 px of the left or right edge and moved
+  inwards is (`pointercancel`), as before. The self-test acts it out (its hidden window is hardly ever asked to draw: frames from a timer there).
   **The keyboard comes up by itself** where a tap made a text caret appear on the host (the user's wish: "Caret
   Blinking"): after a tap's click the page sends `caretq` (phones and tablets only: `autoKbd`), `caretQuery` in host.js
   looks four times over a second (`CARET_LOOKS`) through `main.js caretNow`: Windows' system caret
