@@ -145,14 +145,14 @@ jobs:
           /tmp/gradle/bin/gradle assembleDebug bundleRelease lintDebug --no-daemon --console=plain
       - name: The app's own cryptography against Node's (android/test-java.js)
         run: JAVA_HOME="$JAVA_HOME_21_X64" node release/ci-run.js node android/test-java.js
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pangmote-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
       # The bundle for Google Play, unsigned: the user signs it with the upload key on their PC
       # (android/play/sign-bundle.ps1) and uploads it in Play Console.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pangmote-android-release-unsigned
           path: android/app/build/outputs/bundle/release/app-release.aab
