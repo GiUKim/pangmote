@@ -372,7 +372,7 @@ function assistState(m) {
   assist.secure = !!m.secure; assist.locked = !!m.locked; assist.input = !!m.input;
   if (!assist.secure) assistForget();
   if (was !== assist.secure) {
-    log(!assist.secure ? t('보안 화면이 닫혔습니다') : assist.locked ? t('잠금 화면: 클라이언트에 보이고, 원격에서 비밀번호를 입력할 수 있습니다') : t('보안 화면(UAC 등): 클라이언트에 보이기만 합니다'));
+    log(!assist.secure ? t('보안 화면이 닫혔습니다') : assist.locked ? t('잠금 화면: 클라이언트에 보이고, 원격에서 비밀번호를 입력할 수 있습니다') : session && session.adm ? t('보안 화면(UAC 등): 클라이언트에 보이고, 허용한 기기에서 응답할 수 있습니다') : t('보안 화면(UAC 등): 클라이언트에 보이기만 합니다'));
   }
   sendLock();
 }
@@ -384,6 +384,23 @@ function assistTrouble(m) {
   assist.trouble = why;
   if (why) log(t('잠금 화면 도우미에 연결하지 못했습니다 ({0}). 자세한 내용은 문제 보고서에 있습니다.', why));
   sendLock();
+}
+// Administrator windows and UAC prompts (host/adminchan.js): the client's app told its public key; it hears whether it may
+// use them here ('' it may; 'ask', 'old', 'none', 'wait', 'na': assist.js adminState). Only registered devices: the key is
+// kept with the device, and the person at this PC allows the devices (showAssist).
+const adminDevice = (s) => (s.route.kind === 'device' ? s.route.id : s.devId || '');
+async function adminTell(s) {
+  const id = adminDevice(s);
+  if (!s.admKey || !id || !api.assist) return;
+  const r = await api.assist.adminState(id, s.admKey).catch(() => null);
+  if (session !== s || !r) return;
+  s.adm = r.state === '';
+  txTo(s, { t: 'admin', st: r.state });
+}
+function assistAdmin(m) {
+  const s = session;
+  if (m.k === 'on' || m.k === 'off') { adminTell(s); return; }
+  if (s.adm) txTo(s, { t: 'adm', k: m.k, b: m.b });
 }
 function assistFrame(m) {
   if (!assist.secure || !m || !m.data) return;
@@ -425,7 +442,7 @@ function assistRepeat() {
 }
 // Only during a session: main.js lets go of the service when one ends, and what is still on its way from that
 // connection then must not bring back what teardown forgot.
-if (api.assist) api.assist.onMessage((m) => { if (!session) return; if (m.t === 'state') assistState(m); else if (m.t === 'frame') assistFrame(m); else if (m.t === 'trouble') assistTrouble(m); });
+if (api.assist) api.assist.onMessage((m) => { if (!session) return; if (m.t === 'state') assistState(m); else if (m.t === 'frame') assistFrame(m); else if (m.t === 'trouble') assistTrouble(m); else if (m.t === 'admin') assistAdmin(m); });
 
 // ---- native capture (optional) -----------------------------------------------------
 // The preload script runs the native capturer and sends each monitor's frames over a message
@@ -539,6 +556,7 @@ function teardown(reason, silent) {
   if (s.native && nativePort) nativePort.postMessage({ t: 'close' });
   for (const t of s.timers) clearInterval(t);
   clearTimeout(s.dropTimer);
+  if (s.adm && api.assist) api.assist.admin('X'); // its channel for administrator windows ends with it
   api.input('{"t":"reset"}');
   api.session(false);
   api.curtain.ended(curtainWho(s), CURTAIN_END_NOW.has(reason)); // the privacy screen: now, or after a minute
@@ -939,6 +957,12 @@ function onClientMessage(s, dc, data) {
     pollDrag(s, 1200);
   } else if (m.t === 'caretq') {
     caretQuery(s);
+  } else if (m.t === 'adm') {
+    // Sealed between the client's app and the assist service's helper: this program only carries it.
+    const kind = { h: 'H', e: 'E', x: 'X' }[m.k];
+    if (kind && s.adm && api.assist && (m.b === undefined || typeof m.b === 'string') && data.length < 6000) api.assist.admin(kind, m.b || '');
+  } else if (m.t === 'admkey') {
+    if (typeof m.pk === 'string' && m.pk.length === 87) { s.admKey = m.pk; adminTell(s); }
   } else if (m.t === 'sas') {
     if (api.assist) api.assist.sas(); // Ctrl+Alt+Del for a lock screen that asks for it (the helper refuses it elsewhere)
   } else if (m.t === 'report') {
@@ -1235,6 +1259,8 @@ async function pairDevice(s) {
   txTo(s, { t: 'device', ok: true, id: r.id, secret: r.secret });
   // The device's next connection is predicted by its id (lanKeyOf), not by this page's key: what this session learns
   // about the path counts for it too. A phone is mostly added at the PC, on its Wi-Fi.
+  s.devId = r.id;
+  adminTell(s);
   s.devKey = 'dev:' + r.id;
   if (s.path === 'lan') lanSeenSet(s.devKey, true);
   log(p.pc ? t('{0}을(를) 기기로 등록했습니다 — 다음부터 키 없이 접속합니다', p.pc) : t('이 클라이언트 앱을 기기로 등록했습니다 — 다음부터 키 없이 접속합니다'));
@@ -2199,11 +2225,13 @@ function watchUpdates() {
 // window. Windows asks the person at this PC (UAC), which no one can answer from the client.
 const ASSIST_WHY = {
   declined: 'Windows 확인 창에서 취소했습니다', failed: '설치 프로그램이 실패했습니다', missing: '이 버전에 설치 프로그램이 없습니다',
-  remote: '원격 접속 중에는 할 수 없습니다. Windows가 이 PC 화면에 관리자 승인 창을 띄우는데, 그 창은 원격에서 누를 수 없습니다. 이 PC 앞에서 해 주세요',
+  remote: '원격 접속 중에는 할 수 없습니다. 원격 접속이 끝난 뒤 이 PC 앞에서 해 주세요',
+  live: '원격 접속 중에는 할 수 없습니다. 원격 접속이 끝난 뒤 이 PC 앞에서 해 주세요',
 };
 function assistDone(what, r) {
   const why = ASSIST_WHY[r.why] ? t(ASSIST_WHY[r.why]) : r.why;
-  if (r.ok) log(what === 'install' ? t('잠금 화면 지원을 설치했습니다') : t('잠금 화면 지원을 제거했습니다'));
+  if (what === 'on' || what === 'off') log(!r.ok ? t('관리자 권한 창 원격 조종: {0}', why) : what === 'on' ? t('등록된 기기가 관리자 권한 창도 조종할 수 있게 했습니다') : t('관리자 권한 창 원격 조종을 껐습니다'));
+  else if (r.ok) log(what === 'install' ? t('잠금 화면 지원을 설치했습니다') : t('잠금 화면 지원을 제거했습니다'));
   else log(what === 'install' ? t('잠금 화면 지원 설치: {0}', why) : t('잠금 화면 지원 제거: {0}', why));
   showAssist(r.status);
 }
@@ -2229,16 +2257,36 @@ async function showAssist(st) {
     go = '설치';
   } else if (!st.current) { state = '업데이트 필요'; text = '이 버전의 호스트에 맞게 잠금 화면 지원을 바꿔야 합니다(Windows 확인 창이 뜹니다).'; go = '업데이트'; }
   else if (st.state !== 'running') { state = '멈춤'; text = '잠금 화면 지원 서비스가 멈춰 있습니다. 다시 설치하면 켜집니다.'; go = '다시 설치'; }
-  else { state = '켜짐'; text = '이 PC가 잠겨 있어도 원격에서 잠금 화면을 보고 비밀번호를 입력할 수 있습니다. 관리자 권한 확인 창(UAC)은 원격에서 보기만 됩니다.'; }
+  else { state = '켜짐'; text = '이 PC가 잠겨 있어도 원격에서 잠금 화면을 보고 비밀번호를 입력할 수 있습니다.'; }
   lastAssist = st;
   $('assistState').textContent = '— ' + t(state);
   $('assistText').textContent = t(text);
   $('assistGo').style.display = go && !st.busy ? '' : 'none';
   $('assistGo').textContent = go ? t(go) : '';
   $('assistOff').style.display = installed && !st.busy ? '' : 'none';
+  // Which registered devices may use administrator windows (assist.js trust): their own part of the card once the service
+  // is there; on its way in, a box, so that Windows asks once for both.
+  const a = await api.assist.adminList().catch(() => null) || { on: 0, may: 0, extra: 0, names: [] };
+  if (lastAssist !== st) return; // shown anew meanwhile
+  const withAdmin = !!go && a.may > 0, ready = installed && st.current && st.state === 'running' && !st.busy;
+  const who = t('등록된 기기 {0}대', a.may) + (a.names.length ? ` (${a.names.slice(0, 5).map((n) => n || t('이름 없는 기기')).join(', ')}${a.names.length > 5 ? ', …' : ''})` : '');
+  $('admWith').style.display = withAdmin && !st.busy ? '' : 'none';
+  $('admWithText').textContent = t('관리자 권한 창도 원격 조종') + ' — ' + who;
+  $('admCard').style.display = ready ? '' : 'none';
+  const same = a.on === a.may && !a.extra;
+  $('admState').textContent = '— ' + (a.on ? t('켜짐') : t('꺼짐'));
+  $('admText').textContent = (!a.may && !a.extra ? t('작업 관리자나 설치 프로그램처럼 관리자 권한으로 실행된 창과 권한 확인 창(UAC)에는 원격 입력이 닿지 않습니다. 클라이언트 앱에서 한 번 접속해 기기로 등록하면 여기서 허용할 수 있습니다.')
+    : !a.on ? t('작업 관리자나 설치 프로그램처럼 관리자 권한으로 실행된 창과 권한 확인 창(UAC)에는 원격 입력이 닿지 않습니다. 켜면 등록된 기기에서는 그대로 조종할 수 있습니다(Windows 확인 창이 한 번 뜹니다).')
+      : same ? t('등록된 기기에서 관리자 권한 창과 권한 확인 창(UAC)도 그대로 조종할 수 있습니다. 새로 등록한 기기는 여기서 다시 허용해야 합니다. Pangmote의 이 설정은 원격으로 바꿀 수 없습니다.')
+        : t('허용한 기기 목록이 지금 등록된 기기와 다릅니다. 맞추면 등록된 기기만 관리자 권한 창을 조종할 수 있습니다(Windows 확인 창이 한 번 뜹니다).')) + (a.may ? ' ' + who : '');
+  $('admGo').style.display = (a.may || a.extra) && !(a.on && same) ? '' : 'none';
+  $('admGo').textContent = a.on || a.extra ? t('목록 맞추기') : t('켜기');
+  $('admOff').style.display = a.on || a.extra ? '' : 'none';
+  $('admGo').onclick = () => act('on');
+  $('admOff').onclick = () => act('off');
   const act = async (what) => {
     showAssist({ ...st, busy: true });
-    const r = await (what === 'install' ? api.assist.install() : api.assist.uninstall()).catch(() => ({ ok: false, why: 'failed' }));
+    const r = await (what === 'install' ? api.assist.install({ admin: withAdmin && $('admBox').checked }) : what === 'uninstall' ? api.assist.uninstall() : api.assist.trust(what === 'on')).catch(() => ({ ok: false, why: 'failed' }));
     assistDone(what, r);
   };
   $('assistGo').onclick = () => act('install');
@@ -2543,7 +2591,7 @@ $('otpCancel').onclick = () => otpForm(false);
   api.lan.onChanged(lanFollow);
   // This PC's addresses change (DHCP, a cable, a VPN), and what Windows Firewall does with them (its prompt answered).
   setInterval(() => { if (lanNow && lanNow.on) api.lan.state().then(lanFollow, () => {}); }, 15000);
-  api.devices.onChanged((resub) => { if (resub) subscribe(); showDevices(); showGate(); });
+  api.devices.onChanged((resub) => { if (resub) subscribe(); showDevices(); showGate(); showAssist(); });
   showDevices();
   showGate();
   $('accessBtn').onclick = showAccess;

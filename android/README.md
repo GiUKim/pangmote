@@ -34,6 +34,12 @@ inject input only through an accessibility service).
   with the list instead of ending (`onRenderProcessGone`; twice within 10 s: it closes); the scanner asks for the camera
   once per opening; a page opens the browser only for a link the person tapped. Built and linted, not tried on a phone yet.
 
+- From 0.4.0 (versionCode 7, 2026-12-26): administrator windows and UAC prompts of a Windows PC that allows this phone
+  (CLAUDE.md, "Administrator windows and UAC prompts from the client"). `AdminChan` is the app's half of that channel, `HostStore`
+  keeps the phone's key per PC (sealed like the token) and the PC's key as first seen, and `SessionBridge` gives the page
+  `adminKey/adminOpen/adminAnswer` - only for a PC of the list with its token, and only when the page is one a release signed:
+  `pageCheck`, asked by the loader once per load (`Ed25519`: Android's own has it from version 13 only), with the keys of
+  `app/update-config.json`, copied into the assets at build time. `test-java.js` tries both classes against the JavaScript.
 - `HomeAds` (0.3.0, versionCode 5; the user's request, 2026-12-18): one Google AdMob anchored adaptive banner (the large
   kind) under the list of PCs, never in a session: it is destroyed when a PC opens (no ad requests while the picture runs)
   and made anew back on the list. Its box stays `GONE` until an ad loaded and goes again on a failure or offline (retried

@@ -146,6 +146,45 @@ final class HostStore {
         try { return new JSONObject().put("id", d.optString("id")).put("secret", open(d.optString("enc"))); } catch (Exception e) { return null; }
     }
 
+    // ---- administrator windows on that PC (AdminChan): this phone's key pair for it, the private half encrypted like the
+    // token, and the PC's own public key as first seen. All of it goes with the PC (remove).
+
+    synchronized AdminChan.Key adminKey(String hostId) {
+        JSONObject h = find(hostId);
+        if (h == null) return null;
+        JSONObject a = h.optJSONObject("adm");
+        try {
+            if (a != null) {
+                try { return new AdminChan.Key(a.getString("pub"), open(a.getString("enc"))); } catch (Exception ignored) { } // cannot be read any more: a new one
+            }
+            AdminChan.Key k = AdminChan.newKey();
+            String enc = seal(k.d);
+            if (!k.d.equals(open(enc))) return null; // never keep what cannot be read back
+            h.put("adm", new JSONObject().put("pub", k.pub).put("enc", enc));
+            write();
+            return k;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    synchronized String adminPc(String hostId) {
+        JSONObject h = find(hostId), a = h != null ? h.optJSONObject("adm") : null;
+        return a == null ? "" : a.optString("pc");
+    }
+
+    synchronized void setAdminPc(String hostId, String pc) {
+        JSONObject h = find(hostId), a = h != null ? h.optJSONObject("adm") : null;
+        if (a == null) return;
+        try { a.put("pc", pc); write(); } catch (Exception ignored) { }
+    }
+
+    synchronized String name(String hostId) {
+        JSONObject h = find(hostId);
+        String n = h == null ? "" : h.optString("name");
+        return n.isEmpty() ? "PC" : n;
+    }
+
     /** What the PC said it is (its page tells, mrShell.hostInfo): the list shows it; a name not given yet is its own. */
     synchronized void info(String hostId, String pc, String os, String osName, boolean connected) {
         JSONObject h = find(hostId);

@@ -24,4 +24,7 @@
     <string name="add_question_open">Add the PC of this QR code to the list and connect to it? The connection that is open now will be closed.</string>
     <string name="add_yes">Add</string>
     <string name="page_gone">The screen had to be loaded again.</string>
+    <string name="admin_changed">%1$s uses another key than before</string>
+    <string name="admin_changed_text">This happens when support for the lock screen and administrator windows was set up again on that PC. If you do not know why, cancel: administrator windows then cannot be controlled, and everything else works as before.</string>
+    <string name="admin_go_on">Go on</string>
 </resources>

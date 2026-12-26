@@ -23,4 +23,7 @@
     <string name="add_question_open">このQRコードのPCを一覧に追加して接続しますか? 現在の接続は切断されます。</string>
     <string name="add_yes">追加</string>
     <string name="page_gone">画面を読み込み直しました。</string>
+    <string name="admin_changed">%1$sのキーが以前と違います</string>
+    <string name="admin_changed_text">そのPCでロック画面・管理者ウィンドウの対応を設定し直すとこうなります。心当たりがなければキャンセルしてください。管理者ウィンドウだけが操作できず、ほかは今までどおり使えます。</string>
+    <string name="admin_go_on">続ける</string>
 </resources>

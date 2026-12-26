@@ -1,7 +1,7 @@
 {
   "source": "native/winassist.cpp",
-  "sourceSha256": "04b219e775887509e5dcb098a13e1771017618cf7bb75b5446cbc2926cecfd1a",
-  "dllSha256": "3c1eb5643832a053aac9554c9fe14354ecf7c4464621dd0957c6b7fcf16b4512",
+  "sourceSha256": "8c809872399ff01132f8f9f3049aa9de64e0afbb2d29f7cdc56d9d66c371248d",
+  "dllSha256": "71adc58b4612ef68958aad4bc0286f50fe4630d19558bce27acbd792fdae8577",
   "compiler": "x86_64-w64-mingw32-g++ (GCC) 10-win32 20220113",
-  "command": "x86_64-w64-mingw32-g++ -O2 -Wall -municode -static -s -fno-exceptions -fno-rtti -Wl,--no-insert-timestamp -o winassist.exe winassist.cpp -lwtsapi32 -luserenv -ladvapi32 -lgdi32 -luser32"
+  "command": "x86_64-w64-mingw32-g++ -O2 -Wall -municode -static -s -fno-exceptions -fno-rtti -Wl,--no-insert-timestamp -o winassist.exe winassist.cpp -lwtsapi32 -luserenv -ladvapi32 -lgdi32 -luser32 -lbcrypt"
 }

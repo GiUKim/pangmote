@@ -23,4 +23,7 @@
     <string name="add_question_open">要将此二维码对应的电脑添加到列表并连接吗？当前的连接将断开。</string>
     <string name="add_yes">添加</string>
     <string name="page_gone">已重新加载画面。</string>
+    <string name="admin_changed">%1$s 的密钥与以前不同</string>
+    <string name="admin_changed_text">在该电脑上重新设置锁屏和管理员窗口支持后会出现这种情况。如果不清楚原因，请取消：只是无法控制管理员窗口，其他功能照常。</string>
+    <string name="admin_go_on">继续</string>
 </resources>

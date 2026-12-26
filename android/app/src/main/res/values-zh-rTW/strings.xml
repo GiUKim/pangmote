@@ -23,4 +23,7 @@
     <string name="add_question_open">要將此 QR 碼對應的電腦加入清單並連線嗎？目前的連線將會中斷。</string>
     <string name="add_yes">加入</string>
     <string name="page_gone">已重新載入畫面。</string>
+    <string name="admin_changed">%1$s 的金鑰與以前不同</string>
+    <string name="admin_changed_text">在該電腦上重新設定鎖定畫面與系統管理員視窗支援後會出現這種情況。如果不清楚原因，請取消：只是無法控制系統管理員視窗，其他功能照常。</string>
+    <string name="admin_go_on">繼續</string>
 </resources>

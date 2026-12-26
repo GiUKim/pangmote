@@ -274,6 +274,7 @@
 
 <script>/*__SIGNAL_JS__*/</script>
 <script>/*__I18N_JS__*/</script>
+<script>/*__WINKEYS_JS__*/</script>
 <script>
 const SERVER = '__SERVER__';
 const CLIP_MAX = 60000, MAX_RETRY = 20; // about 10 minutes of tries
@@ -325,7 +326,7 @@ I18N.apply(document, tr);
 // (the self-test's picture of the phone layout).
 const TOUCH = matchMedia('(pointer: coarse)').matches || hash.has('touch');
 if (TOUCH) document.documentElement.classList.add('touch');
-const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'taskmgr', 'restartq', 'restart', 'curtain', 'sas', 'unlock']);
+const BLOCKED_WHEN_RO = new Set(['mm', 'md', 'mu', 'mw', 'kd', 'ku', 'text', 'reset', 'clip', 'dragout', 'dragq', 'clipget', 'caretq', 'elevmin', 'taskmgr', 'restartq', 'restart', 'curtain', 'sas', 'unlock', 'adm', 'admkey']);
 const CURSORS = new Set(['default', 'text', 'wait', 'crosshair', 'nwse-resize', 'nesw-resize', 'ew-resize', 'ns-resize', 'move', 'not-allowed', 'pointer', 'progress', 'help']);
 const HINT = 'Ctrl+Alt+←/→ 모니터 전환 · ↑ 전체 보기 · ↓ 원본 크기 · Enter 전체화면 끝내기'; // tr(HINT) where shown
 
@@ -369,7 +370,7 @@ function overlay(s) { $('ov').textContent = s; $('ov').style.display = s ? 'flex
 function send(o) {
   if (window.__rd.trace) { window.__rd.trace.push(o); return; } // self-test: record what would be sent, send nothing
   if (READONLY && BLOCKED_WHEN_RO.has(o.t)) return;
-  if (dc && dc.readyState === 'open') dc.send(JSON.stringify(o));
+  if (dc && dc.readyState === 'open' && !admRoute(o)) dc.send(JSON.stringify(o));
 }
 function liveViews() {
   for (let i = views.length - 1; i >= 0; i--) {
@@ -555,6 +556,8 @@ function unseen(win) {
 }
 function toast(view, text, ms) {
   if (!text || view.win.closed) return;
+  const bar = view.lockBar; // the lock screen's bar stays readable: below it
+  view.toastEl.style.top = `${bar && bar.style.display !== 'none' ? bar.offsetTop + bar.offsetHeight + 8 : 28}px`;
   view.toastEl.textContent = text;
   view.toastEl.style.display = 'block';
   clearTimeout(view.toastTimer);
@@ -642,12 +645,12 @@ function elevEl(view) {
   el.style.cssText = 'position:absolute;z-index:6;display:none;left:50%;top:28px;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(560px,calc(100% - 16px));padding:10px 34px 10px 12px;border-radius:8px;background:rgba(20,23,28,.96);border:1px solid #e0a030;box-shadow:0 6px 24px rgba(0,0,0,.45);color:#e6e8eb;font:13px/1.45 var(--mr-font);overflow-wrap:anywhere';
   const x = mk('button', 'position:absolute;top:4px;right:4px;width:24px;height:24px;padding:0;border:0;border-radius:4px;background:none;color:#9aa3af;font:16px/1 sans-serif;cursor:pointer');
   x.textContent = '×';
-  const head = mk('div', 'font-weight:600'), name = mk('div', 'margin-top:2px;color:#f0c674'), how = mk('div', 'margin-top:4px;color:#c3ccd8');
+  const head = mk('div', 'font-weight:600'), name = mk('div', 'margin-top:2px;color:#f0c674'), how = mk('div', 'margin-top:4px;color:#c3ccd8'), hint = mk('div', 'margin-top:4px;color:#9fc3ff');
   const row = mk('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px');
   const btn = 'padding:5px 10px;border:0;border-radius:5px;background:#2b6cff;color:#fff;font:12px var(--mr-font);cursor:pointer';
   const tm = mk('button', btn, row), min = mk('button', btn.replace('#2b6cff', '#3a4250'), row);
   view.root.appendChild(el);
-  const n = (view.elevEl = { el, head, name, how, min, tm, x });
+  const n = (view.elevEl = { el, head, name, how, hint, min, tm, x });
   const back = () => { const p = view.panes[0]; if (doc.activeElement && el.contains(doc.activeElement) && p) p.video.focus(); }; // the keys go to the host again
   n.hide = () => { el.style.display = 'none'; back(); };
   x.addEventListener('click', () => { n.closed = hostElev ? hostElev.key : ''; n.hide(); });
@@ -671,7 +674,8 @@ function gotTaskmgr(m) {
   if (say) toast(mainView, say(), m.state === 'closing' ? 20000 : m.state === 'opened' || m.state === 'reopened' ? 5000 : 4000);
 }
 function showElev(hit) {
-  const e = hostElev;
+  // Not while such windows can be used from here (admOn below); Pangmote's own ones never can.
+  const own = !!adm.ctx && adm.ctx.state === 4, e = adm.ch && !own ? null : hostElev;
   const want = !e ? [] : liveViews().filter((v) => e.d !== null && selList(v.sel).includes(e.d));
   if (e && !want.length) want.push(mainView);
   for (const v of liveViews()) {
@@ -683,6 +687,8 @@ function showElev(hit) {
     n.name.textContent = e.title || e.exe;
     n.name.style.display = e.title || e.exe ? '' : 'none';
     n.how.textContent = tr('Windows는 관리자 권한 창(작업 관리자 등)에 다른 프로그램이 보내는 입력을 막습니다. 다른 창이나 작업 표시줄을 누르면 그쪽으로 넘어갑니다.');
+    n.hint.textContent = own ? tr('Pangmote가 관리자 권한으로 띄운 창은 그 PC 앞에서만 쓸 수 있습니다.') : admHint();
+    n.hint.style.display = n.hint.textContent ? '' : 'none';
     n.min.textContent = tr('이 창 최소화');
     n.min.style.display = READONLY ? 'none' : '';
     n.tm.textContent = tr('조종할 수 있게 다시 열기');
@@ -699,6 +705,165 @@ function gotElev(m) {
   if (hostElev) hostElev.key = `${hostElev.exe}:${hostElev.title}`;
   showElev(!!m.hit);
   if (was && !hostElev) for (const v of liveViews()) if (v.elevEl) v.elevEl.closed = '';
+}
+// ---- administrator windows and UAC prompts used from here (Windows hosts, from 2026-12-26; host/adminchan.js) ----
+// The host's assist service has a helper that reaches them. It takes input only from the client apps the person at that
+// PC allowed: sealed here, with keys the app and that helper agreed on, so that the host in between (as which any program
+// there could pose) can neither make nor read it. While such a window is in front (the helper says so: adm.ctx), what is
+// pressed, typed and moved goes that way instead of through the host; a release goes the way its press went, and also when
+// its press went through the host before the window came up. A press names the window it was meant for (ctx.id): the helper
+// drops one meant for another. The app makes the keys (shell.adminOpen, adminAnswer), for a page a release signed only.
+const adm = { app: shell, st: null, ch: null, ctx: null, keys: new Map(), buttons: 0, rx: Promise.resolve(), asked: -1e9, timer: 0 };
+const admOn = () => !!adm.ch && !!adm.ctx && (adm.ctx.state === 1 || adm.ctx.state === 2);
+const unb64 = (s) => Uint8Array.from(atob(String(s)), (c) => c.charCodeAt(0));
+// This app's public key for that PC, told once per connection as a registered device; the host answers { t: 'admin', st }.
+async function admHello() {
+  if (READONLY || !isWinHost() || !adm.app || typeof adm.app.adminKey !== 'function') return;
+  const link = dc, pk = await Promise.resolve(adm.app.adminKey()).catch(() => null);
+  if (pk && dc === link) send({ t: 'admkey', pk });
+}
+function gotAdmin(m) {
+  adm.st = String(m.st || '').slice(0, 10);
+  window.__rd.admin = adm.st || 'may';
+  if (adm.st) admDrop(); else admOpen();
+  showElev(); showLock();
+}
+async function admOpen() {
+  if (adm.st !== '' || adm.ch || adm.timer) return;
+  const wait = adm.asked + 2000 - performance.now();
+  if (wait > 0) { adm.timer = setTimeout(() => { adm.timer = 0; admOpen(); }, wait); return; }
+  adm.asked = performance.now();
+  const link = dc, b = await Promise.resolve(adm.app.adminOpen()).catch(() => null);
+  if (b && dc === link) send({ t: 'adm', k: 'h', b });
+}
+function admDrop() {
+  adm.ch = adm.ctx = null; adm.keys.clear(); adm.buttons = 0;
+  window.__rd.adminUp = false;
+  showElev(); showLock();
+}
+const admNonce = (n) => { const v = new DataView(new ArrayBuffer(12)); v.setBigUint64(4, BigInt(n), true); return new Uint8Array(v.buffer); };
+// One after the other, in the order they came.
+function admGot(m) { const link = dc; adm.rx = adm.rx.then(() => (dc === link ? admTake(m, link) : 0)).catch(() => {}); }
+async function admTake(m, link) {
+  if (m.k === 'x') { admDrop(); admOpen(); return; }
+  if (m.k === 'h') {
+    const r = await adm.app.adminAnswer(String(m.b || ''));
+    if (dc !== link) return;
+    if (!r || !r.ok) { adm.st = r && r.why === 'untrusted' ? 'ask' : 'no'; window.__rd.admin = r ? r.why : 'no'; showElev(); return; }
+    const key = (raw, use) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, [use]);
+    const ch = { up: await key(r.up, 'encrypt'), down: await key(r.down, 'decrypt'), out: 0, in: 0, q: Promise.resolve() };
+    if (dc !== link) return;
+    adm.ch = ch; adm.ctx = null; adm.keys.clear(); adm.buttons = 0;
+    window.__rd.adminUp = true;
+    showElev();
+    return;
+  }
+  const ch = adm.ch;
+  if (m.k !== 'e' || !ch) return;
+  let v;
+  try { v = new DataView(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: admNonce(ch.in++) }, ch.down, unb64(m.b))); } catch { admDrop(); admOpen(); return; }
+  if (adm.ch !== ch) return;
+  if (v.getUint8(0) === 2) { // a press it did not take: too late (2) says the clocks are off, a new channel sets them anew
+    window.__rd.adminNo = v.getUint8(1);
+    if (v.getUint8(1) === 2) { send({ t: 'adm', k: 'x' }); admDrop(); admOpen(); }
+    return;
+  }
+  if (v.getUint8(0) !== 1) return;
+  const text = (o) => new TextDecoder().decode(new Uint8Array(v.buffer, o + 2, v.getUint16(o, true)));
+  adm.ctx = { state: v.getUint8(1), id: v.getUint32(2, true), title: text(22) };
+  window.__rd.adminCtx = { ...adm.ctx };
+  showElev(); showLock();
+}
+// type: 1 input, 2 still here, 3 let go of everything.
+function admSay(type, body = new Uint8Array(0)) {
+  const ch = adm.ch, link = dc, p = new Uint8Array(5 + body.length);
+  if (!ch) return;
+  p[0] = type; new DataView(p.buffer).setUint32(1, Math.floor(performance.now()) >>> 0, true); p.set(body, 5);
+  ch.q = ch.q.then(async () => {
+    const c = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: admNonce(ch.out++) }, ch.up, p);
+    if (adm.ch === ch && dc === link) link.send(JSON.stringify({ t: 'adm', k: 'e', b: b64(c) }));
+  }).catch(() => {});
+}
+setInterval(() => { if (adm.ch) admSay(2); }, 2000);
+// list: { vk, scan, flags } or { mouse, x, y, data }, as Windows' SendInput takes them; x, y physical pixels.
+function admInput(list) {
+  const v = new DataView(new ArrayBuffer(4 + list.length * 17));
+  let o = 4;
+  v.setUint32(0, adm.ctx ? adm.ctx.id : 0, true);
+  for (const r of list) {
+    if (r.mouse) { v.setUint8(o, 0x4d); v.setUint32(o + 1, r.mouse, true); v.setInt32(o + 5, r.x || 0, true); v.setInt32(o + 9, r.y || 0, true); v.setInt32(o + 13, r.data || 0, true); o += 17; }
+    else { v.setUint8(o, 0x4b); v.setUint16(o + 1, r.vk, true); v.setUint16(o + 3, r.scan, true); v.setUint32(o + 5, r.flags, true); o += 9; }
+  }
+  admSay(1, new Uint8Array(v.buffer, 0, o));
+}
+// A point of a monitor on the host's desktop (as host/input.js target): past an edge it goes on onto the next monitor.
+function admAt(o) {
+  const m = monitors[o.d];
+  if (!m || !Number.isFinite(o.x) || !Number.isFinite(o.y)) return null;
+  const lo = (k) => Math.min(...monitors.map((q) => q[k])), hi = (k, s) => Math.max(...monitors.map((q) => q[k] + q[s])) - 1;
+  return { mouse: WINKEYS.MF.MOVE, x: Math.round(clamp(m.x + o.x * (m.width - 1), lo('x'), hi('x', 'width'))), y: Math.round(clamp(m.y + o.y * (m.height - 1), lo('y'), hi('y', 'height'))) };
+}
+// What would go to the host: -> true when it went to the helper instead.
+function admRoute(o) {
+  if (!adm.ch) return false;
+  const on = admOn(), W = WINKEYS, MF = W.MF, up = (b) => ({ mouse: W.BTN[b][1], data: W.BTN[b][2] });
+  const forget = (m) => dc.send(JSON.stringify({ ...m, a: 1 })); // the host only forgets it (input.js forget)
+  switch (o.t) {
+    case 'reset':
+      if (adm.keys.size || adm.buttons) admSay(3);
+      adm.keys.clear(); adm.buttons = 0;
+      return false;
+    case 'mm': {
+      if (!on && !adm.buttons) return false;
+      const at = admAt(o), lost = Number.isInteger(o.h) ? adm.buttons & ~o.h : 0, list = at ? [at] : [];
+      for (let b = 0; b < 5; b++) if (lost & (1 << b)) list.push(up(b));
+      adm.buttons &= ~lost;
+      if (list.length) admInput(list);
+      return true;
+    }
+    case 'md': case 'mu': {
+      const b = o.b | 0, bit = 1 << b, at = W.BTN[b] && admAt(o), down = o.t === 'md';
+      if (!at || (down ? !on : !on && !(adm.buttons & bit))) return false;
+      if (down) adm.buttons |= bit; else { adm.buttons &= ~bit; forget(o); }
+      admInput([at, down ? { mouse: W.BTN[b][0], data: W.BTN[b][2] } : up(b)]);
+      return true;
+    }
+    case 'mw': {
+      if (!on) return false;
+      const n = (d) => clamp(Math.round((+d || 0) * 1.2), -2400, 2400), dy = -n(o.dy), dx = n(o.dx);
+      admInput([dy && { mouse: MF.WHEEL, data: dy }, dx && { mouse: MF.HWHEEL, data: dx }].filter(Boolean));
+      return true;
+    }
+    case 'kd': case 'ku': {
+      const c = String(o.c), was = adm.keys.get(c), down = o.t === 'kd';
+      if (!on && (down || !was)) return false;
+      const k = (!down && was) || W.keyOf(c, String(o.k || ''));
+      if (down) { if (k) adm.keys.set(c, k); } else { adm.keys.delete(c); forget(o); }
+      if (k) admInput([{ ...k, flags: k.flags | (down ? 0 : W.KF.UP) }]);
+      return true;
+    }
+    case 'text':
+      if (!on) return false;
+      for (let s = String(o.s || ''), i = 0; i < s.length; i += 100) admInput(W.typed(s.slice(i, i + 100)));
+      return true;
+    case 'dragout': // let go outside: a drag of such a window is ended there, nothing of it can be carried out
+      if (!(adm.buttons & (1 << (o.b | 0)))) return false;
+      adm.buttons &= ~(1 << (o.b | 0));
+      admInput([W.keyOf('Escape'), { ...W.keyOf('Escape'), flags: W.keyOf('Escape').flags | W.KF.UP }, up(o.b | 0)]);
+      return false;
+    case 'taskmgr': // Task Manager can be used as it is: opened as at the PC
+      pressAtHost([['ControlLeft', 'Control'], ['ShiftLeft', 'Shift'], ['Escape', 'Escape']]);
+      return true;
+    default: return false;
+  }
+}
+// Why such a window cannot be used from here yet, and what the person can do about it.
+function admHint() {
+  if (READONLY || !isWinHost()) return '';
+  // The Android app from 0.4.0 can (a PC added with its QR code); an older one, or a key typed in there: nothing to offer.
+  if (!adm.app || typeof adm.app.adminKey !== 'function') return window.mrAndroid ? '' : tr('Pangmote 클라이언트 앱에서 등록된 기기로 접속하면 이런 창도 조종할 수 있습니다(호스트 PC에서 한 번 허용해야 합니다).');
+  return adm.st === 'ask' ? tr('여기서도 조종하려면 호스트 PC 앞에서 호스트 창의 "관리자 권한 창도 원격 조종"을 켜세요. 한 번만 하면 됩니다.')
+    : adm.st === 'old' || adm.st === 'none' ? tr('여기서도 조종하려면 호스트 PC 앞에서 호스트 창의 "잠금 화면에서도 원격 조종"을 설치하거나 업데이트하면서 "관리자 권한 창도 원격 조종"을 켜세요. 한 번만 하면 됩니다.') : '';
 }
 function imeNote(m) {
   const t = IME_TEXT[`${m.os}/${m.why}`];
@@ -3058,7 +3223,7 @@ const LOCK_TEXT = { // said through tr() where shown
 };
 const liveLockText = (l) => hostLock === 'lock'
   ? [tr('호스트 PC가 잠겨 있습니다'), tr('잠금 화면은 모니터 {0}에 보입니다. 그 화면에서 비밀번호를 입력해 잠금을 풀 수 있습니다.', l.d + 1)]
-  : [tr('호스트에 권한 확인 창(UAC)이 떠 있습니다'), tr('모니터 {0}에 보입니다. 원격에서는 보기만 할 수 있고, 응답은 호스트 PC 앞에서 해야 합니다.', l.d + 1)];
+  : [tr('호스트에 권한 확인 창(UAC)이 떠 있습니다'), admOn() ? tr('모니터 {0}에 보입니다. 그 화면에서 바로 응답할 수 있습니다.', l.d + 1) : tr('모니터 {0}에 보입니다. 원격에서는 보기만 할 수 있고, 응답은 호스트 PC 앞에서 해야 합니다.', l.d + 1)];
 function showLock() {
   const live = hostLock ? hostLockLive : null;
   for (const view of liveViews()) {
@@ -3108,7 +3273,8 @@ function showLock() {
       }
       bar.style.display = onLive || seen ? 'flex' : 'none';
       if (onLive) {
-        bar.firstChild.textContent = live.input ? '🔒 ' + tr('호스트 잠금 화면 — 비밀번호를 입력해 풀 수 있습니다') : '🛡 ' + tr('권한 확인 창(UAC) — 원격에서는 보기만 됩니다');
+        bar.firstChild.textContent = live.input ? '🔒 ' + tr('호스트 잠금 화면 — 비밀번호를 입력해 풀 수 있습니다') : '🛡 ' + (admOn() ? tr('권한 확인 창(UAC) — 여기서 바로 응답할 수 있습니다') : tr('권한 확인 창(UAC) — 원격에서는 보기만 됩니다'));
+        if (hostLock === 'secure' && !adm.ch && !adm.told && admHint()) { adm.told = true; toast(mainView, admHint(), 10000); }
         bar.lastChild.style.display = live.input ? '' : 'none';
       } else if (seen) {
         bar.firstChild.textContent = '🔒 ' + tr('호스트 잠금 화면 — 화면을 클릭하거나 아무 키나 누르면 비밀번호 입력 칸이 나옵니다');
@@ -3140,6 +3306,7 @@ function gotDevice(m) {
   Promise.resolve(shell.devicePaired(dev)).then((ok) => {
     if (!ok) return;
     toast(mainView, tr('이 PC를 호스트에 기기로 등록했습니다. 다음부터는 키 없이 접속합니다'), 5000);
+    admHello();
     window.__rd.paired = 'stored';
     verifyDevice(dev).then(async (works) => {
       window.__rd.paired = works ? 'verified' : 'unverified';
@@ -3387,6 +3554,8 @@ function forgetSession() {
   if (ghostAt) ghost(false);
   hostLockLive = null; window.__rd.lockLive = null; hostLockSeen = false; window.__rd.lockSeen = false; hostLockAid = ''; window.__rd.lockAid = ''; hostLockPw = false; clearTimeout(unlockWait);
   if (hostLock) { hostLock = ''; window.__rd.lock = ''; showLock(); } // the next session says how the screen is
+  adm.st = null; clearTimeout(adm.timer); adm.timer = 0; adm.asked = -1e9;
+  if (adm.ch) admDrop();
   if (hostElev) gotElev({ on: false }); // likewise a window running as administrator in front
   clipSeqSeen = null; // the next session starts from the clipboard as it is then (the host's text counts)
   for (const v of views) { v.leftAt = 0; v.dragOut = false; v.cmdKeys.clear(); }
@@ -3513,6 +3682,8 @@ function onHostMessage(data) {
   else if (m.t === 'caret') gotCaret(m); // after a tap: whether a text caret came up on the host (caretAsk)
   else if (m.t === 'ime') imeNote(m); // a Korean key cannot work on the host: why, and what fixes it
   else if (m.t === 'elev') gotElev(m); // a window running as administrator in front on the host keeps input out
+  else if (m.t === 'admin') gotAdmin(m); // whether administrator windows can be used from here
+  else if (m.t === 'adm') admGot(m); // what the host's service says about them, sealed for this page
   else if (m.t === 'taskmgr') gotTaskmgr(m); // Task Manager opened at the host's level for this client
   else if (m.t === 'curtain') gotCurtain(m); // the privacy screen: what it can do, and every change
   // The host's own relay on this network, told once this connection was seen to run on that network (host.js lanPath):
@@ -3621,6 +3792,7 @@ async function onOffer(m) {
       askStrings(); // this page's texts in this PC's language, from the host itself (see useLang)
       // Asked for a token in the hello: the app's own name goes now, over this connection (see pairAsk).
       if (pairAsk && typeof pairAsk.install === 'string') { try { dc.send(JSON.stringify({ t: 'pair', install: pairAsk.install })); } catch {} }
+      if (DEVICE) admHello(); // whether this device may use administrator windows there
     };
     dc.onopen = ready;
     if (dc.readyState === 'open') ready();

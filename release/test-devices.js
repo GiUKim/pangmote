@@ -97,6 +97,17 @@ const install = () => crypto.randomBytes(16).toString('base64url');
 
   // ---- the access log ----
   const lf = path.join(dir, 'access.log');
+  // The app's public key for administrator windows (host/adminchan.js): kept with the device, only a well-formed one, gone
+  // with a device removed, and listed for the host window's card.
+  {
+    const key = require('../host/adminchan').newKey().pub;
+    const s2 = Devices.create({ file: path.join(dir, 'admin-devices.json'), crypt: crypt(), now: () => 1 });
+    const d = await s2.add({ pc: 'A', os: 'windows', osName: 'W', app: '0', install: 'install-admin-0001' });
+    const bad = s2.adminKey(d.id, 'B' + 'x'.repeat(10)), none = s2.adminKey('0000000000000000', key), set = s2.adminKey(d.id, key), again = s2.adminKey(d.id, key);
+    const back = Devices.create({ file: path.join(dir, 'admin-devices.json'), crypt: crypt(), now: () => 1 }).list()[0];
+    check('a device\'s key for administrator windows is kept with it, only a well-formed one, and said to be new only once', !bad && !none && !!set && !again && back.admin === key, JSON.stringify({ bad, none, set, again }));
+  }
+
   let t = 1000 * 86400e3;
   const log = AccessLog.create({ file: lf, now: () => t, keepDays: 90 });
   check('an entry of an unknown kind is not written', !log.add({ ev: 'hack', name: 'x' }) && !fs.existsSync(lf));

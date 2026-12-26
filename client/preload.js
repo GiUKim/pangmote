@@ -61,6 +61,11 @@ contextBridge.exposeInMainWorld('mrShell', {
     deviceHello: () => ipcRenderer.invoke('shell:deviceHello'),
     devicePaired: (dev) => ipcRenderer.invoke('shell:devicePaired', dev),
     deviceVerified: (id) => ipcRenderer.invoke('shell:deviceVerified', id),
+    // Windows of programs running as administrator, and UAC prompts, on a Windows host that allows this app there (from
+    // 2026-12-26; the page must not rely on them): this app's public key for it; a hello; the keys from its answer.
+    adminKey: () => ipcRenderer.invoke('shell:adminKey'),
+    adminOpen: () => ipcRenderer.invoke('shell:adminOpen'),
+    adminAnswer: (b) => ipcRenderer.invoke('shell:adminAnswer', b),
   } : {}),
   // The loader asks before it runs the page the host sent (from 2026-11-16 on): { statement, sig, sha256 } ->
   // whether a release signed it. Only such a page gets the app's powers below (files, the clipboard, ...).

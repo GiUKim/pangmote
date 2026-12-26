@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -32,6 +33,7 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
@@ -39,6 +41,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -87,6 +90,12 @@ public class MainActivity extends Activity {
         final String hostId;   // null: a key typed in (nothing kept)
         final String qrCode;   // the one-time code of a QR code: this session may receive a token
         volatile boolean paired;
+        // Administrator windows on a Windows PC (AdminChan). `page`: the load of the loader whose bridge may ask (its number
+        // is known to that bridge alone, see asset()); `signed`: the page it runs is one a release signed (null: not asked yet).
+        volatile String page = "";
+        volatile Boolean signed;
+        volatile AdminChan.Hello hello;
+        volatile String adminAnswer = "";
         Session(String hostId, String qrCode) { this.hostId = hostId; this.qrCode = qrCode; }
     }
 
@@ -236,7 +245,7 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 if (!HOST.equals(u.getHost())) return null;
-                return asset(u.getPath(), forSession);
+                return asset(u.getPath(), forSession && req.isForMainFrame() ? s : null);
             }
 
             @Override
@@ -292,17 +301,24 @@ public class MainActivity extends Activity {
      * One of the app's own files (assets/web/...), never anything else: no path leaves that folder. The loader of a session
      * gets window.mrShell first (SHIM), made on that session's window.mrAndroid.
      */
-    private WebResourceResponse asset(String path, boolean forSession) {
+    private WebResourceResponse asset(String path, Session s) {
         if (path == null || !path.startsWith("/web/") || path.contains("..") || path.contains("\\")) return notFound();
         String name = path.substring(1);
         String mime = name.endsWith(".html") ? "text/html" : name.endsWith(".js") ? "text/javascript" : name.endsWith(".css") ? "text/css"
             : name.endsWith(".svg") ? "image/svg+xml" : name.endsWith(".png") ? "image/png" : name.endsWith(".txt") ? "text/plain" : "application/octet-stream";
         try {
             InputStream in = getAssets().open(name);
-            if (forSession && name.equals("web/loader.html")) {
+            if (s != null && name.equals("web/loader.html")) {
                 String html = new String(readAll(in), StandardCharsets.UTF_8);
                 int at = html.indexOf("<head>");
-                html = at < 0 ? "<script>" + SHIM + "</script>" + html : html.substring(0, at + 6) + "<script>" + SHIM + "</script>" + html.substring(at + 6);
+                // A number for this load, inside the bridge only (a page cannot read it): what the loader says about the page
+                // it is about to run (pageCheck) counts for this load and no other.
+                byte[] b = new byte[16];
+                new SecureRandom().nextBytes(b);
+                String page = Base64.encodeToString(b, Base64.NO_WRAP | Base64.NO_PADDING | Base64.URL_SAFE);
+                synchronized (s) { s.page = page; s.signed = null; s.hello = null; s.adminAnswer = ""; }
+                String shim = "<script>" + SHIM.replace("%PAGE%", page) + "document.currentScript.remove();</script>";
+                html = at < 0 ? shim + html : html.substring(0, at + 6) + shim + html.substring(at + 6);
                 in = new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8));
             }
             Map<String, String> headers = new HashMap<>();
@@ -310,6 +326,25 @@ public class MainActivity extends Activity {
             return new WebResourceResponse(mime, "utf-8", 200, "OK", headers, in);
         } catch (IOException e) {
             return notFound();
+        }
+    }
+
+    /**
+     * Whether a page is one a release of Pangmote signed (client/pagecheck.js says why it matters): the statement carries the
+     * page's SHA-256 and is signed with a key of app/update-config.json, copied into the assets at build time.
+     */
+    private boolean signedPage(String statement, String sig, String sha256) {
+        try {
+            if (statement.isEmpty() || statement.length() > 2000 || sig.length() > 200 || !sha256.matches("[0-9a-f]{64}")) return false;
+            JSONArray keys = new JSONObject(new String(readAll(getAssets().open("release/update-config.json")), StandardCharsets.UTF_8)).getJSONArray("keys");
+            byte[] text = statement.getBytes(StandardCharsets.UTF_8), sg = Base64.decode(sig.trim(), Base64.DEFAULT);
+            boolean ok = false;
+            for (int i = 0; i < keys.length() && !ok; i++) ok = Ed25519.verify(Base64.decode(keys.getString(i), Base64.DEFAULT), text, sg);
+            if (!ok) return false;
+            JSONObject st = new JSONObject(statement);
+            return "page".equals(st.optString("kind")) && "my-remote".equals(st.optString("app")) && sha256.equals(st.optString("sha256"));
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -330,7 +365,7 @@ public class MainActivity extends Activity {
      * window.mrAndroid (whose answers are plain strings and booleans). The loader and the page look for these by name.
      * fullscreenAll and screens are there because the page calls them on any app (the phone is full screen anyway).
      */
-    private static final String SHIM = "(function(){var A=window.mrAndroid;if(!A)return;"
+    private static final String SHIM = "(function(){var A=window.mrAndroid,N='%PAGE%';if(!A)return;"
         + "var J=function(s){try{return s?JSON.parse(s):null}catch(e){return null}};"
         + "var S={lang:function(){return A.lang()},setLang:function(){return Promise.resolve()},onLang:function(){},"
         + "fullscreenAll:function(){return Promise.resolve(true)},"
@@ -340,7 +375,14 @@ public class MainActivity extends Activity {
         + "qrPairing:function(){return Promise.resolve(A.qrPairing())},"
         + "deviceHello:function(){return Promise.resolve(J(A.deviceHello()))},"
         + "devicePaired:function(d){return Promise.resolve(A.devicePaired(JSON.stringify(d||{})))},"
-        + "deviceVerified:function(fp){return Promise.resolve(A.deviceVerified(String(fp||'')))}};"
+        + "deviceVerified:function(fp){return Promise.resolve(A.deviceVerified(String(fp||'')))},"
+        + "pageCheck:function(o){o=o||{};return Promise.resolve(A.pageCheck(N,String(o.statement||''),String(o.sig||''),String(o.sha256||'')))}};"
+        + "if(A.hasAdmin())S.adminKey=function(){return Promise.resolve(A.adminKey(N)||null)},"
+        + "S.adminOpen=function(){return Promise.resolve(A.adminOpen(N)||null)},"
+        // The answer may wait for the person (the PC's key is another one than before): asked for until it is there.
+        + "S.adminAnswer=function(b){A.adminAnswer(N,String(b||''));return new Promise(function(res){(function look(){var r=J(A.adminResult(N));"
+        + "if(!r)return setTimeout(look,150);var u=function(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0)})};"
+        + "res(r.ok?{ok:true,up:u(r.up),down:u(r.down)}:{ok:false,why:r.why})})()})};"
         + "if(A.hasDevice())S.bootDevice=function(){return Promise.resolve(J(A.bootDevice()))};"
         + "window.mrShell=S;})();";
 
@@ -533,6 +575,80 @@ public class MainActivity extends Activity {
             if (s.hostId == null || !s.paired) return false;
             store.setVerified(s.hostId);
             return true;
+        }
+
+        // ---- administrator windows and UAC prompts on a Windows PC that allows this phone there (AdminChan,
+        // host/adminchan.js): a PC of the list, its token kept, and a page a release signed. `page` names the load that asks.
+
+        @JavascriptInterface public boolean hasAdmin() { return s.hostId != null; }
+
+        /** The loader's word about the page it is about to run, once for each load: is it one a release signed? */
+        @JavascriptInterface public boolean pageCheck(String page, String statement, String sig, String sha256) {
+            synchronized (s) {
+                if (!s.page.equals(page)) return false;
+                if (s.signed == null) s.signed = signedPage(statement, sig, sha256);
+                return s.signed;
+            }
+        }
+
+        private boolean admin(String page) {
+            synchronized (s) { return s.hostId != null && s.page.equals(page) && Boolean.TRUE.equals(s.signed) && store.device(s.hostId) != null; }
+        }
+
+        /** This phone's public key for that PC, or "". */
+        @JavascriptInterface public String adminKey(String page) {
+            if (!admin(page)) return "";
+            AdminChan.Key k = store.adminKey(s.hostId);
+            return k == null ? "" : k.pub;
+        }
+
+        /** A new hello for the PC's helper, or "". */
+        @JavascriptInterface public String adminOpen(String page) {
+            if (!admin(page)) return "";
+            try {
+                AdminChan.Hello h = AdminChan.hello(store.adminKey(s.hostId));
+                synchronized (s) { s.hello = h; s.adminAnswer = ""; }
+                return Base64.encodeToString(h.bytes, Base64.NO_WRAP);
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        /** The helper's answer to it, once; what came of it is adminResult's. */
+        @JavascriptInterface public void adminAnswer(String page, String b) {
+            if (!admin(page)) return;
+            AdminChan.Hello h;
+            synchronized (s) { h = s.hello; s.hello = null; s.adminAnswer = ""; }
+            AdminChan.Answer a;
+            try { a = AdminChan.answered(h, Base64.decode(b, Base64.DEFAULT)); } catch (Exception e) { a = AdminChan.answered(null, new byte[0]); }
+            final AdminChan.Answer got = a;
+            String before = store.adminPc(s.hostId);
+            if (!got.why.isEmpty() || before.equals(got.pc)) { admAnswered(page, got); return; }
+            if (before.isEmpty()) { store.setAdminPc(s.hostId, got.pc); admAnswered(page, got); return; }
+            // Another key than this PC had: the person says whether that is right (its lock screen support was set up anew).
+            runOnUiThread(() -> {
+                if (isFinishing() || current != s) return;
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle(getString(R.string.admin_changed, store.name(s.hostId)))
+                    .setMessage(R.string.admin_changed_text)
+                    .setPositiveButton(R.string.admin_go_on, (d, w) -> { store.setAdminPc(s.hostId, got.pc); admAnswered(page, got); })
+                    .setNegativeButton(R.string.cancel, (d, w) -> { got.why = "changed"; admAnswered(page, got); })
+                    .setOnCancelListener((d) -> { got.why = "changed"; admAnswered(page, got); })
+                    .show();
+            });
+        }
+
+        private void admAnswered(String page, AdminChan.Answer a) {
+            try {
+                JSONObject o = a.why.isEmpty() ? new JSONObject().put("ok", true).put("up", Base64.encodeToString(a.up, Base64.NO_WRAP)).put("down", Base64.encodeToString(a.down, Base64.NO_WRAP))
+                    : new JSONObject().put("ok", false).put("why", a.why);
+                synchronized (s) { if (s.page.equals(page)) s.adminAnswer = o.toString(); }
+            } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface public String adminResult(String page) {
+            if (!admin(page)) return "{\"ok\":false,\"why\":\"bad\"}";
+            synchronized (s) { String r = s.adminAnswer; s.adminAnswer = ""; return r; }
         }
 
         /** What the PC said it is (its offer): the list shows it. */

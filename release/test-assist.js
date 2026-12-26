@@ -37,10 +37,10 @@ T.retryMs = 100;
 
 // The fake service: answers 'S' with "ok" and a protocol byte, and `caps` as a fourth byte when set (a
 // service of 2026-11-18 on: 'M', every monitor; one from before answers three bytes).
-let protocolByte = assist.PROTOCOL, caps = null, controlConnections = 0, controlAsked = 0;
+let protocolByte = assist.PROTOCOL, caps = null, caps2 = null, controlConnections = 0, controlAsked = 0;
 const controlServer = net.createServer((sock) => {
   controlConnections++;
-  sock.on('data', (d) => { if (d[0] === 0x53) { controlAsked++; sock.write(Buffer.from(caps == null ? [0x6f, 0x6b, protocolByte] : [0x6f, 0x6b, protocolByte, caps])); } });
+  sock.on('data', (d) => { if (d[0] === 0x53) { controlAsked++; sock.write(Buffer.from(caps == null ? [0x6f, 0x6b, protocolByte] : [0x6f, 0x6b, protocolByte, caps].concat(caps2 == null ? [] : [caps2]))); } });
   sock.on('error', () => {});
 });
 // The fake helper: records what the host sends; the test writes states and pictures through it.
@@ -241,7 +241,77 @@ const frames = () => toPage.filter((m) => m.t === 'frame');
       assist.errand(['--host']) === null && assist.errand(['--host', '--assist=status']) === 2 && assist.errand(['--assist=C:\\x.exe']) === 2, JSON.stringify({ before, fresh, plain }));
   }
 
-  // 12. the service manager is read (this PC's state is whatever it is: only that it answers)
+  // 12. administrator windows (host/adminchan.js; the helper itself: release/test-admin.js): what the client's app and the
+  // helper say to each other is passed on as it is, only to a service that knows it ('I', the fifth byte), and which apps
+  // may is a list only an administrator writes: never during a remote session, and not while such a channel is up.
+  {
+    const chan = require('../host/adminchan'), key = chan.newKey().pub, key2 = chan.newKey().pub;
+    const adm = () => toPage.filter((m) => m.t === 'admin');
+    caps = 0x4d; // the service of before: four bytes
+    let c0 = helperConnections, from = toPage.length;
+    assist.start(pageSend);
+    await until(() => helperConnections === c0 + 1, 3000);
+    await sleep(150);
+    received = Buffer.alloc(0);
+    assist.admin('H', Buffer.from('abc'));
+    await sleep(150);
+    ok('administrator windows: a service from before is sent nothing of it', received.length === 0 && !toPage.slice(from).some((m) => m.t === 'admin') && !assist.adminUp(), `${received.length} bytes`);
+    assist.stop();
+    await until(() => helperEnded, 2000);
+    caps2 = 0x49;
+    c0 = helperConnections; from = toPage.length;
+    assist.start(pageSend);
+    await until(() => helperConnections === c0 + 1 && toPage.slice(from).some((m) => m.t === 'admin' && m.k === 'on'), 3000);
+    await sleep(150);
+    received = Buffer.alloc(0);
+    const hello = Buffer.alloc(134, 7), sealed = Buffer.alloc(3000, 9);
+    assist.admin('H', hello); assist.admin('E', sealed); assist.admin('Z', hello); assist.admin('E', Buffer.alloc(4001)); assist.admin('E', 'text');
+    await until(() => received.length >= 3 + 134 + 3 + 3000, 2000);
+    await sleep(100);
+    ok('administrator windows: a hello and sealed messages reach the helper whole, nothing else does',
+      received.equals(Buffer.concat([Buffer.from([0x48, 134, 0]), hello, Buffer.from([0x45, 3000 & 255, 3000 >> 8]), sealed])), `${received.length} bytes`);
+    const answer = Buffer.alloc(135, 3); answer[4] = 0;
+    const msg = (k, b) => Buffer.concat([Buffer.from([k.charCodeAt(0), b.length & 255, b.length >> 8]), b]);
+    const n0 = adm().length, whole = Buffer.concat([msg('h', answer), msg('e', Buffer.from('one')), Buffer.from([0x53, 0]), msg('e', Buffer.from('two'))]);
+    helper.write(whole.subarray(0, 2)); await sleep(30); helper.write(whole.subarray(2, 140)); await sleep(30); helper.write(whole.subarray(140));
+    await until(() => adm().length === n0 + 3, 2000);
+    const up = assist.adminUp();
+    ok('administrator windows: the helper\'s answer and sealed messages reach the page whole and in order, between its other messages',
+      adm().slice(n0).map((m) => m.k + ':' + (m.k === 'h' ? Buffer.from(m.b, 'base64').equals(answer) : Buffer.from(m.b, 'base64').toString())).join() === 'h:true,e:one,e:two' && up, JSON.stringify(adm().slice(n0).map((m) => m.k)));
+    helper.write(msg('x', Buffer.alloc(0)));
+    await until(() => !assist.adminUp(), 2000);
+    ok('administrator windows: the channel\'s end is told', !assist.adminUp() && adm().at(-1).k === 'x');
+    const calls = [];
+    T.elevate = (verb, apps) => { calls.push([verb, apps]); return verb === 'trust' && calls.length > 2 ? 6 : 0; };
+    const r1 = await assist.trust({ remote: true, apps: [] });
+    const r2 = await assist.trust({ apps: [{ admin: key, name: '집 노트북\n' + key2 }, { admin: 'nonsense', name: 'x' }, { name: 'no key' }] });
+    const r3 = await assist.install({ apps: [{ admin: key, name: 'A' }] });
+    const r4 = await assist.trust({ apps: [] }); // winassist.exe says a channel is up
+    const lines = calls.map(([v, a]) => [v, Buffer.from(a, 'base64url').toString('utf8').split('\n')]);
+    const sid = lines[0][1][0], mine = require('child_process').spawnSync(path.join(process.env.SystemRoot, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'latin1' }).stdout.split('"')[3];
+    ok('administrator windows: the list is written with administrator rights only, never during a remote session: this account, then a line for each key that is one, a name never a line of its own',
+      r1.why === 'remote' && r2.ok && r3.ok && r4.why === 'live' && lines.length === 3 && sid === mine && lines[0][0] === 'trust' && lines[0][1].length === 3 && lines[0][1][1] === `${key} 집 노트북 ${key2}`.slice(0, 87 + 1 + 40) && lines[1][0] === 'install' && lines[1][1][1] === key + ' A',
+      JSON.stringify({ why: [r1.why, r4.why], verbs: lines.map((l) => l[0]), sid: sid === mine }));
+    // The list as winassist.exe writes it: this account's lines only.
+    T.list = `pangmote-trusted 1\nhost ${key2}\n${sid} ${key} A\nS-1-5-21-1-2-3-1001 ${key2} B\n`;
+    const read = assist.trusted();
+    ok('administrator windows: the list is read back, this account\'s part only', read.host === key2 && read.apps.join() === key, JSON.stringify(read.apps.length));
+    T.list = null;
+    // 30 devices with the longest names still fit on Windows' command line, also through the downloaded program.
+    T.elevate = null;
+    let args = null;
+    T.run = (a) => { args = a; return 0; };
+    await assist.trust({ apps: Array.from({ length: 30 }, () => ({ admin: key, name: '가'.repeat(60) })) });
+    T.run = null;
+    const long = args.join(' ').length, ps = Buffer.from(args.at(-1), 'base64').toString('utf16le');
+    ok('administrator windows: thirty devices with long names fit on the command line', long < 32000 && (ps.match(/ trust /g) || ps.match(/trust /g) || []).length === 1, `${long} characters`);
+    ok('administrator windows: started again with administrator rights the program takes only the three errands, a list only in its own form',
+      assist.errand(['--assist=trust']) === 2 && assist.errand(['--assist=uninstall:abc']) === 2 && assist.errand(['--assist=trust:a b']) === 2 && assist.errand(['--assist=status:abc']) === 2);
+    assist.stop();
+    caps = caps2 = null;
+  }
+
+  // 13. the service manager is read (this PC's state is whatever it is: only that it answers)
   const fake = T.serviceState;
   T.serviceState = null;
   const st = assist.status();

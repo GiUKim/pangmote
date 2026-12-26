@@ -11,6 +11,7 @@ const { spawn } = require('child_process');
 require('../host/relaunch').patch(app); // Linux: starting again without Electron's helper (see relaunch.js)
 const shell = require('./shell');
 const Hosts = require('./hosts');
+const AdminKeys = require('./adminkeys'); // this app's keys for administrator windows on Windows hosts
 const appsync = require('../host/appsync');
 const autostart = require('../host/autostart'); // the installed app at sign-in: the host when it is on, else the start screen
 const shellswap = require('../host/shellswap');
@@ -190,6 +191,7 @@ const crypt = {
 
 function listMode() {
   const hosts = Hosts.create({ file: path.join(app.getPath('userData'), 'hosts.json'), crypt });
+  const adminKeys = AdminKeys.create({ file: path.join(app.getPath('userData'), 'admin.json'), crypt }); // administrator windows on Windows hosts
   const open = new Map();      // id -> the PC's window
   const connected = new Set(); // ids whose page says its session is up
   const loaders = new Map();   // id -> a loader file of its own (the self-test only, see --list)
@@ -355,6 +357,17 @@ function listMode() {
     },
     // The token worked (the page asked the host on the token's own topics): `fp` names which token.
     verified: (id, fp) => { const ok = hosts.dropKey(id, fp); if (ok) { console.log('[client] the token works: the key of that PC is let go'); changed(); } return ok; },
+    // This app's keys for administrator windows on that PC (client/adminkeys.js), for its window's page.
+    adminKey: (id) => adminKeys.pub(id),
+    adminHello: (id) => adminKeys.hello(id),
+    adminAnswered: (id, h, bytes) => adminKeys.answered(id, h, bytes, async () => {
+      const w = open.get(id), h1 = hosts.get(id), opts = {
+        type: 'warning', title: 'Pangmote', noLink: true, defaultId: 1, cancelId: 1, buttons: [t('계속'), t('취소')],
+        message: t('"{0}"의 관리자 권한 창 조종용 키가 전과 다릅니다', (h1 && (h1.name || h1.pc)) || 'PC'),
+        detail: t('그 PC에서 잠금 화면 지원을 지웠다가 다시 설치했다면 정상입니다. 그런 적이 없다면 취소하세요. 취소해도 다른 조종은 그대로 됩니다.'),
+      };
+      return !!w && !w.isDestroyed() && (await dialog.showMessageBox(w, opts)).response === 0;
+    }),
     info(id, info) {
       const on = !!info.connected, was = connected.has(id);
       if (on) { connected.add(id); hosts.seen(id, { os: info.os, name: info.name, pc: info.pc, monitors: info.monitors }); retitle(id); }
@@ -403,6 +416,7 @@ function listMode() {
   handle('home:setKey', async (id, key) => {
     id = String(id);
     const r = await hosts.setKey(id, key);
+    if (r.ok) await adminKeys.renew(id);
     // A window that is open still tries the old key: it starts again with the new one.
     if (r.ok) { const w = open.get(id); if (w && !w.isDestroyed()) w.loadFile(loaderOf(id)); changed(); }
     return r;
@@ -433,6 +447,7 @@ function listMode() {
     const w = open.get(id);
     if (w && !w.isDestroyed()) w.destroy();
     const ok = hosts.remove(id);
+    if (ok) adminKeys.forget(id);
     // What that PC's page kept here goes with it.
     if (ok) { try { await session.fromPartition('persist:host-' + id).clearStorageData(); } catch {} changed(); }
     return ok;

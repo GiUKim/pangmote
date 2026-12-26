@@ -311,15 +311,14 @@ the client app instead).
   key. The client is told (`elev`) and shows a note with the window's title and `이 창 최소화` (`elevmin`). The same
   old run on the new host: the click on Notepad brought it forward and let go of Ctrl, Shift and Esc at once, the
   letter went in; Task Manager brought back, the note's button minimized it and the next letter went in. The same with Task Manager opened from the Start menu (the Windows key, "taskmgr", Enter): the old host froze the same way (no key stuck: Enter was let go before it came up), the new one got away from it and minimized it. A sweep of other programs the same day (the real page, the trial host in the VM): Device Manager and Services (mmc, which elevates by itself) behaved as Task Manager; Registry Editor asks for consent at the default UAC level (the secure desktop: view-only, as designed), and started elevated beforehand it behaved the same; an elevated console too. Found by it and fixed: (1) a press on such a window lying behind another one was dropped by Windows with no word (the pointer moved, nothing came forward), so it now brings that window to the front and holds the press back (`raiseElevated`; the note then shows); (2) when the elevated window came to the front by itself (not through the host's input: opened at the PC, an installer's next step), Windows did not let the host change the window in front at all, neither call worked, so the press elsewhere stayed held back: now that window is minimized first (`WM_SYSCOMMAND` goes through), Windows gives the front to the next window and the press goes where it was meant (`leaveElevated`, waiting at most 0.3 s). Win+L injected (the phone key row) does not lock Windows: the L is typed. Checked by the
-  self-test with a stand-in (`simulate`'s `elevated`). Still not possible: using the elevated window itself from the
-  client. That would need an injector at that level, i.e. the assist service's LocalSystem helper typing outside the
-  lock screen, which any program of the same user could then use to drive Task Manager's "Run new task" as
-  administrator without the person (the trap named under "Lock screen / UAC"): not built; the person's call. A host
+  self-test with a stand-in (`simulate`'s `elevated`). From 2026-12-26 such a window is used itself from a
+  registered client the PC allows ("Administrator windows and UAC prompts from the client", below); all of this stays what
+  everybody else gets (a browser, a typed key, a one-time code, a PC without the assist service or not allowing the device). A host
   started as administrator is not affected (nothing of the session's user is above it). Not tried: an installer,
   several monitors, Windows 11, a phone's trackpad (it sends the same messages).
   **Task Manager at the host's own level** (`host/taskmgr.js`; the user asked 2026-12-21 whether Pangmote could drive Task
-  Manager as Chrome Remote Desktop does, and chose this first step of two; the second, input signed by a registered client
-  and checked by the LocalSystem helper so that the host stays an untrusted relay, is not built). Task Manager elevates by
+  Manager as Chrome Remote Desktop does, and chose this first step of two; the second is the next item: with its channel up, the
+  menu and Ctrl+Shift+Esc open Task Manager as at the PC, elevated, and it is used as it is). Task Manager elevates by
   itself on an administrator's account; started with `__COMPAT_LAYER=RunAsInvoker` it runs at the level of the program that
   starts it, as a standard user's Task Manager, and the client uses all of it but what needs an administrator (ending an
   elevated program, services, all users' processes; its "Run new task" has no silent way to elevate). So: Ctrl+Shift+Esc
@@ -342,6 +341,56 @@ the client app instead).
   at the host's level in 0.1 s. A Task Manager at the host's level that had just come up also took 13-15 s to close, so
   the check waits as long as the host does. Not tried yet: the whole way from a real client (the keys, the menu, the
   note's button, the toasts), Windows 11's Task Manager, a standard account.
+- **Administrator windows and UAC prompts from the client** (Windows hosts, 2026-12-26; the user: a person using Pangmote had found the
+  note above in the way, and "팡모트의 모토는 pc바로앞에서 사실상 그 pc를 컨트롤하는것과 동일한 ux ... 호스트의 팡모트sw 는 못건들게하는게 맞지만
+  그 외는 ... chrome remote의 허용범위처럼 가능한 한 허용"). Input into the windows of programs running as administrator and into UAC's
+  prompts goes through the assist service's LocalSystem helper, which alone may put it there - and any program of the host's user
+  can pose as the host, so **the helper takes such input only from a client app the person at the PC allowed, sealed by that
+  client for the helper; the host is an untrusted courier** and must stay one.
+  - The channel (`host/adminchan.js` has the format; the real helper's side is in `native/winassist.cpp`): the app has a P-256 key
+    pair per PC, the PC one of its own (`admin.key` next to the installed winassist.exe, SYSTEM and administrators only);
+    `PMA1` hello and answer, three agreements (fresh-fresh, app-fresh, fresh-PC), HKDF-SHA256, AES-256-GCM with a counter per
+    direction. Whose public keys may: `trusted.txt` beside it (lines per Windows account; readable by all, nothing in it is secret),
+    written only by `winassist.exe install <payload>` / `trust <payload>`, i.e. with administrator rights through UAC at the PC.
+  - The page does the sealing (WebCrypto; `adm*` in client.template.html) with keys the app made, and gets them only when a release
+    signed it (`shell:adminKey/adminOpen/adminAnswer`, `client/adminkeys.js`: `admin.json`, the private halves sealed as the tokens
+    are; the PC's own key is remembered at the first connection, and another one later is asked about in a dialog). The host's own
+    code never sees a key. On the `input` channel: `admkey`, `admin`, `adm` (see the table under Protocol).
+  - What is in front comes from the helper, sealed (`ctx`: none, elevated, secure = a UAC prompt, locked, own; a number that
+    changes with the program in front). Only while it is an administrator's window or a UAC prompt does the page send input this
+    way; a press names the number it was meant for, and the helper asks again right before it injects (never earlier) and refuses
+    a press meant for something else (`context`), one over 3 s late (`late`), one in a UAC prompt's first 400 ms (`soon`: what was
+    being typed must not answer it), one on the lock screen (`locked`: that has its own way) and one into Pangmote's own (`own`).
+    Moves and releases always pass. A release goes the way its press went; the host is told to forget it (`a: 1`).
+    Nothing heard from the client for 6 s: what is held is let go; for 20 s: the channel ends (the page says "still here"
+    every 2 s; the host ends it at once with the session). Keys, places (physical pixels) and characters are worked out in the page: `host/winkeys.js`, the one
+    key table, which `platform/win32.js` uses too and build-client.js puts into the page.
+  - **Pangmote itself stays closed** (the user's condition): an elevated window of `Pangmote.exe`, `winassist.exe` or `MyRemote.exe` takes
+    nothing from the client, and `winassist.exe install`, `trust` and `uninstall` refuse (exit code 6) while a channel is up, so a UAC
+    prompt for them answered from the client changes nothing. The card's buttons refuse during a session as before.
+    Not a wall: somebody allowed here is an administrator of the PC and can undo anything from a console, as at the PC.
+  - Allowing: one step at the PC, the card "잠금 화면에서도 원격 조종": the box "관리자 권한 창도 원격 조종" goes with the service's
+    install or update (one UAC prompt for both), and the card's second part turns it on, off, or brings the list up to date
+    (`assist.trust`). Only registered devices whose app told its key can be on it (`devices.json` `admin`); a device
+    registered later has to be allowed there again; blocking or removing one ends its session and its way in (it has no
+    token), and the card then offers to bring the list up to date. A host running as administrator itself needs none of this (the
+    helper says `elevated`).
+  - Nothing changes for a browser, a key typed in, a one-time code, a view-only page, an older service (`old`: the note says what to do
+    at the PC) or an older app. A client from before 2026-12-26 on a new host and a host from before on the new service work as
+    they did. The service answers a fifth byte, 'I', by which the host knows the helper can do it.
+  - Left as it is: **the picture is not authenticated**. A program already running as the host's user could show the client another
+    picture and hope for a "Yes"; what is in front and which program is told sealed, the picture is not.
+  - Checked: `release/test-admin.js` (31; on Windows against the committed winassist.exe in its `dry` mode), `test-hosts.js`,
+    `test-devices.js`, `test-assist.js`, the self-test (4 checks) and, end to end on 2026-12-26 in both test VMs (Windows 10 22H2 and 11
+    25H2, UAC at its default; the client app on another PC, its input made through its debugging port, the person at the PC
+    being QEMU's keyboard): the service updated and the device allowed with one UAC prompt; Task Manager opened elevated,
+    clicked, dragged, typed into; UAC prompts answered with Alt+Y, with the mouse, and declined; Notepad as administrator saved a file
+    into C:\Windows with typed text, a phone's characters (Hangul) and a pasted text; Device Manager; an administrator console, to
+    an ordinary window by the taskbar and back; `winassist.exe uninstall` allowed in UAC from the client: the service stayed;
+    a program named Pangmote.exe as administrator: nothing arrived, the note said why; the client killed while it held Shift
+    and the mouse button there: both let go within 4 s; the lock screen as before, also with a 0.22.0 host on the new service.
+    Not tried: a standard account (its UAC prompt wants a password), several monitors, an installer's own windows, a person's
+    real mouse and keyboard on the client.
 - **The privacy screen** (`host/curtain.js`, `host/curtain-win.js`; 2026-12-21, the user's go-ahead after the feasibility
   tests in both test VMs, on their conditions: never on a one-time code, allowed at the PC only and off by default, any
   real input at the PC lifts it as a screen saver, gone with the session (a grace for a lost one), logged, Windows first and
@@ -1413,7 +1462,8 @@ the client app instead).
     desktop, sends `S` (secure desktop? session locked? input accepted?) and, while a secure desktop has
     the screen, `F` frames (GDI `BitBlt` of the primary monitor, BGRX, change-gated, ~10/s), and injects
     `M`/`K`/`A` (SendInput / SendSAS) only while the session is locked (WTSINFOEX `SessionFlags ==
-    WTS_SESSIONSTATE_LOCK`, failing closed): a UAC prompt is never typed into or clicked.
+    WTS_SESSIONSTATE_LOCK`, failing closed): what the host sends never types into a UAC prompt or clicks it. (What an
+    allowed client seals for the helper does: "Administrator windows and UAC prompts from the client".)
     **Asked right before each injection** (`mayInject`, 2026-12-22): the helper reads the whole
     message first, then asks whether the session is locked, follows the input desktop and asks again. Never ask any
     earlier than that. The control pipe is overlapped, every wait on it ends with the service's stop event, and a program
@@ -1498,7 +1548,8 @@ the client app instead).
     user-level host. One trap to design around: the key and the WebRTC session live in the user-level
     host, so a helper that takes its orders from that host lets any program of the same user type on
     the secure desktop. On the lock screen that gains nothing (the password is still needed); on a UAC
-    consent prompt it would be a way to elevate without the person. So: lock screen first, UAC view-only.
+    consent prompt it would be a way to elevate without the person. So: lock screen first, UAC view-only, until
+    the input came sealed from the client itself (2026-12-26).
     Built as described above.
   - Keeping Windows from locking is no substitute: `SetThreadExecutionState` does not stop the screen
     saver or the inactivity-limit policy; only input resets that timer. After a reboot nobody is signed
@@ -2361,9 +2412,9 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-signal.js`, `test-relay-watch.js`, `test-turn.js`, `test-inquiry.js`, `test-dbus.js`, `test-waylock.js`, `test-xwl.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-admin.js`, `test-signal.js`, `test-relay-watch.js`, `test-turn.js`, `test-inquiry.js`, `test-dbus.js`, `test-waylock.js`, `test-xwl.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
-  `Windows self-test` (`test-assist.js`, `test-curtain.js --real --inject`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
+  `Windows self-test` (`test-admin.js` against the committed winassist.exe, `test-assist.js`, `test-curtain.js --real --inject`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb), `Linux X11 packaged app` (`test-app.js --packaged`), `Android app` (the test APK, the bundle and lint; Gradle's downloads kept between runs with `actions/cache`) and the `performance
   gate` on both (`release/bench-gate.js --profile=ci`).
   **No job waits for another** (the user's go-ahead 2026-12-18, after a review of how CI could be faster): until then the
@@ -2489,6 +2540,8 @@ Run from `host/` with Electron's env var cleared.
 | `node release/ci-checks.js [--staged]` | The static checks CI and the pre-commit hook run: syntax of every JS file and of the built pages' scripts, JSON, `pangmote-client.html` up to date, ASCII names, native records, the leak scan. Seconds, no Electron |
 | `node release/ci-native.js` | Rebuilds the committed binaries from `native/` (needs `x86_64-w64-mingw32-g++`: CI's Ubuntu 22.04, or the build server) and compares them byte for byte with `host/bin` |
 | `node release/bench-gate.js --profile=dev\|ci` | Runs the bench and fails when a figure leaves `release/bench-thresholds.json` (dev: a development PC; ci: CI machines). About a minute; shows the bench's test picture meanwhile |
+| `node release/test-admin.js` | The channel for administrator windows: the committed `winassist.exe` in its `dry` mode (a pipe of the test's, nothing injected, no administrator rights) against `host/adminchan.js`: the handshake, who is allowed, every refusal, late and changed messages, what is let go and when, the list and the PC's key; elsewhere than on Windows only the JavaScript halves. Half a minute |
+| `node android/test-java.js` | The Android app's own cryptography (`Ed25519.java`, `AdminChan.java`) against Node's and `host/adminchan.js`. Needs a JDK; seconds |
 | `node release/test-assist.js` | The host's side of the Windows assist service (`host/assist.js`) against a fake service and helper on test pipes: protocol and version, the pipe-server session checks, input routing per state and its encoding, pictures in pieces, Ctrl+Alt+Del, reconnecting, installing refused during a remote session, the first-start offer. Windows only (skips elsewhere); no input reaches the PC (the sink is recorded, never installed) and nothing runs elevated (`T.elevate`). A few seconds |
 | `host\bin\winassist.exe install`, `uninstall`, `status`, `grab <file.bmp>`, `grabmon <prefix>` | The assist service itself: install/uninstall need an elevated prompt (the host window's card does this through UAC). `grab` writes the current input desktop to a BMP (a secure one only when run as LocalSystem); `grabmon` every monitor as the helper sends them (`<prefix>-<n>.bmp`, rectangles printed). Both are pictures of the person's screen: delete them after looking |
 | `node release/test-signed-exe.js` | The signed-exe check: byte rules everywhere, Windows' Authenticode verdict on node.exe's own signature (taken off and put back, one byte changed). Seconds |
@@ -2591,6 +2644,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `native/capture.cpp` | The native screen capturer (DXGI Desktop Duplication) |
 | `host/bin/capture.dll`, `capture.dll.json` | That capturer built by `native/build.js` (stripped, no time stamp: the same source and compiler give the same file), and the record of the source hash, DLL hash, compiler and command. Committed. The host loads it when it is there; without it the engine's capturer is used |
 | `native/winassist.cpp`, `host/bin/winassist.exe` (+ `.json`) | The Windows assist service and its in-session LocalSystem helper: the lock screen's pictures and the typed password (see "Lock screen / UAC"). Committed like the DLLs; installed into `%ProgramFiles%\Pangmote` by the host window's card (as `PangmoteAssist`; it removes a `MyRemoteAssist` of 0.9.x) |
+| `host/adminchan.js`, `client/adminkeys.js`, `host/winkeys.js`, `release/test-admin.js` | Administrator windows and UAC prompts used from an allowed client app: the channel's format (the app's side, and a stand-in for the helper's), the app's key per PC and the PC's key it remembers, Windows' key tables as the page and the host use them; the test (see "Administrator windows and UAC prompts from the client") |
 | `host/assist.js` | The host's side of that service (main process): installed/current/running, install and remove (elevated), and during a session the overlapped pipe client with its server-session checks, the input sink while locked, frames to the page |
 | `native/shellops.cpp`, `host/bin/shellops.dll` (+ `.json`) | `so_drop`: drops files onto whatever is under the pointer as a real drag-and-drop (see Gotchas). Committed like `capture.dll` |
 | `host/report.js`, `release/test-report.js` | The problem report: the tails of the logs, the text scrubbed of keys, tokens, codes, names and full addresses, kept under its size; its test, plain Node (see "The problem report") |
@@ -2855,6 +2909,9 @@ Data channel `input` (JSON text):
 | host -> client | `curtain` | When the channel opens, at every change and as the answer to the client's: `can` (this session may have it), `no` (why not: `os`, `old`, `via`), `allowed` (the host's setting), `on`, `why` (why it went: `remote`, `local`, `end`, `other`, `setting`, `gone`, `helper`, `stall`, `failed`; or why a request was refused: `denied`, `via`, `old`, `nosession`), `req`/`ok` on the answer. The client shows a toast and the badge |
 | host -> client | `taskmgr` | How it went: `state` `closing` (on the way: an elevated one is slow to close), `front` (one at the host's level was open), `opened`, `reopened` (an elevated one closed first), `stuck` (an elevated one would not close: minimized), `above` (Windows started it as administrator all the same), `failed`; the client says so in a toast |
 | host -> client | `ime` | (0.10.1) The 한/영 key just injected cannot work on the host: `os` (`linux`, `windows`), `why` (`missing`, `stopped`, `disabled`, `inactive`; from 0.10.3 also `notcurrent`, `nokey`), `im` (the input method), `fix` (a command, at most 200 chars, or empty), `at` (`{d, x, y}`: the host's text cursor, monitor and 0..1, or null). At most every 1.5 s; the window of that key shows it (see "The 한/영 and 한자 keys") |
+| client -> host | `admkey` | (Windows hosts, 2026-12-26) A registered device's app says its public key for administrator windows (`pk`: a P-256 point, base64url), once per connection; kept with the device |
+| host -> client | `admin` | The answer: `st` '' (allowed: the page may open the channel), `ask` (to be allowed at the PC), `old` or `none` (the assist service from before, or none), `wait` (its helper is not up yet), `na` |
+| both | `adm` | What the client app and the assist service's helper say to each other, passed on by the host as it is: `k` `h` (hello, answer), `e` (sealed), `x` (gone), `b` base64 (`host/adminchan.js`). A `ku` or `mu` with `a: 1` is one the client sent sealed: the host only forgets the key or button |
 | client -> host | `pair` | Right after the channel opened, when the hello asked for a token: `install`, the app's own random id (the host replaces the token of an app that pairs again). Here, not in the hello: key holders can read hellos on the relay |
 | host -> client | `device` | Answer to `hello.pair` (after `pair`): `ok`, `id`, `secret` (the device token: 32 bytes, base64url) or `why` (`full`, `nostore`, `unreadable`). Only over this channel, never through the relay |
 | host -> client | `bye` | Deliberate close; the client must not auto-reconnect |

@@ -17,9 +17,11 @@ const path = require('path');
 // i18n.js goes in without its comment lines (only whole lines: nothing in a string is touched), which keeps the
 // page further from the loader's limit. Here, in fillText, so that the host and release/build.js make the same page.
 const bare = (js) => js.replace(/^[ \t]*\/\/.*\r?\n/gm, '');
-const fillText = (tpl, sig, server, preset = '', i18n = '', catalog = '') => tpl
+// winkeys.js (the page only) likewise.
+const fillText = (tpl, sig, server, preset = '', i18n = '', catalog = '', winkeys = '') => tpl
   .replace('/*__SIGNAL_JS__*/', () => sig)
   .replace('/*__I18N_JS__*/', () => bare(i18n))
+  .replace('/*__WINKEYS_JS__*/', () => bare(winkeys))
   .replace('/*__I18N_CATALOG__*/null', () => catalog || 'null')
   .replace('__SERVER__', () => server)
   .replace('__PRESET__', () => preset);
@@ -91,7 +93,7 @@ function catalogOf(names) {
 // As JSON inside a <script>: "<" escaped, so that no text in it can end the script.
 const loaderCatalog = () => JSON.stringify({ page: catalogOf(['page', 'page-report']), loader: catalogOf(['loader']) }).replace(/</g, '\\u003c');
 function fill(template, server, preset) {
-  return fillText(read(template), read('signal.js'), server, preset, read('i18n.js'), template === 'loader.template.html' ? loaderCatalog() : '');
+  return fillText(read(template), read('signal.js'), server, preset, read('i18n.js'), template === 'loader.template.html' ? loaderCatalog() : '', read('winkeys.js'));
 }
 const build = (server, preset = '') => stripComments(fill('client.template.html', server, preset));
 const buildLoader = (server, preset = '') => fill('loader.template.html', server, preset);

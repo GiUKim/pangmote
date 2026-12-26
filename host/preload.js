@@ -129,7 +129,11 @@ contextBridge.exposeInMainWorld('hostApi', {
   // installing it (elevated: Windows asks the person at this PC).
   assist: {
     status: () => ipcRenderer.invoke('assist-status'),
-    install: () => ipcRenderer.invoke('assist-install'),
+    install: (o) => ipcRenderer.invoke('assist-install', o), // { admin }: the registered devices may use administrator windows
+    trust: (on) => ipcRenderer.invoke('assist-trust', !!on),
+    adminList: () => ipcRenderer.invoke('assist-admin-list'),
+    adminState: (id, key) => ipcRenderer.invoke('assist-admin-state', id, key),
+    admin: (kind, b) => ipcRenderer.send('assist-admin', kind, b),
     uninstall: () => ipcRenderer.invoke('assist-uninstall'),
     sas: () => ipcRenderer.send('assist-sas'),
     onMessage: (fn) => ipcRenderer.on('assist', (_e, m) => fn(m)),

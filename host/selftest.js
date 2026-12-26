@@ -921,6 +921,124 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       } finally { Object.assign(T, saved); }
     }
 
+    // Administrator windows and UAC prompts used from the client (Windows hosts; host/adminchan.js), end to end with a
+    // stand-in for the assist service's helper (adminchan.standIn; the real one: release/test-admin.js) and for the
+    // client app (its half of the handshake, done here). The view-only page tells no key. Then: the host says the device
+    // is not allowed; allowed from the host window's card, the channel comes up; an ordinary window: input goes to the host as
+    // ever; an administrator window and a UAC prompt in front: it goes sealed to the helper instead, nothing of it to the
+    // host, which only forgets what was released; the note and the bars; a press is let go the way it went. What would go
+    // to the host is recorded, not sent: no input reaches this PC.
+    if (process.platform === 'win32') {
+      const A = require('./assist'), T = A._test, chan = require('./adminchan'), key = chan.newKey();
+      const hjs = (code) => hostWin.webContents.executeJavaScript(code);
+      const got = [], toHelper = [], lists = [];
+      let hi = null, list = '';
+      const toPage = (k, b) => hostWin.webContents.send('assist', { t: 'admin', k, b: b ? b.toString('base64') : '' });
+      const helper = chan.standIn({ trusted: [], send: (k, b) => { if (k === 'h') T.adminUp = b[4] === 0; toPage(k, b); }, onInput: (l, fresh) => { if (l[0].what !== 'beat') got.push(...l.map((x) => (fresh === false ? { ...x, stale: true } : x))); } });
+      const dev = await devices.add({ pc: 'admin-test', os: 'windows', osName: 'Windows 11', app: '0', install: 'admin-test-install-0001' });
+      T.admin = { take: (k, b) => { toHelper.push(k); helper.take(k, b); } };
+      T.list = '';
+      T.elevate = (verb, apps) => { // what winassist.exe does with the list
+        const l = Buffer.from(String(apps), 'base64url').toString('utf8').trim().split('\n');
+        lists.push([verb, l.length - 1]);
+        list = ['pangmote-trusted 1', 'host ' + helper.pub, ...l.slice(1).map((x) => l[0] + ' ' + x)].join('\n') + '\n';
+        T.list = list;
+        for (const x of l.slice(1)) helper.trust(x.split(' ')[0]);
+        return 0;
+      };
+      // The client app's half: asked by the page's stand-in for the bridge, answered from here.
+      const app = async () => {
+        const q = await js('(() => { const q = window.__admAsk; window.__admAsk = null; return q ? { k: q.k, b: q.b } : null; })()');
+        if (!q) return;
+        let a = null;
+        if (q.k === 'key') a = JSON.stringify(key.pub);
+        else if (q.k === 'open') { hi = chan.hello(key); a = JSON.stringify(hi.bytes.toString('base64')); }
+        else { const r = chan.answered(hi, Buffer.from(q.b, 'base64')); a = r.ok ? `{ ok: true, up: new Uint8Array([${[...r.up]}]), down: new Uint8Array([${[...r.down]}]) }` : JSON.stringify(r); }
+        await js(`window.__admReply(${a}); 1`);
+      };
+      const until = async (code, ms = 6000) => { for (const end = Date.now() + ms; Date.now() < end;) { await app(); const v = await js(code); if (v) return v; await sleep(30); } return null; };
+      const page = (code) => js(`(() => { ${code} })()`);
+      const settle = async () => { await sleep(150); const l = got.splice(0); return l; };
+      try {
+        const ro = await js('(async () => { const n = window.__admN || 0; await admHello(); return n; })()');
+        await hjs(`session.devId = ${JSON.stringify(dev.id)}; 1`);
+        const roTold = await hjs('session.admKey || ""');
+        await page(`window.__admRo = READONLY; READONLY = false; window.__admSent = [];
+          const ask = (k, b) => new Promise((r) => { window.__admAsk = { k, b }; window.__admReply = r; });
+          window.__admApp = adm.app; adm.app = { adminKey: () => ask('key'), adminOpen: () => ask('open'), adminAnswer: (b) => ask('answer', b) };
+          const real = dc.send; window.__admDc = dc; dc.send = function (s) { const m = JSON.parse(s); if (m.t === 'adm' || m.t === 'admkey') return real.call(this, s); window.__admSent.push(m); };
+          admHello(); return 1;`);
+        const asked = await until('window.__rd.admin');
+        await page(`gotElev({ on: true, title: '설치 - 시험', exe: 'setup.exe', d: 0, hit: true }); return 1;`);
+        const noteBefore = await page('const v = liveViews().find((x) => x.elevEl && x.elevEl.el.style.display === "block"); return v ? v.elevEl.hint.textContent : null;');
+        // Allowed in the host window, at the PC: the session is not over yet, so the refusal first, then as after it.
+        await hjs('showAssist({ supported: true, bundled: true, state: "running", current: true, busy: false })');
+        const card = await hjs('({ on: $("admCard").style.display !== "none", go: $("admGo").style.display !== "none", text: $("admText").textContent, state: $("admState").textContent })');
+        const refused = await hjs('api.assist.trust(true)');
+        const allowed = await A.trust({ apps: devices.list().filter((d) => d.admin) });
+        await hjs('showAssist({ supported: true, bundled: true, state: "running", current: true, busy: false })');
+        const card2 = await hjs('({ go: $("admGo").style.display !== "none", off: $("admOff").style.display !== "none", state: $("admState").textContent })');
+        toPage('on');
+        const up = await until('window.__rd.adminUp === true && window.__rd.adminCtx');
+        const noteGone = await page('return !liveViews().some((x) => x.elevEl && x.elevEl.el.style.display === "block");');
+        const key1 = (t, c, k) => `send({ t: '${t}', c: '${c}', k: '${k}' });`;
+        await page(`window.__admSent.length = 0; ${key1('kd', 'KeyA', 'a')} send({ t: 'md', b: 0, d: 0, x: .5, y: .5 }); return 1;`);
+        const plain = { helper: await settle(), host: await page('return window.__admSent.splice(0).map((x) => x.t).join();') };
+        helper.front({ state: 1, title: '설치 - 시험', exe: 'setup.exe', rect: { x: 0, y: 0, w: 500, h: 400 } });
+        await until('window.__rd.adminCtx.state === 1');
+        // The key and the button held since before go up both ways; new ones only to the helper.
+        await page(`${key1('ku', 'KeyA', 'a')} send({ t: 'mu', b: 0, d: 0, x: .5, y: .5 }); send({ t: 'mm', d: 0, x: 0, y: 0, h: 0 }); send({ t: 'md', b: 2, d: 0, x: 1, y: 1 }); send({ t: 'mu', b: 2, d: 0, x: 1, y: 1 });
+          send({ t: 'mw', dx: 0, dy: 100 }); ${key1('kd', 'ControlLeft', 'Control')} send({ t: 'text', s: '가' }); return 1;`);
+        const elev = { helper: await settle(), host: await page('return window.__admSent.splice(0).map((x) => x.t + (x.a ? "+a" : "")).join();') };
+        // The window goes: the key held through the helper is let go there.
+        helper.front({ state: 0 });
+        await until('window.__rd.adminCtx.state === 0');
+        await page(`${key1('ku', 'ControlLeft', 'Control')} ${key1('kd', 'KeyB', 'b')} ${key1('ku', 'KeyB', 'b')} send({ t: 'taskmgr' }); return 1;`);
+        const after = { helper: await settle(), host: await page('return window.__admSent.splice(0).map((x) => x.t + (x.a ? "+a" : "") + ":" + (x.c || "")).join();') };
+        // A UAC prompt: the bar says it can be answered here.
+        await hjs('assistState({ secure: true, locked: false, input: false }); for (const src of session.sources) assistFrame({ x: src.x, y: src.y, w: src.width, h: src.height, data: new Uint8Array(src.width * src.height * 4).fill(50) }); 1');
+        helper.front({ state: 2, exe: 'consent.exe' });
+        await until('window.__rd.adminCtx.state === 2 && window.__rd.lock === "secure" && (!window.__rd.lockLive || liveViews().some((v) => v.lockBar && v.lockBar.style.display !== "none"))');
+        const bar = await page('const v = liveViews().find((x) => x.lockBar && x.lockBar.style.display !== "none"); return v ? v.lockBar.firstChild.textContent : window.__rd.lockLive ? "live, no bar" : "not live";');
+        await page(`${key1('kd', 'AltLeft', 'Alt')} ${key1('kd', 'KeyY', 'y')} ${key1('ku', 'KeyY', 'y')} ${key1('ku', 'AltLeft', 'Alt')} return 1;`);
+        const uac = { helper: await settle(), host: await page('return window.__admSent.splice(0).map((x) => x.t + (x.a ? "+a" : "")).join();') };
+        await hjs('assistState({ secure: false, locked: false, input: false }); 1');
+        // One of Pangmote's own administrator windows: the note, as before there was a channel.
+        helper.front({ state: 4, title: 'Pangmote', exe: 'Pangmote.exe' });
+        await until('window.__rd.adminCtx.state === 4');
+        const own = await page('const v = liveViews().find((x) => x.elevEl && x.elevEl.el.style.display === "block"); return v ? v.elevEl.hint.textContent : null;');
+        await page(`${key1('kd', 'KeyC', 'c')} send({ t: 'reset' }); return 1;`);
+        const ownIn = { helper: await settle(), host: await page('return window.__admSent.splice(0).map((x) => x.t).join();') };
+        // The helper ends the channel (a message it could not open): it is opened again by itself.
+        const hellos = toHelper.filter((k) => k === 'H').length;
+        helper.take('X'); T.adminUp = false; toPage('x', Buffer.alloc(0));
+        // First that the page asked anew (the channel it had still reads as up until the word of its end came), then that it is up.
+        for (let i = 0; i < 200 && toHelper.filter((k) => k === 'H').length <= hellos; i++) { await app(); await sleep(30); }
+        const again = await until('window.__rd.adminUp === true && window.__rd.adminCtx && window.__rd.adminCtx.state === 4', 8000);
+        const mon = await hjs('({ x: session.sources[0].x, y: session.sources[0].y, w: session.sources[0].width, h: session.sources[0].height })');
+        const e = elev.helper;
+        const okE = e.length === 12 && e[0].key.scan === 0x1e && e[0].key.flags === 10 && e[1].mouse.flags === 1 && e[2].mouse.flags === 4 && e[3].mouse.x === mon.x && e[3].mouse.y === mon.y
+          && e[4].mouse.x === mon.x + mon.w - 1 && e[4].mouse.y === mon.y + mon.h - 1 && e[5].mouse.flags === 8 && e[7].mouse.flags === 16 && e[8].mouse.flags === 0x800 && e[8].mouse.data === -120 && e[9].key.scan === 0x1d && e[10].key.scan === 0xac00 && e[10].key.flags === 4 && !e.some((x) => x.stale);
+        check('administrator windows: the view-only page tells no key; a device not allowed is told how it can be; it is allowed only outside a session, from the card; then the page has a channel of its own to the assist service\'s helper through the host',
+          !ro && !roTold && asked === 'ask' && /관리자 권한 창도 원격 조종/.test(noteBefore || '') && card.on && card.go && refused.why === 'remote' && allowed.ok && lists.length === 1 && lists[0].join() === 'trust,1' && !card2.go && card2.off && !!up && noteGone,
+          JSON.stringify({ roTold, asked, noteBefore, card, refused: refused.why, allowed: allowed.ok, lists, card2, up, noteGone }));
+        check('administrator windows: an ordinary window gets input through the host as ever; an administrator window and a UAC prompt get it sealed through the helper, whole and in order, with places as pixels of the desktop; the host only forgets what is let go; what was pressed that way is let go that way',
+          !plain.helper.length && plain.host === 'kd,md' && okE && elev.host === 'ku+a,mu+a,mu+a' && after.helper.length === 1 && after.helper[0].key.scan === 0x1d && after.helper[0].key.flags === 10
+          && after.host === 'ku+a:ControlLeft,kd:KeyB,ku:KeyB,kd:ControlLeft,kd:ShiftLeft,kd:Escape,ku:Escape,ku:ShiftLeft,ku:ControlLeft' && uac.helper.map((x) => x.key.scan + '/' + x.key.flags).join() === '56/8,21/8,21/10,56/10' && uac.host === 'ku+a,ku+a',
+          JSON.stringify({ plain, elev, after, uac }));
+        check('administrator windows: a UAC prompt says it can be answered here; one of Pangmote\'s own stays closed to the client and says so; a channel that ends is opened again',
+          (/여기서 바로 응답/.test(bar) || bar === 'not live') && /Pangmote가 관리자 권한으로/.test(own || '') && !ownIn.helper.length && ownIn.host === 'kd,reset' && !!again && toHelper.filter((k) => k === 'H').length > hellos,
+          JSON.stringify({ bar, own, ownIn, again }));
+      } finally {
+        await page(`adm.app = window.__admApp; if (window.__admDc) delete window.__admDc.send; adm.st = null; admDrop(); gotElev({ on: false }); READONLY = window.__admRo; return 1;`).catch(() => {});
+        await hjs('session.devId = ""; session.adm = false; session.admKey = ""; 1').catch(() => {});
+        T.admin = T.list = T.elevate = null; T.adminUp = false;
+        devices.remove(dev.id);
+        devicesChanged(true);
+        await sleep(1500); // the subscription made anew without it
+      }
+    }
+
     // The privacy screen (프라이버시 보호; host/curtain.js), end to end with the stand-in for its helper (main.js keeps it
     // as curtain.T.helper: an isolated run never covers this PC's screens). The view-only page sends nothing; lifted for
     // the check, the 작업 menu has it first, greyed out until the person at the host allows it; asked anyway, the host
@@ -3192,6 +3310,39 @@ window.mrShell = {
       const kbKept = await pw.webContents.executeJavaScript(`new Promise((res) => { document.open(); document.write('<p>written in place, as the loader does</p>'); document.close(); setTimeout(() => res(!!(window.Keyboard && Keyboard.prototype.__mrSafe)), 50); })`);
       const kbHeld = await pw.webContents.executeJavaScript('window.mrShell.modsHeld()');
       pw.destroy();
+      // Administrator windows (client/adminkeys.js, the shell's adminKey/adminOpen/adminAnswer): only a window of the list,
+      // and only for a page a release signed; the page is given the channel's keys, an answer counts once, and never for
+      // another load of the window. The PC's helper as a stand-in (host/adminchan.js).
+      {
+        const chan = require('./adminchan'), AdminKeys = require('../client/adminkeys'), id = 'abcdef012345';
+        const keys = AdminKeys.create({ file: path.join(dir, 'admin-check.json'), crypt: { ready: async () => true, encrypt: async (s) => 'enc:' + s, decrypt: async (s) => s.slice(4) } });
+        shell.setList({ signedSeen: () => false, markSigned: () => {}, adminKey: (i) => keys.pub(i), adminHello: (i) => keys.hello(i), adminAnswered: (i, h, b) => keys.answered(i, h, b, async () => false) });
+        const aw = new BrowserWindow({ show: false, webPreferences: { preload: shell.PRELOAD, partition: 'admin-check' } });
+        shell.attach(aw, { host: id });
+        const run = (code) => aw.webContents.executeJavaScript(`(async () => { const s = window.mrShell; ${code} })()`);
+        let r = null, answer = null;
+        try {
+          await aw.loadURL('data:text/html,<p>administrator windows</p>');
+          const unsigned = await run('return [await s.adminKey(), await s.adminOpen()];');
+          await run(`return s.pageCheck(${JSON.stringify(good)});`);
+          const pub = await run('return s.adminKey();'), hello = await run('return s.adminOpen();');
+          let used = null;
+          const helper = chan.standIn({ trusted: [pub], send: (k, b) => { if (k === 'h') answer = b; }, onInput: (l) => { used = l; } });
+          helper.take('H', Buffer.from(hello, 'base64'));
+          const got = await run(`const a = await s.adminAnswer(${JSON.stringify(answer.toString('base64'))}); return a.ok && { up: [...a.up], down: [...a.down] };`);
+          const twice = await run(`return s.adminAnswer(${JSON.stringify(answer.toString('base64'))});`);
+          helper.take('E', chan.sealer(Buffer.from(got.up))(chan.input(0, 0, [chan.key(0, 30, 8)])));
+          await run('return s.adminOpen();');
+          await aw.loadURL('data:text/html,<p>administrator windows, another page</p>');
+          await run(`return s.pageCheck(${JSON.stringify(good)});`);
+          const late = await run(`return s.adminAnswer(${JSON.stringify(answer.toString('base64'))});`);
+          r = { unsigned, pub: chan.validPub(pub) && pub === (await keys.pub(id)), got: !!got && got.up.length === 32 && got.down.length === 32, used: !!used && used[0].key && used[0].key.scan === 30, twice: twice && twice.ok, late: late && late.ok };
+        } catch (e) { r = { error: String(e && e.message || e) }; }
+        aw.destroy();
+        shell.setList(null);
+        check('administrator windows: the client app gives its key and a channel only to a signed page of a window of its list, once for each question, never to the page that comes after',
+          !!r && !r.error && r.unsigned.every((x) => x === null) && r.pub && r.got && r.used && !r.twice && !r.late, JSON.stringify(r));
+      }
       check('client app: every window gets the safe Keyboard Lock, kept when a page is written in place; an unfocused window is not told which keys are held',
         kbSafe && kbKept && kbHeld === null, JSON.stringify({ wrapper: kbSafe, afterDocumentOpen: kbKept, modsHeldUnfocused: kbHeld }));
       check('client app: a page is taken as signed only by the first check of its load, with its own hash',

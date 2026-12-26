@@ -7,22 +7,26 @@
 // LocalSystem reach so the remote person can:
 //   - SEE the lock screen and TYPE THEIR OWN PASSWORD to unlock it (authentication is NOT bypassed:
 //     the person still proves who they are, exactly as at the keyboard);
-//   - SEE a UAC consent prompt (VIEW ONLY: no input is injected there).
-// Input into the secure desktop is allowed ONLY while the session is LOCKED. A UAC consent prompt is
-// never typed into or clicked: letting the remote side answer "Yes" to a consent prompt would let any
-// program running as the same user raise itself to administrator without the person, so the helper
-// refuses input whenever the secure desktop is up but the session is not locked. This is enforced here,
-// in the LocalSystem helper, not only in the user-level host.
+//   - SEE a UAC consent prompt;
+//   - USE windows of programs running as administrator, and answer UAC prompts, from a client app that an
+//     administrator of this PC has allowed (from 2026-12-26; "administrator windows" below).
+// Input the HOST sends is injected ONLY while the session is LOCKED. It never reaches a UAC consent
+// prompt or an administrator's window: letting the host answer "Yes" to a consent prompt would let any
+// program running as the same user raise itself to administrator without the person. What reaches those
+// comes from the client's own app, sealed for this helper; the host only carries it. This is enforced
+// here, in the LocalSystem helper, not in the user-level host.
 //
 // It is the same architecture Chrome Remote Desktop, RustDesk and UltraVNC use for unattended access.
-// It does nothing on the ordinary desktop (the user-level host captures and injects there itself); it
-// only steps in while a secure desktop has the screen. The service is idle until the running host asks
-// for it.
+// Ordinary windows on the ordinary desktop stay the user-level host's (it captures and injects there
+// itself). The service is idle until the running host asks for it.
 //
 // Shape:
-//   winassist.exe install | uninstall          copy to %ProgramFiles%\Pangmote and register / stop,
+//   winassist.exe install [<client apps>]       copy to %ProgramFiles%\Pangmote and register / stop,
 //                                               unregister and delete it  (must run elevated); both also
 //                                               remove the service of the program's old name (below)
+//   winassist.exe uninstall
+//   winassist.exe trust <client apps>           which client apps may use administrator windows (elevated;
+//                                               see writeTrusted)
 //   winassist.exe status                        is it installed and running
 //   winassist.exe grab <file.bmp>               DEBUG: capture the current input desktop to a BMP
 //                                               (run elevated to catch a secure desktop); no service
@@ -57,6 +61,7 @@
 #include <sddl.h>
 #include <wtsapi32.h>
 #include <userenv.h>
+#include <bcrypt.h>
 #include <stdio.h>
 #include <stdint.h>
 
@@ -84,6 +89,9 @@
 // A service without it answers three bytes, and its helper must never be sent 'V' (it ends on any tag it
 // does not know).
 #define ASSIST_CAPS 'M'
+// The fifth byte, 'I': the helper takes input for administrator windows from the client's own app (the messages 'H',
+// 'E' and 'X' on the data pipe; from 2026-12-26).
+#define ASSIST_CAPS2 'I'
 // At most this many monitors, and pictures of at most 64 MB (the host's limit too).
 #define MAX_MONS 16
 #define MAX_FRAME_BYTES (64 * 1024 * 1024)
@@ -244,6 +252,9 @@ static void dpiAware() {
 //   host -> helper:
 //     'V' send every monitor ('R'), from now on   (no body; any time, it shows nothing new: only sent
 //         when the service's answer had ASSIST_CAPS)
+//   the channel for administrator windows (only when the service's answer had ASSIST_CAPS2; each: u16 length, body):
+//     host -> helper: 'H' the client app's hello, 'E' a message of the client app's, 'X' the client is gone (empty)
+//     helper -> host: 'h' the answer to a hello, 'e' a message for the client app, 'x' the channel ended (empty)
 //   host -> helper (only honoured while input is accepted):
 //     'M' mouse: u32 flags, i32 x, i32 y, i32 data   (SendInput MOUSEINPUT; x,y are 0..65535 absolute)
 //     'K' key:   u16 vk, u16 scan, u32 flags          (SendInput KEYBDINPUT)
@@ -299,7 +310,7 @@ static void followInputDesktop(HDESK& cur) {
   else CloseDesktop(d);
 }
 
-// Whether input may be injected at this moment: only while the session is locked (never on a UAC consent
+// Whether input the host sent may be injected at this moment: only while the session is locked (never on a UAC consent
 // prompt). Puts the calling thread on the desktop that has the input, and asks again after that, so that
 // nothing but the injection itself comes after the last answer.
 static bool mayInject(DWORD session, HDESK& cur) {
@@ -308,10 +319,10 @@ static bool mayInject(DWORD session, HDESK& cur) {
   return sessionLocked(session);
 }
 
-// The data pipe's security descriptor: LocalSystem and the user signed in to this session, nobody else.
-// As SYSTEM (spawned by the service) the user is the session's (WTSQueryUserToken needs SeTcbPrivilege,
-// which only SYSTEM has); run by hand for a test, it is whoever runs it.
-static bool sessionUserSddl(DWORD session, wchar_t* sddl, size_t cap) {
+// The user signed in to this session (their SID as text). As SYSTEM (spawned by the service) it is the
+// session's (WTSQueryUserToken needs SeTcbPrivilege, which only SYSTEM has); run by hand for a test, it is
+// whoever runs it.
+static bool sessionUserSid(DWORD session, wchar_t* out, size_t cap) {
   HANDLE tok = nullptr;
   if (!WTSQueryUserToken(session, &tok) && !OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return false;
   bool ok = false;
@@ -321,7 +332,7 @@ static bool sessionUserSddl(DWORD session, wchar_t* sddl, size_t cap) {
   if (tu && GetTokenInformation(tok, TokenUser, tu, need, &need)) {
     LPWSTR sid = nullptr;
     if (ConvertSidToStringSidW(tu->User.Sid, &sid)) {
-      _snwprintf_s(sddl, cap, _TRUNCATE, L"D:P(A;;GA;;;SY)(A;;GA;;;%ls)", sid);
+      wcsncpy_s(out, cap, sid, _TRUNCATE);
       LocalFree(sid);
       ok = true;
     }
@@ -331,8 +342,593 @@ static bool sessionUserSddl(DWORD session, wchar_t* sddl, size_t cap) {
   return ok;
 }
 
+// ---- administrator windows and UAC prompts: input from the client's own app ------------------------------
+// Windows keeps the host's input (it runs as the signed-in user) out of windows of programs running as administrator
+// and out of the secure desktop. This helper could reach both, but must never take the host's word for it: any program
+// of the same user can pose as the host, and would become administrator by pressing "Yes" itself. So such input comes
+// from the client's own app, sealed for this helper, and the host only carries the bytes:
+//   - An administrator allows the client apps once, at this PC (`install`/`trust`, elevated): their public keys are in
+//     trusted.txt next to this program, where only administrators can write, for the Windows account named there. This
+//     PC's own key pair is in admin.key, which only SYSTEM and administrators can read.
+//   - Both sides make a fresh key pair for each channel. The three P-256 agreements (fresh-fresh, the client's own with
+//     our fresh one, the client's fresh one with our own) give one AES-256-GCM key per direction (HKDF-SHA256 over the
+//     handshake), so only the owner of an allowed key can send, only the holder of this PC's key can read (a password
+//     typed into a UAC prompt), and nothing recorded can be sent again. Messages count up; one that is missing, changed
+//     or out of order ends the channel.
+//   - This helper says, inside the channel, what is in front (a program above the host's level, the secure desktop),
+//     with a number that changes with it. A press, a key, the wheel or text counts only with the number of what is in
+//     front at that moment, looked up right before it goes in: a click meant for one window never lands on a UAC prompt
+//     that came up meanwhile. On the secure desktop nothing is taken for the first SECURE_SETTLE_MS either.
+//   - Presses that come too late are dropped, and what is held is let go when the channel ends or falls silent.
+//   - Never while the session is locked (the lock screen has its own way, below), nor into an elevated window of
+//     Pangmote's own programs.
+// The other end is host/adminchan.js (the client app's side, and in Java in the Android app).
+#define CHAN_MAGIC "PMA1"
+#define PUB_LEN 65          // an uncompressed P-256 point: 04 | x | y
+#define TAG_LEN 16
+#define SEALED_MAX 4096
+#define SECURE_SETTLE_MS 400
+#define LATE_MS 3000
+#define SILENT_RELEASE_MS 6000
+#define SILENT_END_MS 20000
+#define ADMIN_KEY L"admin.key"
+#define ADMIN_LIST L"trusted.txt"
+#define ADMIN_LIVE L"Global\\PangmoteAdminLive" // there while a channel is up: install, trust and uninstall then refuse
+
+struct Part { const void* p; DWORD n; };
+// SHA-256 of the parts one after the other, or HMAC-SHA-256 with `key`.
+static bool digest(const uint8_t* key, DWORD keyLen, const Part* parts, int n, uint8_t out[32]) {
+  BCRYPT_ALG_HANDLE a = nullptr; BCRYPT_HASH_HANDLE h = nullptr;
+  bool ok = BCryptOpenAlgorithmProvider(&a, BCRYPT_SHA256_ALGORITHM, nullptr, key ? BCRYPT_ALG_HANDLE_HMAC_FLAG : 0) == 0 &&
+            BCryptCreateHash(a, &h, nullptr, 0, (PUCHAR)key, keyLen, 0) == 0;
+  for (int i = 0; ok && i < n; i++) ok = BCryptHashData(h, (PUCHAR)parts[i].p, parts[i].n, 0) == 0;
+  ok = ok && BCryptFinishHash(h, out, 32, 0) == 0;
+  if (h) BCryptDestroyHash(h);
+  if (a) BCryptCloseAlgorithmProvider(a, 0);
+  return ok;
+}
+#pragma pack(push, 1)
+struct EcPriv { BCRYPT_ECCKEY_BLOB h; uint8_t xyd[96]; }; // x | y | d
+struct EcPub { BCRYPT_ECCKEY_BLOB h; uint8_t xy[64]; };
+#pragma pack(pop)
+static bool newKeyPair(EcPriv& out) {
+  BCRYPT_ALG_HANDLE a = nullptr; BCRYPT_KEY_HANDLE k = nullptr; ULONG n = 0;
+  bool ok = BCryptOpenAlgorithmProvider(&a, BCRYPT_ECDH_P256_ALGORITHM, nullptr, 0) == 0 && BCryptGenerateKeyPair(a, &k, 256, 0) == 0 &&
+            BCryptFinalizeKeyPair(k, 0) == 0 && BCryptExportKey(k, nullptr, BCRYPT_ECCPRIVATE_BLOB, (PUCHAR)&out, sizeof out, &n, 0) == 0 && n == sizeof out;
+  if (k) BCryptDestroyKey(k);
+  if (a) BCryptCloseAlgorithmProvider(a, 0);
+  return ok;
+}
+static void pubOf(const EcPriv& k, uint8_t out[PUB_LEN]) { out[0] = 4; memcpy(out + 1, k.xyd, 64); }
+// SHA-256 of the agreement of our key with the other side's point. Windows refuses a point that is not on the curve.
+static bool agree(const EcPriv& mine, const uint8_t theirs[PUB_LEN], uint8_t out[32]) {
+  if (theirs[0] != 4) return false;
+  EcPub p; p.h.dwMagic = BCRYPT_ECDH_PUBLIC_P256_MAGIC; p.h.cbKey = 32; memcpy(p.xy, theirs + 1, 64);
+  BCRYPT_ALG_HANDLE a = nullptr; BCRYPT_KEY_HANDLE k = nullptr, o = nullptr; BCRYPT_SECRET_HANDLE s = nullptr;
+  BCryptBuffer b; b.cbBuffer = sizeof BCRYPT_SHA256_ALGORITHM; b.BufferType = KDF_HASH_ALGORITHM; b.pvBuffer = (PVOID)BCRYPT_SHA256_ALGORITHM;
+  BCryptBufferDesc d; d.ulVersion = BCRYPTBUFFER_VERSION; d.cBuffers = 1; d.pBuffers = &b;
+  ULONG n = 0;
+  bool ok = BCryptOpenAlgorithmProvider(&a, BCRYPT_ECDH_P256_ALGORITHM, nullptr, 0) == 0 &&
+            BCryptImportKeyPair(a, nullptr, BCRYPT_ECCPRIVATE_BLOB, &k, (PUCHAR)&mine, sizeof mine, 0) == 0 &&
+            BCryptImportKeyPair(a, nullptr, BCRYPT_ECCPUBLIC_BLOB, &o, (PUCHAR)&p, sizeof p, 0) == 0 &&
+            BCryptSecretAgreement(k, o, &s, 0) == 0 && BCryptDeriveKey(s, BCRYPT_KDF_HASH, &d, out, 32, &n, 0) == 0 && n == 32;
+  if (s) BCryptDestroySecret(s);
+  if (o) BCryptDestroyKey(o);
+  if (k) BCryptDestroyKey(k);
+  if (a) BCryptCloseAlgorithmProvider(a, 0);
+  return ok;
+}
+// One direction of the channel: AES-256-GCM, the nonce is the number of the message.
+struct Aead { BCRYPT_ALG_HANDLE alg; BCRYPT_KEY_HANDLE key; uint64_t n; };
+static void aeadEnd(Aead& a) {
+  if (a.key) BCryptDestroyKey(a.key);
+  if (a.alg) BCryptCloseAlgorithmProvider(a.alg, 0);
+  a.key = nullptr; a.alg = nullptr; a.n = 0;
+}
+static bool aeadBegin(Aead& a, const uint8_t key[32]) {
+  aeadEnd(a);
+  bool ok = BCryptOpenAlgorithmProvider(&a.alg, BCRYPT_AES_ALGORITHM, nullptr, 0) == 0 &&
+            BCryptSetProperty(a.alg, BCRYPT_CHAINING_MODE, (PUCHAR)BCRYPT_CHAIN_MODE_GCM, sizeof BCRYPT_CHAIN_MODE_GCM, 0) == 0 &&
+            BCryptGenerateSymmetricKey(a.alg, &a.key, nullptr, 0, (PUCHAR)key, 32, 0) == 0;
+  if (!ok) aeadEnd(a);
+  return ok;
+}
+// in -> out, `len` bytes of text; the tag follows the sealed text.
+static bool aeadRun(Aead& a, bool seal, const uint8_t* in, DWORD len, uint8_t* out, uint8_t* tag) {
+  if (!a.key) return false;
+  uint8_t nonce[12] = {}; memcpy(nonce + 4, &a.n, 8);
+  BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO m; BCRYPT_INIT_AUTH_MODE_INFO(m);
+  m.pbNonce = nonce; m.cbNonce = 12; m.pbTag = tag; m.cbTag = TAG_LEN;
+  ULONG n = 0;
+  bool ok = (seal ? BCryptEncrypt(a.key, (PUCHAR)in, len, &m, nullptr, 0, out, len, &n, 0)
+                  : BCryptDecrypt(a.key, (PUCHAR)in, len, &m, nullptr, 0, out, len, &n, 0)) == 0 && n == len;
+  if (ok) a.n++;
+  return ok;
+}
+
+static int unb64(const char* s, size_t len, uint8_t* out, int cap) { // base64url without padding -> bytes, -1: not that
+  uint32_t v = 0; int bits = 0, n = 0;
+  for (size_t i = 0; i < len; i++) {
+    char c = s[i]; int d;
+    if (c >= 'A' && c <= 'Z') d = c - 'A'; else if (c >= 'a' && c <= 'z') d = c - 'a' + 26; else if (c >= '0' && c <= '9') d = c - '0' + 52;
+    else if (c == '-') d = 62; else if (c == '_') d = 63; else return -1;
+    v = (v << 6) | d; bits += 6;
+    if (bits >= 8) { bits -= 8; if (n >= cap) return -1; out[n++] = (uint8_t)(v >> bits); }
+  }
+  return n;
+}
+static void b64(const uint8_t* p, int n, char* out) { // -> base64url without padding, terminated
+  const char* A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  uint32_t v = 0; int bits = 0;
+  for (int i = 0; i < n; i++) { v = (v << 8) | p[i]; bits += 8; while (bits >= 6) { bits -= 6; *out++ = A[(v >> bits) & 63]; } }
+  if (bits) *out++ = A[(v << (6 - bits)) & 63];
+  *out = 0;
+}
+
+// Small files of this program's folder, read whole. -> bytes (free them), or null
+static char* readFile(const wchar_t* path, DWORD max, DWORD& n) {
+  HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (f == INVALID_HANDLE_VALUE) return nullptr;
+  char* b = nullptr; DWORD size = GetFileSize(f, nullptr); n = 0;
+  if (size != INVALID_FILE_SIZE && size <= max && (b = (char*)malloc(size + 1))) {
+    if (!ReadFile(f, b, size, &n, nullptr) || n != size) { free(b); b = nullptr; } else b[n] = 0;
+  }
+  CloseHandle(f);
+  return b;
+}
+// Written beside and renamed over the old one; `sddl`: who may read and write it (null: as the folder says).
+static bool writeFile(const wchar_t* path, const void* data, DWORD n, const wchar_t* sddl) {
+  wchar_t tmp[MAX_PATH]; _snwprintf_s(tmp, MAX_PATH, _TRUNCATE, L"%ls.tmp", path);
+  SECURITY_ATTRIBUTES sa; ZeroMemory(&sa, sizeof sa); sa.nLength = sizeof sa;
+  if (sddl && !ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, &sa.lpSecurityDescriptor, nullptr)) return false;
+  DeleteFileW(tmp); // CREATE_ALWAYS would keep the old one's access list
+  HANDLE f = CreateFileW(tmp, GENERIC_WRITE, 0, &sa, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (sa.lpSecurityDescriptor) LocalFree(sa.lpSecurityDescriptor);
+  if (f == INVALID_HANDLE_VALUE) return false;
+  DWORD w = 0; bool ok = WriteFile(f, data, n, &w, nullptr) && w == n;
+  CloseHandle(f);
+  if (ok) ok = MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING) != 0;
+  if (!ok) DeleteFileW(tmp);
+  return ok;
+}
+static bool inDir(const wchar_t* dir, const wchar_t* name, wchar_t* out) { return _snwprintf_s(out, MAX_PATH, _TRUNCATE, L"%ls\\%ls", dir, name) > 0; }
+static bool loadKey(const wchar_t* dir, EcPriv& k) {
+  wchar_t path[MAX_PATH]; DWORD n = 0; inDir(dir, ADMIN_KEY, path);
+  char* b = readFile(path, 96, n);
+  bool ok = b && n == 96;
+  if (ok) { k.h.dwMagic = BCRYPT_ECDH_PRIVATE_P256_MAGIC; k.h.cbKey = 32; memcpy(k.xyd, b, 96); }
+  if (b) { SecureZeroMemory(b, n); free(b); }
+  return ok;
+}
+// This PC's own key pair, made once. `own`: only for SYSTEM and administrators (a test's is its user's).
+static bool ensureKey(const wchar_t* dir, EcPriv& k, bool own = true) {
+  if (loadKey(dir, k)) return true;
+  wchar_t path[MAX_PATH]; inDir(dir, ADMIN_KEY, path);
+  return newKeyPair(k) && writeFile(path, k.xyd, 96, own ? L"D:P(A;;FA;;;SY)(A;;FA;;;BA)" : nullptr);
+}
+// trusted.txt, lines of text: "pangmote-trusted 1", "host <this PC's public key>", then one per client app allowed:
+// "<account SID> <public key> <name>". Everyone may read it (the host window shows it): nothing in it is secret.
+static bool isTrusted(const wchar_t* dir, const char* sid, const uint8_t pub[PUB_LEN]) {
+  wchar_t path[MAX_PATH]; DWORD n = 0; inDir(dir, ADMIN_LIST, path);
+  char* b = readFile(path, 256 * 1024, n);
+  if (!b) return false;
+  char key[96]; b64(pub, PUB_LEN, key);
+  char want[320]; int w = _snprintf_s(want, sizeof want, _TRUNCATE, "%s %s ", sid, key);
+  bool found = false;
+  for (char* p = b; p && *p && !found; ) {
+    found = w > 0 && strncmp(p, want, w) == 0;
+    p = strchr(p, '\n'); if (p) p++;
+  }
+  free(b);
+  return found;
+}
+// `payload`: base64url of "<SID>\n<public key> <name>\n...": the client apps allowed for that account from now on (none:
+// nobody). Lines of other accounts stay.
+static bool writeTrusted(const wchar_t* dir, const wchar_t* payload) {
+  EcPriv k; if (!ensureKey(dir, k)) return false;
+  uint8_t pub[PUB_LEN]; pubOf(k, pub); SecureZeroMemory(&k, sizeof k);
+  char mine[96]; b64(pub, PUB_LEN, mine);
+  const int MAX = 32 * 1024;
+  size_t plen = payload ? wcslen(payload) : 0;
+  if (plen > MAX) return false;
+  char* ascii = (char*)malloc(plen + 1); uint8_t* text = (uint8_t*)malloc(MAX + 1);
+  char* out = (char*)malloc(256 * 1024); size_t o = 0;
+  bool ok = ascii && text && out;
+  auto add = [&](const char* s, size_t n) { if (o + n < 256 * 1024) { memcpy(out + o, s, n); o += n; } else ok = false; };
+  char sid[200] = "";
+  char* rest = nullptr;
+  if (ok) {
+    for (size_t i = 0; i < plen; i++) ascii[i] = payload[i] < 128 ? (char)payload[i] : '!';
+    int n = unb64(ascii, plen, text, MAX);
+    ok = n >= 0;
+    if (ok) {
+      text[n] = 0;
+      rest = strchr((char*)text, '\n');
+      size_t s = rest ? (size_t)(rest - (char*)text) : 0;
+      ok = s > 4 && s < sizeof sid;
+      if (ok) { memcpy(sid, text, s); sid[s] = 0; rest++; for (size_t i = 0; i < s; i++) if (!strchr("S-0123456789", sid[i])) ok = false; }
+    }
+  }
+  if (ok) {
+    char head[160]; int n = _snprintf_s(head, sizeof head, _TRUNCATE, "pangmote-trusted 1\nhost %s\n", mine); add(head, n);
+    wchar_t path[MAX_PATH]; DWORD on = 0; inDir(dir, ADMIN_LIST, path);
+    char* old = readFile(path, 256 * 1024, on);
+    size_t sl = strlen(sid);
+    for (char* p = old; p && *p; ) { // other accounts' lines
+      char* e = strchr(p, '\n'); size_t len = e ? (size_t)(e - p + 1) : strlen(p);
+      if (strncmp(p, "S-", 2) == 0 && !(strncmp(p, sid, sl) == 0 && p[sl] == ' ')) add(p, len);
+      p = e ? e + 1 : nullptr;
+    }
+    free(old);
+    int count = 0;
+    for (char* p = rest; ok && p && *p; ) {
+      char* e = strchr(p, '\n'); size_t len = e ? (size_t)(e - p) : strlen(p);
+      char* sp = (char*)memchr(p, ' ', len); size_t kl = sp ? (size_t)(sp - p) : len;
+      uint8_t key[PUB_LEN];
+      if (len) {
+        ok = unb64(p, kl, key, PUB_LEN) == PUB_LEN && key[0] == 4 && ++count <= 64;
+        for (size_t i = 0; i < len; i++) if ((unsigned char)p[i] < 32) p[i] = ' ';
+        if (ok) { add(sid, sl); add(" ", 1); add(p, kl); add(" ", 1); if (sp) add(sp + 1, len - kl - 1); add("\n", 1); }
+      }
+      p = e ? e + 1 : nullptr;
+    }
+    if (ok) ok = writeFile(path, out, (DWORD)o, nullptr);
+  }
+  free(ascii); free(text); free(out);
+  return ok;
+}
+static bool channelLive() {
+  HANDLE e = OpenEventW(SYNCHRONIZE, FALSE, ADMIN_LIVE);
+  if (e) CloseHandle(e);
+  return e != nullptr;
+}
+
+// ---- what is in front --------------------------------------------------------------------------------------
+enum { CTX_NONE = 0, CTX_ELEVATED = 1, CTX_SECURE = 2, CTX_LOCKED = 3, CTX_OWN = 4 };
+enum { NO_CONTEXT = 1, NO_LATE = 2, NO_SOON = 3, NO_OWN = 4, NO_LOCKED = 5 }; // why a press was not taken
+struct Ctx { int state; uint32_t id; ULONGLONG since; DWORD pid; HWND hwnd; RECT rect; wchar_t title[121]; wchar_t exe[64]; };
+struct Held { uint16_t vk, scan; uint32_t flags; };
+static struct {
+  HANDLE pipe, writeEv; DWORD session; char sid[200];
+  SendInputFn sendInput; SendSASFn sendSAS;
+  volatile LONG stop, multi, up;
+  DWORD hostLevel;
+  // writeLock: one message on the pipe at a time. sendLock: the sealed messages' order. ctxLock: ctx. inputLock: what is
+  // held, and each look-then-inject. chanLock: the channel's beginning and end. Taken in the order chanLock, inputLock,
+  // ctxLock, sendLock, writeLock.
+  CRITICAL_SECTION writeLock, sendLock, ctxLock, inputLock, chanLock;
+  Aead rx, tx;
+  Ctx ctx;
+  Held held[32]; int heldN; uint32_t buttons;
+  ULONGLONG heard, offAt; uint32_t off; bool offKnown;
+  HANDLE live;
+  bool dry; int dryState; DWORD dryPid; wchar_t dryTitle[121];
+} H;
+
+static bool pipeSend(const void* head, DWORD hn, const void* body, DWORD bn) {
+  EnterCriticalSection(&H.writeLock);
+  bool ok = writeAll(H.pipe, head, hn, H.writeEv) && (!bn || writeAll(H.pipe, body, bn, H.writeEv));
+  LeaveCriticalSection(&H.writeLock);
+  return ok;
+}
+static bool tagSend(char tag, const uint8_t* body, DWORD n) {
+  uint8_t h[3] = { (uint8_t)tag, (uint8_t)n, (uint8_t)(n >> 8) };
+  return pipeSend(h, 3, body, n);
+}
+static void sealedSend(const uint8_t* text, DWORD n) {
+  uint8_t out[1024 + TAG_LEN];
+  if (n > 1024) return;
+  EnterCriticalSection(&H.sendLock);
+  if (H.up && aeadRun(H.tx, true, text, n, out, out + n)) tagSend('e', out, n + TAG_LEN);
+  LeaveCriticalSection(&H.sendLock);
+}
+
+// The integrity level of a process (0x2000: an ordinary program, 0x3000: administrator, 0x4000: SYSTEM), 0: cannot tell.
+static DWORD processLevel(DWORD pid) {
+  HANDLE p = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr, t = nullptr;
+  DWORD level = 0;
+  if (p && OpenProcessToken(p, TOKEN_QUERY, &t)) {
+    uint8_t buf[128]; DWORD n = 0;
+    if (GetTokenInformation(t, TokenIntegrityLevel, buf, sizeof buf, &n)) {
+      PSID sid = ((TOKEN_MANDATORY_LABEL*)buf)->Label.Sid;
+      level = *GetSidSubAuthority(sid, (DWORD)(*GetSidSubAuthorityCount(sid) - 1));
+    }
+    CloseHandle(t);
+  }
+  if (p) CloseHandle(p);
+  return level;
+}
+static void exeOf(DWORD pid, wchar_t* out, DWORD cap) {
+  out[0] = 0;
+  HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!p) return;
+  wchar_t path[MAX_PATH * 2]; DWORD n = _countof(path);
+  if (QueryFullProcessImageNameW(p, 0, path, &n)) { const wchar_t* s = wcsrchr(path, L'\\'); wcsncpy_s(out, cap, s ? s + 1 : path, _TRUNCATE); }
+  CloseHandle(p);
+}
+static bool ownExe(const wchar_t* exe) { return !_wcsicmp(exe, L"Pangmote.exe") || !_wcsicmp(exe, L"winassist.exe") || !_wcsicmp(exe, L"MyRemote.exe"); }
+// Whether a window belongs to a program above the host, which Windows keeps the host's input out of; `exe` its program.
+static bool aboveHost(DWORD pid, wchar_t* exe, DWORD cap) {
+  // The last one asked is kept: a window is asked about many times a second.
+  static __thread DWORD lastPid = 0; static __thread bool last = false; static __thread wchar_t lastExe[64]; static __thread ULONGLONG at = 0;
+  ULONGLONG now = GetTickCount64();
+  if (pid != lastPid || now - at > 1000) { lastPid = pid; at = now; last = processLevel(pid) > H.hostLevel; lastExe[0] = 0; if (last) exeOf(pid, lastExe, 64); }
+  if (exe) wcsncpy_s(exe, cap, lastExe, _TRUNCATE);
+  return last;
+}
+static void tellContext(const Ctx& c) {
+  uint8_t m[1024]; DWORD n = 0;
+  m[n++] = 1; m[n++] = (uint8_t)c.state;
+  memcpy(m + n, &c.id, 4); n += 4;
+  int32_t r[4] = { (int32_t)c.rect.left, (int32_t)c.rect.top, (int32_t)(c.rect.right - c.rect.left), (int32_t)(c.rect.bottom - c.rect.top) };
+  memcpy(m + n, r, 16); n += 16;
+  const wchar_t* s[2] = { c.title, c.exe };
+  for (int i = 0; i < 2; i++) {
+    int k = WideCharToMultiByte(CP_UTF8, 0, s[i], -1, (char*)m + n + 2, 400, nullptr, nullptr);
+    k = k > 0 ? k - 1 : 0;
+    m[n] = (uint8_t)k; m[n + 1] = (uint8_t)(k >> 8); n += 2 + k;
+  }
+  sealedSend(m, n);
+}
+// What is in front now, from the calling thread, which is put on the desktop that has the input. Tells the client when it
+// changed (`always`: in any case). -> a copy
+static Ctx look(HDESK& desk, bool always = false) {
+  Ctx c; ZeroMemory(&c, sizeof c);
+  bool unsure = false;
+  if (H.dry) {
+    c.state = H.dryState; c.pid = H.dryPid; wcscpy_s(c.title, 121, H.dryTitle);
+  } else {
+    followInputDesktop(desk);
+    wchar_t dn[128];
+    if (sessionLocked(H.session) || !inputDesktopName(dn, 128)) c.state = CTX_LOCKED; // cannot tell: as locked, nothing goes in
+    else if (_wcsicmp(dn, L"Default") != 0) c.state = CTX_SECURE;
+    else {
+      c.hwnd = GetForegroundWindow();
+      if (c.hwnd) GetWindowThreadProcessId(c.hwnd, &c.pid);
+      else unsure = true; // between two windows
+      if (c.pid && aboveHost(c.pid, c.exe, 64)) {
+        c.state = ownExe(c.exe) ? CTX_OWN : CTX_ELEVATED;
+        GetWindowRect(c.hwnd, &c.rect);
+        InternalGetWindowText(c.hwnd, c.title, 121);
+      } else { c.pid = 0; c.hwnd = nullptr; c.exe[0] = 0; }
+    }
+  }
+  EnterCriticalSection(&H.ctxLock);
+  ULONGLONG now = GetTickCount64();
+  static ULONGLONG unsureAt = 0;
+  if (!unsure) unsureAt = 0; else if (!unsureAt) unsureAt = now;
+  if (unsure && now - unsureAt < 200 && H.ctx.state == CTX_ELEVATED) { Ctx k = H.ctx; LeaveCriticalSection(&H.ctxLock); return k; }
+  // A new number with another kind of thing in front or another program's window; the same program's next window (a
+  // dialog, an installer's next step) keeps it.
+  bool other = c.state != H.ctx.state || c.pid != H.ctx.pid;
+  bool changed = other || c.hwnd != H.ctx.hwnd || wcscmp(c.title, H.ctx.title) != 0;
+  c.id = other ? H.ctx.id + 1 : H.ctx.id;
+  c.since = other ? now : H.ctx.since;
+  H.ctx = c;
+  if (changed || always) tellContext(c);
+  LeaveCriticalSection(&H.ctxLock);
+  return c;
+}
+
+// ---- injecting -----------------------------------------------------------------------------------------------
+#define MOUSE_PRESS (MOUSEEVENTF_LEFTDOWN | MOUSEEVENTF_RIGHTDOWN | MOUSEEVENTF_MIDDLEDOWN | MOUSEEVENTF_XDOWN | MOUSEEVENTF_WHEEL | MOUSEEVENTF_HWHEEL)
+#define MOUSE_ALL (MOUSEEVENTF_MOVE | MOUSE_PRESS | MOUSEEVENTF_LEFTUP | MOUSEEVENTF_RIGHTUP | MOUSEEVENTF_MIDDLEUP | MOUSEEVENTF_XUP)
+#define KEY_ALL (KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP | KEYEVENTF_UNICODE | KEYEVENTF_SCANCODE)
+static void put(INPUT* in, int n) {
+  if (H.dry) {
+    for (int i = 0; i < n; i++) {
+      if (in[i].type == INPUT_MOUSE) printf("mouse %lx %ld %ld %ld\n", in[i].mi.dwFlags, in[i].mi.dx, in[i].mi.dy, (long)(int32_t)in[i].mi.mouseData);
+      else printf("key %x %x %lx\n", in[i].ki.wVk, in[i].ki.wScan, in[i].ki.dwFlags);
+    }
+    fflush(stdout);
+  } else if (H.sendInput) H.sendInput((UINT)n, in, sizeof(INPUT));
+}
+// Keeps count of what is down (inputLock held).
+static void track(const INPUT& in) {
+  if (in.type == INPUT_MOUSE) {
+    const DWORD f = in.mi.dwFlags, x = in.mi.mouseData == 2 ? 16 : 8;
+    if (f & MOUSEEVENTF_LEFTDOWN) H.buttons |= 1;
+    if (f & MOUSEEVENTF_RIGHTDOWN) H.buttons |= 2;
+    if (f & MOUSEEVENTF_MIDDLEDOWN) H.buttons |= 4;
+    if (f & MOUSEEVENTF_XDOWN) H.buttons |= x;
+    if (f & MOUSEEVENTF_LEFTUP) H.buttons &= ~1u;
+    if (f & MOUSEEVENTF_RIGHTUP) H.buttons &= ~2u;
+    if (f & MOUSEEVENTF_MIDDLEUP) H.buttons &= ~4u;
+    if (f & MOUSEEVENTF_XUP) H.buttons &= ~x;
+    return;
+  }
+  if (in.ki.dwFlags & KEYEVENTF_UNICODE) return; // typed characters come with their release
+  const Held h = { in.ki.wVk, in.ki.wScan, in.ki.dwFlags & ~(DWORD)KEYEVENTF_KEYUP };
+  int at = -1;
+  for (int i = 0; i < H.heldN; i++) if (H.held[i].vk == h.vk && H.held[i].scan == h.scan && H.held[i].flags == h.flags) at = i;
+  if (in.ki.dwFlags & KEYEVENTF_KEYUP) { if (at >= 0) H.held[at] = H.held[--H.heldN]; }
+  else if (at < 0 && H.heldN < 32) H.held[H.heldN++] = h;
+}
+static void releaseHeld(HDESK& desk) {
+  EnterCriticalSection(&H.inputLock);
+  if (H.heldN || H.buttons) {
+    if (!H.dry) followInputDesktop(desk);
+    INPUT in[48]; int n = 0; ZeroMemory(in, sizeof in);
+    // Alt or the Windows key let go alone opens a menu: a key without a meaning in between (as host/platform/win32.js).
+    in[n].type = INPUT_KEYBOARD; in[n++].ki.wVk = 0xE8;
+    in[n].type = INPUT_KEYBOARD; in[n].ki.wVk = 0xE8; in[n++].ki.dwFlags = KEYEVENTF_KEYUP;
+    for (int i = 0; i < H.heldN; i++, n++) { in[n].type = INPUT_KEYBOARD; in[n].ki.wVk = H.held[i].vk; in[n].ki.wScan = H.held[i].scan; in[n].ki.dwFlags = H.held[i].flags | KEYEVENTF_KEYUP; }
+    const DWORD up[5] = { MOUSEEVENTF_LEFTUP, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_XUP, MOUSEEVENTF_XUP };
+    for (int b = 0; b < 5; b++) if (H.buttons & (1u << b)) { in[n].type = INPUT_MOUSE; in[n].mi.dwFlags = up[b]; in[n++].mi.mouseData = b == 3 ? 1 : b == 4 ? 2 : 0; }
+    put(in, n);
+    H.heldN = 0; H.buttons = 0;
+  }
+  LeaveCriticalSection(&H.inputLock);
+}
+static void refused(uint8_t why, uint32_t id) { uint8_t m[6] = { 2, why }; memcpy(m + 2, &id, 4); sealedSend(m, 6); }
+// Records as on the pipe ('M' and 'K' with their bodies, mouse positions in physical pixels), all or nothing.
+static void adminInput(const uint8_t* p, DWORD n, bool late, HDESK& desk) {
+  if (n < 4) return;
+  uint32_t id; memcpy(&id, p, 4); p += 4; n -= 4;
+  static INPUT in[512]; int k = 0; // the reader thread's only
+  bool press = false; POINT at = { 0, 0 }; bool placed = false;
+  const int vx = GetSystemMetrics(SM_XVIRTUALSCREEN), vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+  const int vw = GetSystemMetrics(SM_CXVIRTUALSCREEN), vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+  while (n && k < 512) {
+    ZeroMemory(&in[k], sizeof in[k]);
+    if (p[0] == 'M' && n >= 1 + sizeof(MouseMsg)) {
+      MouseMsg m; memcpy(&m, p + 1, sizeof m); p += 1 + sizeof m; n -= 1 + sizeof m;
+      in[k].type = INPUT_MOUSE; in[k].mi.dwFlags = m.flags & MOUSE_ALL; in[k].mi.mouseData = (DWORD)m.data;
+      if (m.flags & MOUSEEVENTF_MOVE) {
+        at.x = m.x; at.y = m.y; placed = true;
+        in[k].mi.dwFlags |= MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+        in[k].mi.dx = MulDiv(m.x - vx, 65535, vw > 1 ? vw - 1 : 1); in[k].mi.dy = MulDiv(m.y - vy, 65535, vh > 1 ? vh - 1 : 1);
+      }
+      if (m.flags & MOUSE_PRESS) press = true;
+    } else if (p[0] == 'K' && n >= 1 + sizeof(KeyMsg)) {
+      KeyMsg m; memcpy(&m, p + 1, sizeof m); p += 1 + sizeof m; n -= 1 + sizeof m;
+      in[k].type = INPUT_KEYBOARD; in[k].ki.wVk = m.vk; in[k].ki.wScan = m.scan; in[k].ki.dwFlags = m.flags & KEY_ALL;
+      if (!(m.flags & KEYEVENTF_KEYUP)) press = true;
+    } else return;
+    k++;
+  }
+  if (!k || n) return;
+  EnterCriticalSection(&H.inputLock);
+  // Asked now, right before the injection, never earlier (see mayInject): what is in front may have changed since the
+  // client pressed. An ordinary window in front takes the press whatever its number says: the host could do the same.
+  Ctx c = look(desk);
+  uint8_t no = 0;
+  if (press) {
+    if (c.state == CTX_LOCKED) no = NO_LOCKED;
+    else if (c.state == CTX_OWN) no = NO_OWN;
+    else if (late) no = NO_LATE;
+    else if (c.state != CTX_NONE && c.id != id) no = NO_CONTEXT;
+    else if (c.state == CTX_SECURE && GetTickCount64() - c.since < SECURE_SETTLE_MS) no = NO_SOON;
+    else if (!H.dry && placed && c.state != CTX_SECURE) { // an elevated window of Pangmote's own behind the one in front
+      HWND w = WindowFromPoint(at); DWORD pid = 0; wchar_t exe[64];
+      if (w) GetWindowThreadProcessId(w, &pid);
+      if (pid && aboveHost(pid, exe, 64) && ownExe(exe)) no = NO_OWN;
+    }
+  }
+  if (!no) { put(in, k); for (int i = 0; i < k; i++) track(in[i]); }
+  LeaveCriticalSection(&H.inputLock);
+  if (no) refused(no, c.id);
+}
+
+// ---- the channel ----------------------------------------------------------------------------------------------
+static void channelEnd(const char* why, HDESK& desk) {
+  EnterCriticalSection(&H.chanLock);
+  if (!InterlockedExchange(&H.up, 0)) { LeaveCriticalSection(&H.chanLock); return; }
+  releaseHeld(desk);
+  EnterCriticalSection(&H.sendLock);
+  aeadEnd(H.tx);
+  LeaveCriticalSection(&H.sendLock);
+  if (H.live) { CloseHandle(H.live); H.live = nullptr; }
+  char m[120]; _snprintf_s(m, sizeof m, _TRUNCATE, "helper: the client's channel ended (%s)", why); logline(m);
+  LeaveCriticalSection(&H.chanLock);
+}
+// The client app's hello: magic | its public key | a fresh one. -> answer: magic | 0 | our public key | a fresh one, or
+// magic | why not (1: this app is not allowed here, 2: no key here, 3: not a hello, 4: the host runs as administrator itself).
+static void channelBegin(const uint8_t* m, DWORD n, HDESK& desk) {
+  channelEnd("a new one", desk);
+  aeadEnd(H.rx);
+  uint8_t ans[5 + 2 * PUB_LEN]; memcpy(ans, CHAN_MAGIC, 4); ans[4] = 3;
+  wchar_t dir[MAX_PATH]; EcPriv mine, fresh; ZeroMemory(&mine, sizeof mine); ZeroMemory(&fresh, sizeof fresh);
+  if (n == 4 + 2 * PUB_LEN && memcmp(m, CHAN_MAGIC, 4) == 0) {
+    const uint8_t *who = m + 4, *eph = m + 4 + PUB_LEN;
+    uint8_t k[96], salt[32], prk[32], one = 1, down[32], upk[32];
+    if (H.hostLevel >= 0x3000 && !H.dry) ans[4] = 4;
+    else if (!selfDir(dir, MAX_PATH) || !(H.dry ? ensureKey(dir, mine, false) : loadKey(dir, mine))) ans[4] = 2;
+    else if (!isTrusted(dir, H.sid, who)) ans[4] = 1;
+    else if (newKeyPair(fresh) && agree(fresh, eph, k) && agree(fresh, who, k + 32) && agree(mine, eph, k + 64)) {
+      ans[4] = 0; pubOf(mine, ans + 5); pubOf(fresh, ans + 5 + PUB_LEN);
+      const char label[] = "pangmote-admin-v1", c2h[] = "pangmote admin c2h", h2c[] = "pangmote admin h2c";
+      Part t[3] = { { label, sizeof label - 1 }, { m, n }, { ans, sizeof ans } }, i = { k, 96 };
+      Part a[2] = { { c2h, sizeof c2h - 1 }, { &one, 1 } }, b[2] = { { h2c, sizeof h2c - 1 }, { &one, 1 } };
+      bool ok = digest(nullptr, 0, t, 3, salt) && digest(salt, 32, &i, 1, prk) && digest(prk, 32, a, 2, upk) && digest(prk, 32, b, 2, down);
+      EnterCriticalSection(&H.sendLock);
+      ok = ok && aeadBegin(H.rx, upk) && aeadBegin(H.tx, down);
+      LeaveCriticalSection(&H.sendLock);
+      if (!ok) { ans[4] = 2; aeadEnd(H.rx); }
+    }
+    SecureZeroMemory(k, sizeof k); SecureZeroMemory(prk, sizeof prk); SecureZeroMemory(upk, sizeof upk); SecureZeroMemory(down, sizeof down);
+  }
+  SecureZeroMemory(&mine, sizeof mine); SecureZeroMemory(&fresh, sizeof fresh);
+  tagSend('h', ans, ans[4] ? 5 : sizeof ans);
+  if (ans[4]) { char s[80]; _snprintf_s(s, sizeof s, _TRUNCATE, "helper: a client's channel was refused (%d)", ans[4]); logline(s); return; }
+  H.heard = GetTickCount64(); H.offKnown = false; H.offAt = H.heard;
+  if (!H.dry) H.live = CreateEventW(nullptr, TRUE, TRUE, ADMIN_LIVE);
+  InterlockedExchange(&H.up, 1);
+  logline("helper: a client's channel for administrator windows is up");
+  look(desk, true);
+}
+static void channelHello(const uint8_t* m, DWORD n, HDESK& desk) {
+  EnterCriticalSection(&H.chanLock);
+  channelBegin(m, n, desk);
+  LeaveCriticalSection(&H.chanLock);
+}
+// A sealed message: type, the client's clock (ms), then the body. 1: input, 2: still here, 3: let go of everything.
+static void channelMessage(const uint8_t* m, DWORD n, HDESK& desk) {
+  static uint8_t text[SEALED_MAX]; // the reader thread's only
+  if (!H.up) return;
+  if (n < TAG_LEN + 5 || !aeadRun(H.rx, false, m, n - TAG_LEN, text, (uint8_t*)m + n - TAG_LEN)) {
+    channelEnd("a message that is not the client's", desk);
+    tagSend('x', nullptr, 0);
+    return;
+  }
+  n -= TAG_LEN;
+  // How late it is against the quickest one so far; that one is let go of slowly (a millisecond a second), since two
+  // clocks drift apart. Clocks and differences wrap around at 32 bits.
+  ULONGLONG now = GetTickCount64(); uint32_t t; memcpy(&t, text + 1, 4);
+  const uint32_t off = (uint32_t)now - t;
+  if (!H.offKnown) { H.off = off; H.offKnown = true; H.offAt = now; }
+  else {
+    const uint32_t s = (uint32_t)((now - H.offAt) / 1000);
+    H.off += s; H.offAt += (ULONGLONG)s * 1000;
+    if ((int32_t)(off - H.off) < 0) H.off = off;
+  }
+  H.heard = now;
+  if (text[0] == 1) adminInput(text + 5, n - 5, (int32_t)(off - H.off) > LATE_MS, desk);
+  else if (text[0] == 3) releaseHeld(desk);
+  SecureZeroMemory(text, n);
+}
+static DWORD WINAPI watchFront(LPVOID) {
+  HDESK desk = nullptr;
+  while (!H.stop) {
+    Sleep(H.up ? 40 : 250);
+    if (!H.up || H.stop) continue;
+    look(desk);
+    ULONGLONG silent = GetTickCount64() - H.heard;
+    if ((int64_t)silent > SILENT_END_MS) { channelEnd("silent", desk); tagSend('x', nullptr, 0); }
+    else if ((int64_t)silent > SILENT_RELEASE_MS) releaseHeld(desk);
+  }
+  if (desk) CloseDesktop(desk);
+  return 0;
+}
+
+// Whether this process is LocalSystem, as the service and its helper are.
+static bool isSystem() {
+  HANDLE t = nullptr; uint8_t buf[256]; DWORD n = 0; bool yes = true; // cannot tell: as if it were
+  if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t)) {
+    if (GetTokenInformation(t, TokenUser, buf, sizeof buf, &n)) yes = IsWellKnownSid(((TOKEN_USER*)buf)->User.Sid, WinLocalSystemSid) != 0;
+    CloseHandle(t);
+  }
+  return yes;
+}
+// release/test-admin.js: `dry` lines on stdin say what is in front ("ctx <state> <pid> <title>"), nothing is injected (it
+// is printed), the keys and the list are the ones next to this program. Never as LocalSystem (wmain).
+static DWORD WINAPI dryRead(LPVOID) {
+  char line[400];
+  while (fgets(line, sizeof line, stdin)) {
+    int state = 0; unsigned pid = 0; int at = 0;
+    if (sscanf(line, "ctx %d %u %n", &state, &pid, &at) >= 2) {
+      EnterCriticalSection(&H.ctxLock);
+      line[strcspn(line, "\r\n")] = 0;
+      MultiByteToWideChar(CP_UTF8, 0, line + at, -1, H.dryTitle, 121);
+      H.dryState = state; H.dryPid = pid;
+      LeaveCriticalSection(&H.ctxLock);
+    }
+  }
+  return 0;
+}
+
 // ---- the helper: runs as SYSTEM in the console session, follows the input desktop ------------------
-static int runHelper(DWORD session) {
+static int runHelper(DWORD session, const wchar_t* pipeName = DATA_PIPE, bool dry = false) {
   // Real pixels, not the 96-dpi picture Windows gives a program that does not say it knows about scaling.
   dpiAware();
   // Pin this thread to the input desktop so capture reaches the secure desktop.
@@ -351,11 +947,12 @@ static int runHelper(DWORD session) {
   // a message apart field by field, which a message-mode pipe answers with ERROR_MORE_DATA.
   // Only this session's user (and LocalSystem) may connect: another account on this PC (fast user
   // switching) must not see the lock screen or receive the password typed into it.
-  wchar_t sddl[256];
-  if (!sessionUserSddl(session, sddl, 256)) wcscpy_s(sddl, 256, L"D:P(A;;GA;;;SY)");
+  wchar_t sid[200], sddl[256];
+  const bool known = sessionUserSid(session, sid, 200);
+  if (known) _snwprintf_s(sddl, 256, _TRUNCATE, L"D:P(A;;GA;;;SY)(A;;GA;;;%ls)", sid); else wcscpy_s(sddl, 256, L"D:P(A;;GA;;;SY)");
   SECURITY_ATTRIBUTES sa; ZeroMemory(&sa, sizeof sa); sa.nLength = sizeof sa;
   ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, &sa.lpSecurityDescriptor, nullptr);
-  HANDLE pipe = CreateNamedPipeW(DATA_PIPE, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE | FILE_FLAG_OVERLAPPED,
+  HANDLE pipe = CreateNamedPipeW(pipeName, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE | FILE_FLAG_OVERLAPPED,
                                  PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 1 << 20, 1 << 20, 0, &sa);
   if (sa.lpSecurityDescriptor) LocalFree(sa.lpSecurityDescriptor);
   if (pipe == INVALID_HANDLE_VALUE) { char m[80]; _snprintf_s(m, sizeof m, _TRUNCATE, "helper: could not create the data pipe (%lu)", GetLastError()); logline(m); return 1; }
@@ -372,10 +969,18 @@ static int runHelper(DWORD session) {
   if (!connected) { CloseHandle(wev); CloseHandle(pipe); logline("helper: no host connected"); return 1; }
   logline("helper: host connected");
 
-  // A thread reads input from the host and injects it; the main thread captures and sends frames.
-  struct Shared { HANDLE pipe; DWORD session; SendInputFn sendInput; SendSASFn sendSAS; volatile LONG stop; volatile LONG multi; } sh = { pipe, session, sendInput, sendSAS, 0, 0 };
-  HANDLE reader = CreateThread(nullptr, 0, [](LPVOID p) -> DWORD {
-    Shared* s = (Shared*)p;
+  // A thread reads input from the host and injects it; the main thread captures and sends frames; a third one follows
+  // what is in front while a client's channel for administrator windows is up.
+  H.pipe = pipe; H.writeEv = wev; H.session = session; H.sendInput = sendInput; H.sendSAS = sendSAS; H.dry = dry;
+  if (known) for (int i = 0; i < 199 && sid[i]; i++) H.sid[i] = (char)sid[i]; else strcpy_s(H.sid, 200, "-");
+  InitializeCriticalSection(&H.writeLock); InitializeCriticalSection(&H.sendLock); if (!dry) InitializeCriticalSection(&H.ctxLock);
+  InitializeCriticalSection(&H.inputLock); InitializeCriticalSection(&H.chanLock);
+  // The host's own level: windows above it are the ones Windows keeps its input out of.
+  ULONG hostPid = 0; if (GetNamedPipeClientProcessId(pipe, &hostPid)) H.hostLevel = processLevel(hostPid);
+  if (!H.hostLevel) H.hostLevel = 0x2000;
+  HANDLE watcher = CreateThread(nullptr, 0, watchFront, nullptr, 0, nullptr);
+  HANDLE reader = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+    auto* s = &H;
     HDESK mine = nullptr; // this thread's own desktop: a new thread starts on the process's, not the input one
     HANDLE rev = CreateEventW(nullptr, TRUE, FALSE, nullptr); // this thread's own, for its reads
     uint8_t tag;
@@ -395,13 +1000,21 @@ static int runHelper(DWORD session) {
         if (s->sendSAS && mayInject(s->session, mine)) s->sendSAS(FALSE);
       } else if (tag == 'V') {
         InterlockedExchange(&s->multi, 1); // every monitor from now on (pictures only: nothing to allow)
+      } else if (tag == 'H' || tag == 'E' || tag == 'X') {
+        static uint8_t body[SEALED_MAX]; // this thread's only
+        uint16_t len; if (!readAll(s->pipe, &len, 2, rev) || len > sizeof body || (len && !readAll(s->pipe, body, len, rev))) break;
+        if (tag == 'H') channelHello(body, len, mine);
+        else if (tag == 'E') channelMessage(body, len, mine);
+        else channelEnd("the client left", mine);
       } else break;
     }
+    channelEnd("the host is gone", mine); // lets go of what is held
     s->stop = 1;
     if (rev) CloseHandle(rev);
     if (mine) CloseDesktop(mine);
     return 0;
-  }, &sh, 0, nullptr);
+  }, nullptr, 0, nullptr);
+  auto& sh = H;
 
   uint8_t* buf = nullptr; int cap = 0, lastW = 0, lastH = 0; uint8_t lastState = 0xff;
   uint8_t* prev = nullptr; int prevCap = 0;
@@ -418,7 +1031,7 @@ static int runHelper(DWORD session) {
     bool locked = sessionLocked(session);
     uint8_t state = (secure ? 1 : 0) | (locked ? 2 : 0) | ((secure && locked) ? 4 : 0);
     if (state != lastState) {
-      uint8_t hdr[2] = { 'S', state }; if (!writeAll(pipe, hdr, 2, wev)) break;
+      uint8_t hdr[2] = { 'S', state }; if (!pipeSend(hdr, 2, nullptr, 0)) break;
       lastState = state; lastW = lastH = 0;
       for (int k = 0; k < MAX_MONS; k++) mlen[k] = 0;
     }
@@ -444,7 +1057,7 @@ static int runHelper(DWORD session) {
         uint8_t hdr[17]; hdr[0] = 'R';
         *(int32_t*)(hdr + 1) = (int32_t)mrect[k].left; *(int32_t*)(hdr + 5) = (int32_t)mrect[k].top;
         *(uint16_t*)(hdr + 9) = (uint16_t)f.w; *(uint16_t*)(hdr + 11) = (uint16_t)f.h; *(uint32_t*)(hdr + 13) = (uint32_t)bytes;
-        if (!writeAll(pipe, hdr, 17, wev) || !writeAll(pipe, buf, bytes, wev)) { broken = true; break; }
+        if (!pipeSend(hdr, 17, buf, (DWORD)bytes)) { broken = true; break; }
         if (mcap[k] < bytes) { free(mprev[k]); mprev[k] = (uint8_t*)malloc(bytes); mcap[k] = mprev[k] ? bytes : 0; }
         if (mprev[k]) { memcpy(mprev[k], buf, bytes); mlen[k] = bytes; } else mlen[k] = 0;
       }
@@ -457,7 +1070,7 @@ static int runHelper(DWORD session) {
       if (changed || (tick % 10) == 0) {
         uint8_t hdr[9]; hdr[0] = 'F';
         *(uint16_t*)(hdr + 1) = (uint16_t)f.w; *(uint16_t*)(hdr + 3) = (uint16_t)f.h; *(uint32_t*)(hdr + 5) = (uint32_t)bytes;
-        if (!writeAll(pipe, hdr, 9, wev) || !writeAll(pipe, buf, bytes, wev)) break;
+        if (!pipeSend(hdr, 9, buf, (DWORD)bytes)) break;
         if (prevCap < bytes) { free(prev); prev = (uint8_t*)malloc(bytes); prevCap = prev ? bytes : 0; }
         if (prev) memcpy(prev, buf, bytes);
         lastW = f.w; lastH = f.h;
@@ -469,6 +1082,7 @@ static int runHelper(DWORD session) {
   sh.stop = 1;
   CancelIoEx(pipe, nullptr); // the reader's pending read ends with an error and the thread returns
   if (reader) { WaitForSingleObject(reader, 2000); CloseHandle(reader); }
+  if (watcher) { WaitForSingleObject(watcher, 2000); CloseHandle(watcher); }
   free(buf); free(prev);
   for (int k = 0; k < MAX_MONS; k++) free(mprev[k]);
   CloseHandle(wev);
@@ -594,10 +1208,10 @@ static void controlLoop() {
       char req = 0;
       ZeroMemory(&ov, sizeof ov); ov.hEvent = ev; ResetEvent(ev);
       if (controlWait(pipe, ov, ReadFile(pipe, &req, 1, nullptr, &ov), HELLO_MS, n) && n == 1 && req == 'S') {
-        // One write: a host reads the four bytes at once (one that knows only protocol 1 reads three).
-        const char ok[4] = { 'o', 'k', ASSIST_PROTOCOL, ASSIST_CAPS };
+        // One write: a host reads the five bytes at once (older ones look at three or four of them).
+        const char ok[5] = { 'o', 'k', ASSIST_PROTOCOL, ASSIST_CAPS, ASSIST_CAPS2 };
         ZeroMemory(&ov, sizeof ov); ov.hEvent = ev; ResetEvent(ev);
-        if (controlWait(pipe, ov, WriteFile(pipe, ok, 4, nullptr, &ov), HELLO_MS, n)) {
+        if (controlWait(pipe, ov, WriteFile(pipe, ok, 5, nullptr, &ov), HELLO_MS, n)) {
           logline("service: a host asked for the secure-desktop helper");
           serveHost(pipe); // keeps a helper alive until the host disconnects or the service stops
         }
@@ -650,8 +1264,8 @@ static bool removeService(SC_HANDLE scm, const wchar_t* name, const wchar_t* fol
   CloseServiceHandle(svc);
   wchar_t dir[MAX_PATH], exe[MAX_PATH], log[MAX_PATH];
   if (installPaths(dir, exe, folder)) {
-    const wchar_t* logs[] = { L"assist.log", L"assist.old.log" };
-    for (int i = 0; i < 2; i++) { _snwprintf_s(log, MAX_PATH, _TRUNCATE, L"%ls\\%ls", dir, logs[i]); DeleteFileW(log); }
+    const wchar_t* logs[] = { L"assist.log", L"assist.old.log", ADMIN_LIST, ADMIN_KEY };
+    for (int i = 0; i < 4; i++) { _snwprintf_s(log, MAX_PATH, _TRUNCATE, L"%ls\\%ls", dir, logs[i]); DeleteFileW(log); }
     bool gone = false;
     for (int i = 0; i < 30 && !gone; i++) { // its helper may take a moment to end
       gone = DeleteFileW(exe) != 0 || GetLastError() == ERROR_FILE_NOT_FOUND;
@@ -670,7 +1284,25 @@ static void restartOnCrash(SC_HANDLE svc) {
   fa.dwResetPeriod = 24 * 60 * 60; fa.cActions = 3; fa.lpsaActions = a;
   if (!ChangeServiceConfig2W(svc, SERVICE_CONFIG_FAILURE_ACTIONS, &fa)) printf("no restart after a crash (%lu)\n", GetLastError());
 }
-static int installService() {
+// Pangmote's own service is not to be changed from the client: not while its channel for administrator windows is up.
+#define EXIT_LIVE 6
+static bool refusedWhileLive() {
+  if (!channelLive()) return false;
+  printf("not during a remote session\n");
+  return true;
+}
+// Which client apps may use administrator windows (writeTrusted), without touching the service.
+static int trustApps(const wchar_t* payload) {
+  if (refusedWhileLive()) return EXIT_LIVE;
+  wchar_t dir[MAX_PATH], exe[MAX_PATH];
+  if (!installPaths(dir, exe) || GetFileAttributesW(exe) == INVALID_FILE_ATTRIBUTES) { printf("not installed\n"); return 1; }
+  if (!writeTrusted(dir, payload)) { printf("the list could not be written (%lu); run as administrator\n", GetLastError()); return 1; }
+  printf("written\n");
+  return 0;
+}
+// `apps`: the client apps to allow at once (writeTrusted), or null: the list stays as it is.
+static int installService(const wchar_t* apps) {
+  if (refusedWhileLive()) return EXIT_LIVE;
   SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
   if (!scm) { printf("open SCM failed (%lu); run as administrator\n", GetLastError()); return 1; }
   // The service runs from a folder only administrators can write to (see the top of this file).
@@ -696,6 +1328,7 @@ static int installService() {
     SERVICE_DESCRIPTIONW d; d.lpDescription = (LPWSTR)L"Lets Pangmote show and use this PC's lock screen for the authorized remote user. Idle until a session asks for it.";
     ChangeServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, &d);
   }
+  if (apps && !writeTrusted(dir, apps)) printf("the list of client apps could not be written (%lu)\n", GetLastError());
   restartOnCrash(svc); // on an update too: a service installed before had none
   // The service of the program's old name goes once this one is in place (a failure above leaves the PC with
   // that one) and before this one starts: it holds the pipes this one makes.
@@ -708,6 +1341,7 @@ static int installService() {
   return 0;
 }
 static int uninstallService() {
+  if (refusedWhileLive()) return EXIT_LIVE;
   SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
   if (!scm) { printf("open SCM failed (%lu); run as administrator\n", GetLastError()); return 1; }
   bool any = removeService(scm, SVC_NAME, SVC_FOLDER);
@@ -780,13 +1414,21 @@ static int grabMonitors(const wchar_t* prefix) {
 
 int wmain(int argc, wchar_t** argv) {
   if (argc >= 2) {
-    if (_wcsicmp(argv[1], L"install") == 0) return installService();
+    if (_wcsicmp(argv[1], L"install") == 0) return installService(argc >= 3 ? argv[2] : nullptr);
+    if (_wcsicmp(argv[1], L"trust") == 0 && argc >= 3) return trustApps(argv[2]);
     if (_wcsicmp(argv[1], L"uninstall") == 0) return uninstallService();
     if (_wcsicmp(argv[1], L"status") == 0) return statusService();
     if (_wcsicmp(argv[1], L"grab") == 0 && argc >= 3) return grab(argv[2]);
     if (_wcsicmp(argv[1], L"grabmon") == 0 && argc >= 3) return grabMonitors(argv[2]);
-    if (_wcsicmp(argv[1], L"helper") == 0 && argc >= 3) return runHelper((DWORD)_wtoi(argv[2]));
-    printf("usage: winassist.exe install | uninstall | status | grab <file.bmp> | grabmon <prefix>\n");
+    if (_wcsicmp(argv[1], L"helper") == 0 && argc == 3) return runHelper((DWORD)_wtoi(argv[2]));
+    // A test's helper (release/test-admin.js): a pipe of its own, nothing injected. Never with the service's rights.
+    if (_wcsicmp(argv[1], L"dry") == 0 && argc >= 3 && !isSystem()) {
+      DWORD own = 0; ProcessIdToSessionId(GetCurrentProcessId(), &own);
+      InitializeCriticalSection(&H.ctxLock);
+      CloseHandle(CreateThread(nullptr, 0, dryRead, nullptr, 0, nullptr));
+      return runHelper(own, argv[2], true);
+    }
+    printf("usage: winassist.exe install | uninstall | status | trust <client apps> | grab <file.bmp> | grabmon <prefix>\n");
     return 2;
   }
   // No arguments: the Service Manager is starting us.

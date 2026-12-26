@@ -370,6 +370,24 @@ function setupIpc() {
     return list.paired(s.host, { id: String(dev.id || ''), secret: String(dev.secret || '') });
   });
   ipcMain.handle('shell:deviceVerified', async (e, fp) => { const s = listed(e); return !!(s && signedPage(e) && list.verified && (await list.verified(s.host, String(fp || '')))); });
+  // Administrator windows and UAC prompts on a Windows host (from 2026-12-26; host/adminchan.js): this app's public key for
+  // that PC; a new hello for the service there; its answer -> the two keys of the channel, with which the page seals what
+  // the person types and clicks. Only for a page a release signed, in a window of a PC of the list.
+  const admin = (e) => { const s = listed(e); return s && signedPage(e) && list.adminHello ? s : null; };
+  ipcMain.handle('shell:adminKey', (e) => { const s = admin(e); return s ? list.adminKey(s.host) : null; });
+  ipcMain.handle('shell:adminOpen', async (e) => {
+    const s = admin(e);
+    if (!s) return null;
+    s.adminHello = await list.adminHello(s.host);
+    return s.adminHello ? s.adminHello.bytes.toString('base64') : null;
+  });
+  ipcMain.handle('shell:adminAnswer', async (e, b) => {
+    const s = admin(e), h = s && s.adminHello;
+    if (!h) return { ok: false, why: 'bad' };
+    s.adminHello = null; // once
+    const r = await list.adminAnswered(s.host, h, Buffer.from(String(b || '').slice(0, 1000), 'base64'));
+    return r.ok ? { ok: true, up: new Uint8Array(r.up), down: new Uint8Array(r.down) } : { ok: false, why: r.why };
+  });
   // The page about to run in a window (its loader asks before it writes it in): one a release signed? Asked by
   // the window's own top page only, and once per load: the hash is the loader's word for the page it is about
   // to run, and the page that then runs must not ask again with another page's hash for its own code. The
@@ -609,7 +627,7 @@ function attach(win, { host = null, trust = false, code = '' } = {}) {
   wc.on('did-start-navigation', (d, url, inPlace, mainFrame) => {
     const main = d && typeof d.isMainFrame === 'boolean' ? d.isMainFrame : mainFrame;
     const same = d && typeof d.isSameDocument === 'boolean' ? d.isSameDocument : inPlace;
-    if (main && !same) { state.trusted = false; state.legacy = false; state.checked = false; setLiveHost(state, ''); }
+    if (main && !same) { state.trusted = false; state.legacy = false; state.checked = false; state.adminHello = null; setLiveHost(state, ''); }
   });
   win.on('closed', () => { shells.delete(wc.id); if (state.liveHost) writeLive(); if (!shells.size) ghostGone(); }); // a window left behind would keep the app from quitting
   reportShown(win);

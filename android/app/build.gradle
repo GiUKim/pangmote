@@ -10,8 +10,8 @@ android {
         applicationId = 'kr.pangmote.app' // permanent on Google Play (the user's choice, 2026-11-26)
         minSdk = 30                      // Android 11: WindowInsetsController, the IME's insets
         targetSdk = 36                   // what Google Play asks of new apps from 2026-08-31
-        versionCode = 6                  // raise it for every bundle that goes up to Google Play (android/play/README.md)
-        versionName = '0.3.1'
+        versionCode = 7                  // raise it for every bundle that goes up to Google Play (android/play/README.md)
+        versionName = '0.4.0'
     }
 
     buildTypes {
@@ -49,8 +49,10 @@ dependencies {
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
 }
 
+// And the public keys a release's page is signed with (MainActivity.signedPage), the desktop app's own list.
 def copyLoader = tasks.register('copyLoader', Copy) {
-    from(rootProject.file('../pangmote-client.html')) { rename { 'loader.html' } }
-    into(layout.buildDirectory.dir('web/web'))
+    from(rootProject.file('../pangmote-client.html')) { rename { 'loader.html' }; into 'web' }
+    from(rootProject.file('../app/update-config.json')) { into 'release' }
+    into(layout.buildDirectory.dir('web'))
 }
 tasks.named('preBuild') { dependsOn copyLoader }

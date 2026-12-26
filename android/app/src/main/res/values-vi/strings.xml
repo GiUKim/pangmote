@@ -23,4 +23,7 @@
     <string name="add_question_open">Thêm PC của mã QR này vào danh sách và kết nối? Kết nối đang mở sẽ bị ngắt.</string>
     <string name="add_yes">Thêm</string>
     <string name="page_gone">Màn hình đã được tải lại.</string>
+    <string name="admin_changed">Khóa của %1$s đã thay đổi</string>
+    <string name="admin_changed_text">Điều này xảy ra khi hỗ trợ màn hình khóa và cửa sổ quản trị viên được cài đặt lại trên PC đó. Nếu không rõ lý do, hãy hủy: chỉ không điều khiển được cửa sổ quản trị viên, mọi thứ khác vẫn như trước.</string>
+    <string name="admin_go_on">Tiếp tục</string>
 </resources>

@@ -504,6 +504,7 @@ async function putDone(gid, at, mode) {
 let clipWriting = 0, clipWrites = 0; // the write the input waits for (0: none)
 let inputWaiting = [];
 function injectInput(text) {
+  if (typeof text === 'function') { text(); return; } // what the client seals for administrator windows, in its turn
   let r;
   timed('input ' + ((/"t":"(\w{1,8})"/.exec(String(text)) || [])[1] || '?'), () => { try { r = input.handle(String(text)); } catch (e) { console.error('input', e); } });
   // The same key or click again and again, faster than a person (input.js stormed): input stopped for a while.
@@ -691,6 +692,8 @@ function pageGone() {
 
 let cfg = null;
 let devices = null, accessLog = null; // devices.js and accesslog.js, in this profile (made when the app is ready)
+// The devices that could use administrator windows here: those whose app told its public key (host/adminchan.js).
+const adminDevices = () => (devices ? devices.list().filter((d) => d.admin && !d.blocked) : []);
 let savedCfg = {}; // only what the user set; defaults are not frozen into the file
 // config.json holds the access key, and every client that has the key loses access when it changes.
 // So a key is made by itself only when there is no file at all (the first start). A file that is there
@@ -1240,6 +1243,7 @@ function problemReport(page) {
       `service: ${st.state}${st.state !== 'none' ? `, ${st.current ? 'the program this app brings' : 'another program than this app brings (update it from the host window)'} at ${ad.installedAt}` : ''}`,
       `this host: ${ad.who || '?'}`,
       `during a session: ${ad.sessionOn ? (ad.connected ? 'connected to the helper' : 'not connected to the helper') : 'no session now'}; screen ${ad.screen.secure ? (ad.screen.locked ? 'lock screen' : 'secure desktop') : 'desktop'}`,
+      `administrator windows: ${ad.admin.allowed} device(s) allowed of ${adminDevices().length} that could be; ${!ad.sessionOn ? 'no session now' : ad.admin.up ? 'a channel is up' : ad.admin.channel ? 'the helper knows them, no channel up' : 'this service does not know them (update it from the host window)'}`,
       `last problem: ${ad.last ? `${ad.last.code} at ${ad.last.at}: ${ad.last.why}${ad.last.cleared ? ` (connected again at ${ad.last.cleared})` : ''}` : 'none seen since the host started'}`,
     ]]);
     if (ad.logFile) sections.push(['assist.log (the service, last 40 lines)', report.tail(ad.logFile, 40)]);
@@ -1820,14 +1824,36 @@ else {
       // The assist service, when installed: the lock screen for the session's client. Not in the
       // automated runs (the self-test and the bench must not depend on what this PC has installed).
       if (assist.supported && !SELFTEST && !BENCH) {
+        input.setAdmin(assist.adminUp);
         if (live) assist.start((m) => { if (win && !win.isDestroyed()) win.webContents.send('assist', m); });
         else assist.stop();
       }
     });
     ipcMain.handle('assist-status', () => assist.status());
     // Never during a remote session: Windows' consent prompt cannot be answered from the client (assist.install).
-    ipcMain.handle('assist-install', () => assist.install({ remote: sessionLive }));
+    ipcMain.handle('assist-install', (_e, o) => assist.install({ remote: sessionLive, apps: o && o.admin ? adminApps() : null }));
     ipcMain.handle('assist-uninstall', () => assist.uninstall({ remote: sessionLive }));
+    // Administrator windows and UAC prompts (from 2026-12-26; host/adminchan.js): what the client's app and the service's
+    // helper say to each other, passed on; and which registered devices may. That list is written by winassist.exe with
+    // administrator rights (Windows asks at this PC); the ones here only name the devices.
+    ipcMain.on('assist-admin', (_e, kind, b) => {
+      const go = () => assist.admin(String(kind), Buffer.from(String(b || ''), 'base64'));
+      if (clipWriting && kind === 'E') inputWaiting.push(go); else go(); // a paste waits for the text it pastes
+    });
+    // -> { state (assist.js adminState) }; `key` is the device's, kept with it.
+    ipcMain.handle('assist-admin-state', (_e, id, key) => {
+      const d = devices.get(String(id));
+      if (!d || d.blocked || !Devices.validAdmin(key)) return { state: 'na' };
+      if (devices.adminKey(d.id, key)) devicesChanged(false);
+      return { state: assist.adminState(key) };
+    });
+    const adminApps = adminDevices;
+    // { on: how many of these devices may, may: how many could, extra: allowed keys of no device here any more, names }
+    ipcMain.handle('assist-admin-list', () => {
+      const apps = adminApps(), have = assist.trusted().apps;
+      return { on: apps.filter((d) => have.includes(d.admin)).length, may: apps.length, extra: have.filter((k) => !apps.some((d) => d.admin === k)).length, names: apps.map((d) => d.name).slice(0, 40) };
+    });
+    ipcMain.handle('assist-trust', (_e, on) => assist.trust({ remote: sessionLive, apps: on ? adminApps() : [] }));
     ipcMain.on('assist-sas', () => assist.sas());
     // Whether a restart Windows plans brings this host back (host/comeback.js), for the lock screen card: Windows signing
     // in and locking by itself (ARSO), and this host at sign-in (null where that is not this program's: a source folder,

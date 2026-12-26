@@ -23,4 +23,7 @@
     <string name="add_question_open">이 QR 코드의 PC를 목록에 추가하고 접속할까요? 지금 열려 있는 연결은 끊깁니다.</string>
     <string name="add_yes">추가</string>
     <string name="page_gone">화면을 다시 불러왔습니다.</string>
+    <string name="admin_changed">%1$s의 보안 키가 전과 다릅니다</string>
+    <string name="admin_changed_text">그 PC에서 잠금 화면·관리자 권한 창 지원을 다시 설치하면 이렇게 됩니다. 이유를 모르겠다면 취소하세요. 관리자 권한 창만 조종할 수 없고, 나머지는 전과 같습니다.</string>
+    <string name="admin_go_on">계속</string>
 </resources>

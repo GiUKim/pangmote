@@ -101,7 +101,7 @@ function build({ out = path.join(ROOT, 'dist', 'release'), key = defaultKey(), c
     // (i18n.js is inlined into the page from 0.9.6 on, as the host does: build-client.js fill; and from 0.11.0 the
     // page's whole-line comments are left out, as build() does: stripComments)
     const i18n = files.has('host/i18n.js') ? files.get('host/i18n.js').toString('utf8') : '';
-    const filled = builder.fillText(files.get('host/client.template.html').toString('utf8'), files.get('host/signal.js').toString('utf8'), builder.DEFAULT_SERVER, '', i18n);
+    const filled = builder.fillText(files.get('host/client.template.html').toString('utf8'), files.get('host/signal.js').toString('utf8'), builder.DEFAULT_SERVER, '', i18n, '', files.has('host/winkeys.js') ? files.get('host/winkeys.js').toString('utf8') : '');
     const html = builder.stripComments ? builder.stripComments(filled) : filled;
     const statement = Buffer.from(JSON.stringify({ format: 1, app: core.APP, kind: 'page', version, server: builder.DEFAULT_SERVER, sha256: core.sha256(Buffer.from(html, 'utf8')) }) + '\n');
     let pagePem;

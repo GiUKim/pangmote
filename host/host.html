@@ -101,11 +101,17 @@
   <div class="card" id="assist" style="display:none">
     <div class="row"><b data-i18n>잠금 화면에서도 원격 조종</b> <small id="assistState"></small></div>
     <small id="assistText"></small>
+    <label id="admWith" class="row" style="display:none;margin-top:6px"><input type="checkbox" id="admBox" checked> <small id="admWithText"></small></label>
     <div id="backBox" style="display:none;margin-top:6px"><small id="backText"></small></div>
     <div class="row" style="margin-top:8px">
       <button id="assistGo"></button>
       <button id="backOpen" class="sub" style="display:none" data-i18n>Windows 설정 열기</button>
       <button id="assistOff" class="sub" data-i18n>제거</button>
+    </div>
+    <div id="admCard" style="display:none;margin-top:10px;border-top:1px solid #2a313b;padding-top:10px">
+      <div class="row"><b data-i18n>관리자 권한 창도 원격 조종</b> <small id="admState"></small></div>
+      <small id="admText"></small>
+      <div class="row" style="margin-top:8px"><button id="admGo"></button><button id="admOff" class="sub" data-i18n>끄기</button></div>
     </div>
   </div>
   <div class="card">

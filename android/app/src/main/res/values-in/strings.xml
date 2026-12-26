@@ -23,4 +23,7 @@
     <string name="add_question_open">Tambahkan PC dari kode QR ini ke daftar dan sambungkan? Sambungan yang sedang terbuka akan ditutup.</string>
     <string name="add_yes">Tambahkan</string>
     <string name="page_gone">Layar dimuat ulang.</string>
+    <string name="admin_changed">Kunci %1$s berubah</string>
+    <string name="admin_changed_text">Ini terjadi bila dukungan layar kunci dan jendela administrator disiapkan ulang di PC itu. Jika Anda tidak tahu alasannya, batalkan: hanya jendela administrator yang tidak bisa dikendalikan, lainnya tetap seperti biasa.</string>
+    <string name="admin_go_on">Lanjutkan</string>
 </resources>

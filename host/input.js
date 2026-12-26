@@ -182,6 +182,13 @@ function heldBack(m) {
       return 'elevated'; // mw, text
   }
 }
+// `a` on a release: the client had the assist service's helper let go of it, over its own channel (administrator windows),
+// since such a window is in front; here it is only no longer held.
+function forget(m) {
+  const c = String(m.c), bit = 1 << (m.b | 0);
+  if (m.t === 'ku') { down.delete(c); lostKeys.delete(c); unsentKeys.delete(c); }
+  else if (BTN[m.b | 0]) { buttonsDown &= ~bit; lostButtons &= ~bit; unsentButtons &= ~bit; }
+}
 const countBits = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
 
 // ---- Ctrl+Shift+Esc: Task Manager at this program's level (Windows; host/taskmgr.js) ---------------------
@@ -191,7 +198,9 @@ const countBits = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
 // a held Escape's repeats open nothing more, and Ctrl and Shift go and come as they would. Not with Alt or the Windows
 // key held (another shortcut), nor while the assist service takes the input (the lock screen has no Task Manager).
 // The client's { t: 'taskmgr' } (the 작업 menu, the note about an elevated Task Manager) asks for the same.
-let taskOk = () => !!backend.taskManager && !backend.sinking(); // the dry run puts a stand-in here (opts.taskmgr)
+// Nor while the client reaches administrator windows itself (setAdmin: assist.js adminUp): Task Manager then opens as at the PC.
+let adminUp = () => false;
+let taskOk = () => !!backend.taskManager && !backend.sinking() && !adminUp(); // the dry run puts a stand-in here (opts.taskmgr)
 const heldNow = (c) => down.has(c) || unsentKeys.has(c);
 function taskKeys(m) {
   if (m.t !== 'kd' || String(m.c) !== 'Escape' || !taskOk()) return false;
@@ -339,6 +348,7 @@ function handle(text) {
   const now = clock();
   if (storm.until > now && m.t !== 'mm' && m.t !== 'reset') return;
   if (stormed(m, now)) { reset(); return 'storm'; }
+  if (m.a && (m.t === 'ku' || m.t === 'mu')) { forget(m); return; }
   if (m.t === 'taskmgr') return taskOk() ? 'taskmgr' : undefined; // see taskKeys
   if (taskKeys(m)) {
     const again = unsentKeys.has('Escape'); // a repeat of the held key
@@ -542,6 +552,7 @@ module.exports = {
   clipboardPrivate: backend.clipboardPrivate,
   clipSeq: backend.clipSeq,
   setSink: backend.setSink,
+  setAdmin: (fn) => { adminUp = fn; },
   mainThreadId: backend.mainThreadId, // Windows: the thread that injects (host/inputguard.js watches it)
   ownFrame: (px, py) => backend.ownFrame(px, py), // the self-test's real-input check (framecheck.js)
   // The Korean keys (host/imecheck.js): Windows' Korean keyboard ({ any, active }; undefined elsewhere) and the text

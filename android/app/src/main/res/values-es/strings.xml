@@ -23,4 +23,7 @@
     <string name="add_question_open">¿Añadir a la lista el PC de este código QR y conectarse? La conexión abierta se cerrará.</string>
     <string name="add_yes">Añadir</string>
     <string name="page_gone">Se ha vuelto a cargar la pantalla.</string>
+    <string name="admin_changed">La clave de %1$s ha cambiado</string>
+    <string name="admin_changed_text">Ocurre cuando en ese PC se vuelve a configurar la compatibilidad con la pantalla de bloqueo y las ventanas de administrador. Si no sabes por qué, cancela: solo no podrás controlar las ventanas de administrador; lo demás sigue igual.</string>
+    <string name="admin_go_on">Continuar</string>
 </resources>

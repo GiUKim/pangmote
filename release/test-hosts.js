@@ -187,6 +187,38 @@ const crypt = (opts = {}) => ({
     && odd.get('abcdef0123ff').paired && !odd.get('abcdef0123ff').hasKey && !odd.get('abcdef0123fe').paired && !odd.get('abcdef012345').paired && !/^x$/.test(odd.install())
     && !fs.readFileSync(path.join(dir, 'tokens.json'), 'utf8').includes('000000000000'));
 
+  // The app's keys for administrator windows (client/adminkeys.js; the channel itself: release/test-admin.js).
+  {
+    const AdminKeys = require('../client/adminkeys'), chan = require('../host/adminchan');
+    const af = path.join(dir, 'admin.json'), id = 'abcdef012345', mka = (c) => AdminKeys.create({ file: af, crypt: c || crypt() });
+    const a = mka(), [p1, p2] = await Promise.all([a.pub(id), a.pub(id)]), text = fs.readFileSync(af, 'utf8');
+    const other = await a.pub('abcdef0123ff');
+    check('administrator windows: one key pair for each PC, made when first asked, kept with the private half encrypted',
+      chan.validPub(p1) && p1 === p2 && other !== p1 && (await mka().pub(id)) === p1 && !('d' in JSON.parse(text).apps[id]) && (await a.pub('nonsense')) === null);
+    // The PC's helper as a stand-in: its key is remembered at the first answer, and a changed one is asked about.
+    const answer = async (store, key, asked) => {
+      let out = null;
+      const helper = chan.standIn({ trusted: [p1], send: (k, b) => { if (k === 'h') out = b; }, onInput: () => {}, key });
+      const h = await store.hello(id);
+      helper.take('H', h.bytes);
+      return store.answered(id, h, out, asked);
+    };
+    const k1 = chan.newKey(), k2 = chan.newKey();
+    let asked = 0;
+    const first = await answer(a, k1, () => { asked++; return false; }), same = await answer(mka(), k1, () => { asked++; return false; });
+    check('administrator windows: the PC\'s own key is kept from the first time', first.ok && same.ok && asked === 0 && JSON.parse(fs.readFileSync(af, 'utf8')).apps[id].pc === k1.pub);
+    const no = await answer(a, k2, async () => { asked++; return false; }), yes = await answer(a, k2, async () => { asked++; return true; }), then = await answer(a, k2, () => { asked++; return false; });
+    check('administrator windows: a changed one is asked about, refused or taken from then on', !no.ok && no.why === 'changed' && yes.ok && then.ok && asked === 2, JSON.stringify({ no, asked }));
+    await a.renew(id);
+    const renewed = await answer(a, k1, () => { asked++; return false; });
+    check('administrator windows: a new access key for the PC takes the PC\'s own key anew without asking, with the same key pair', renewed.ok && asked === 2 && (await a.pub(id)) === p1);
+    a.forget(id);
+    check('administrator windows: nothing is left of a PC taken off the list, the others stay', !JSON.parse(fs.readFileSync(af, 'utf8')).apps[id] && (await mka().pub('abcdef0123ff')) === other);
+    fs.writeFileSync(af, 'not json');
+    const fresh = mka();
+    check('administrator windows: a broken file is kept under another name', chan.validPub(await fresh.pub(id)) && fs.readdirSync(dir).some((f) => f.startsWith('admin.json.bad-')));
+  }
+
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   console.log(failed ? `\n${failed} FAILED (of ${n})` : `\nALL PASS (${n})`);
   process.exit(failed ? 1 : 0);

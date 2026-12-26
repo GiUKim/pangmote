@@ -23,4 +23,7 @@
     <string name="add_question_open">Ajouter à la liste le PC de ce code QR et s\'y connecter ? La connexion ouverte sera fermée.</string>
     <string name="add_yes">Ajouter</string>
     <string name="page_gone">L\'écran a été rechargé.</string>
+    <string name="admin_changed">La clé de %1$s a changé</string>
+    <string name="admin_changed_text">Cela arrive quand la prise en charge de l\'écran de verrouillage et des fenêtres administrateur a été réinstallée sur ce PC. Si vous ne savez pas pourquoi, annulez : seules les fenêtres administrateur ne pourront pas être contrôlées, le reste fonctionne comme avant.</string>
+    <string name="admin_go_on">Continuer</string>
 </resources>

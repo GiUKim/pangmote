@@ -44,7 +44,7 @@ const LIBS = {
   'capture.cpp': '-ld3d11 -ldxgi -ldxguid -luuid',
   'capprobe.cpp': '-ld3d11 -ldxgi -ldxguid -luuid',
   'shellops.cpp': '-lole32 -loleaut32 -lshell32 -luuid',
-  'winassist.cpp': '-lwtsapi32 -luserenv -ladvapi32 -lgdi32 -luser32',
+  'winassist.cpp': '-lwtsapi32 -luserenv -ladvapi32 -lgdi32 -luser32 -lbcrypt',
 };
 const sources = fs.readdirSync(here).filter((f) => f.endsWith('.cpp') || LINUX[f]);
 const out = (f) => LINUX[f] || f.replace(/\.cpp$/, EXES.has(f) ? '.exe' : '.dll');

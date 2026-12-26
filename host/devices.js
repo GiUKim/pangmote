@@ -22,6 +22,8 @@ const path = require('path');
 const MAX = 30;
 const validSecret = (k) => typeof k === 'string' && /^[A-Za-z0-9_-]{43}$/.test(k); // 32 bytes, base64url
 const validId = (id) => typeof id === 'string' && /^[0-9a-f]{16}$/.test(id);
+// The app's public key for administrator windows (host/adminchan.js): 65 bytes, base64url. No secret.
+const validAdmin = (s) => typeof s === 'string' && /^B[A-Za-z0-9_-]{86}$/.test(s);
 const validInstall = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(s);
 // What an app says about itself and what a person types are shown as text; cut to a length and freed of
 // control characters on the way in.
@@ -44,7 +46,7 @@ function readText(file) {
 }
 
 function create({ file, crypt, now = () => Date.now() }) {
-  let devices = []; // { id, secretEnc, name, pc, os, osName, app, install, added, last, lastIp, n, blocked }
+  let devices = []; // { id, secretEnc, name, pc, os, osName, app, install, added, last, lastIp, n, blocked, admin }
   let loaded = false, note = '', unreadableAt = 0;
   const plain = new Map(); // id -> its token, once decrypted (asked for at every new subscription)
 
@@ -63,7 +65,7 @@ function create({ file, crypt, now = () => Date.now() }) {
         devices.push({
           id: d.id, secretEnc: d.secretEnc, name: clean(d.name, 40), pc: clean(d.pc, 60), os: OSES.has(d.os) ? d.os : '', osName: clean(d.osName, 60),
           app: clean(d.app, 20), install: validInstall(d.install) ? d.install : '', added: Number(d.added) || 0, last: Number(d.last) || 0,
-          lastIp: clean(d.lastIp, 64), n: Math.max(0, Number(d.n) | 0), blocked: d.blocked === true,
+          lastIp: clean(d.lastIp, 64), n: Math.max(0, Number(d.n) | 0), blocked: d.blocked === true, admin: validAdmin(d.admin) ? d.admin : '',
         });
       }
     } catch {
@@ -84,7 +86,7 @@ function create({ file, crypt, now = () => Date.now() }) {
   const find = (id) => { ensure(); return devices.find((d) => d.id === id) || null; };
   const writable = () => { ensure(); return note !== 'unreadable'; };
   // What the host's window shows: everything but the token.
-  const pub = (d) => ({ id: d.id, name: d.name || d.pc || '', pc: d.pc, os: d.os, osName: d.osName, app: d.app, added: d.added, last: d.last, lastIp: d.lastIp, n: d.n, blocked: d.blocked });
+  const pub = (d) => ({ id: d.id, name: d.name || d.pc || '', pc: d.pc, os: d.os, osName: d.osName, app: d.app, added: d.added, last: d.last, lastIp: d.lastIp, n: d.n, blocked: d.blocked, admin: d.admin || '' });
 
   async function seal(secret) {
     if (!(await crypt.ready())) throw new Error('nostore');
@@ -145,6 +147,14 @@ function create({ file, crypt, now = () => Date.now() }) {
       save();
       return true;
     },
+    // The app's public key for administrator windows, which the host window offers to allow (assist.js trust). -> changed
+    adminKey(id, key) {
+      const d = find(id);
+      if (!d || !validAdmin(key) || d.admin === key || !writable()) return false;
+      d.admin = key;
+      save();
+      return true;
+    },
     rename(id, name) { const d = find(id); if (!d || !writable()) return false; d.name = clean(name, 40); save(); return true; },
     block(id, on) { const d = find(id); if (!d || !writable()) return false; d.blocked = !!on; save(); return true; },
     remove(id) {
@@ -160,4 +170,4 @@ function create({ file, crypt, now = () => Date.now() }) {
   };
 }
 
-module.exports = { create, validSecret, clean, MAX };
+module.exports = { create, validSecret, validAdmin, clean, MAX };

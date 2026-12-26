@@ -65,6 +65,8 @@ jobs:
         run: node release/ci-run.js node release/test-restart.js
       - name: Task Manager at the host's own level (closed when elevated, started with RunAsInvoker, one at a time)
         run: node release/ci-run.js node release/test-taskmgr.js
+      - name: Administrator windows used from a registered device (the channel between the client's app and the helper)
+        run: node release/ci-run.js node release/test-admin.js
       - name: The privacy screen (who may cover the host's monitors, when the cover goes, the helper's protocol)
         run: node release/ci-run.js node release/test-curtain.js
       - name: The host's own relay for its network (its topics only, who may come, limits, keepalive, a busy port)
@@ -141,6 +143,8 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           /tmp/gradle/bin/gradle assembleDebug bundleRelease lintDebug --no-daemon --console=plain
+      - name: The app's own cryptography against Node's (android/test-java.js)
+        run: JAVA_HOME="$JAVA_HOME_21_X64" node release/ci-run.js node android/test-java.js
       - uses: actions/upload-artifact@v4
         with:
           name: pangmote-android-debug
@@ -172,6 +176,8 @@ jobs:
           node node_modules/electron/install.js
       - name: Assist service protocol (fake service, no input)
         run: node release/ci-run.js node release/test-assist.js
+      - name: Administrator windows, with the service's own helper (winassist.exe, dry - it says what it would do and does nothing)
+        run: node release/ci-run.js node release/test-admin.js
       - name: The privacy screen's helper for real (black windows left out of the capture; injected input does not lift them)
         run: node release/ci-run.js node release/test-curtain.js --real --inject
       - name: The check of a signed Pangmote.exe (with Windows' own Authenticode verdict, on node.exe's real signature)

@@ -23,4 +23,7 @@
     <string name="add_question_open">Adicionar à lista o PC deste QR code e conectar? A conexão aberta será encerrada.</string>
     <string name="add_yes">Adicionar</string>
     <string name="page_gone">A tela foi carregada novamente.</string>
+    <string name="admin_changed">A chave de %1$s mudou</string>
+    <string name="admin_changed_text">Isso acontece quando o suporte à tela de bloqueio e às janelas de administrador é configurado de novo nesse PC. Se você não sabe o motivo, cancele: só as janelas de administrador não poderão ser controladas; o resto funciona como antes.</string>
+    <string name="admin_go_on">Continuar</string>
 </resources>

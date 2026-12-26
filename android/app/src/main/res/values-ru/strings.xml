@@ -23,4 +23,7 @@
     <string name="add_question_open">Добавить ПК с этим QR-кодом в список и подключиться? Открытое соединение будет закрыто.</string>
     <string name="add_yes">Добавить</string>
     <string name="page_gone">Экран загружен заново.</string>
+    <string name="admin_changed">Ключ ПК «%1$s» изменился</string>
+    <string name="admin_changed_text">Так бывает, если на том ПК заново настроили поддержку экрана блокировки и окон администратора. Если причина неизвестна, отмените: нельзя будет управлять только окнами администратора, остальное работает как прежде.</string>
+    <string name="admin_go_on">Продолжить</string>
 </resources>
