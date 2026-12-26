@@ -1,0 +1,12 @@
+{
+  "ko": [
+    "Windows 호스트에서 관리자 권한 창(작업 관리자, 설치 프로그램 등)과 권한 확인 창(UAC)을 원격으로 그대로 조종할 수 있습니다. 호스트 창의 '잠금 화면에서도 원격 조종' 칸에서 PC 앞에서 한 번 켜야 하고, 등록된 기기의 앱에서만 됩니다",
+    "허용한 기기는 그 PC의 관리자와 같습니다. 본인이 쓰는 기기만 허용하세요",
+    "그래픽카드가 없는 PC(가상 PC 등)에 같은 망에서 다시 접속하면 화면이 검게 나오던 문제를 고쳤습니다"
+  ],
+  "en": [
+    "On a Windows host, administrator windows (Task Manager, installers) and permission prompts (UAC) can now be used from afar like any other window. Turn it on once at that PC, in the host window's 'Remote control on the lock screen' card; it works from the app on registered devices only",
+    "An allowed device is the same as an administrator of that PC. Allow only devices you use yourself",
+    "Fixed: a black picture when connecting again on the same network to a PC without a graphics card (a virtual machine)"
+  ]
+}

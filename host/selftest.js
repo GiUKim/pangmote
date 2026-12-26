@@ -973,7 +973,7 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         const noteBefore = await page('const v = liveViews().find((x) => x.elevEl && x.elevEl.el.style.display === "block"); return v ? v.elevEl.hint.textContent : null;');
         // Allowed in the host window, at the PC: the session is not over yet, so the refusal first, then as after it.
         await hjs('showAssist({ supported: true, bundled: true, state: "running", current: true, busy: false })');
-        const card = await hjs('({ on: $("admCard").style.display !== "none", go: $("admGo").style.display !== "none", text: $("admText").textContent, state: $("admState").textContent })');
+        const card = await hjs('({ on: $("admCard").style.display !== "none", go: $("admGo").style.display !== "none", warn: $("admWarn").style.display !== "none" && /관리자와 같아서/.test($("admWarn").textContent), text: $("admText").textContent, state: $("admState").textContent })');
         const refused = await hjs('api.assist.trust(true)');
         const allowed = await A.trust({ apps: devices.list().filter((d) => d.admin) });
         await hjs('showAssist({ supported: true, bundled: true, state: "running", current: true, busy: false })');
@@ -1020,7 +1020,7 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         const okE = e.length === 12 && e[0].key.scan === 0x1e && e[0].key.flags === 10 && e[1].mouse.flags === 1 && e[2].mouse.flags === 4 && e[3].mouse.x === mon.x && e[3].mouse.y === mon.y
           && e[4].mouse.x === mon.x + mon.w - 1 && e[4].mouse.y === mon.y + mon.h - 1 && e[5].mouse.flags === 8 && e[7].mouse.flags === 16 && e[8].mouse.flags === 0x800 && e[8].mouse.data === -120 && e[9].key.scan === 0x1d && e[10].key.scan === 0xac00 && e[10].key.flags === 4 && !e.some((x) => x.stale);
         check('administrator windows: the view-only page tells no key; a device not allowed is told how it can be; it is allowed only outside a session, from the card; then the page has a channel of its own to the assist service\'s helper through the host',
-          !ro && !roTold && asked === 'ask' && /관리자 권한 창도 원격 조종/.test(noteBefore || '') && card.on && card.go && refused.why === 'remote' && allowed.ok && lists.length === 1 && lists[0].join() === 'trust,1' && !card2.go && card2.off && !!up && noteGone,
+          !ro && !roTold && asked === 'ask' && /관리자 권한 창도 원격 조종/.test(noteBefore || '') && card.on && card.go && card.warn && refused.why === 'remote' && allowed.ok && lists.length === 1 && lists[0].join() === 'trust,1' && !card2.go && card2.off && !!up && noteGone,
           JSON.stringify({ roTold, asked, noteBefore, card, refused: refused.why, allowed: allowed.ok, lists, card2, up, noteGone }));
         check('administrator windows: an ordinary window gets input through the host as ever; an administrator window and a UAC prompt get it sealed through the helper, whole and in order, with places as pixels of the desktop; the host only forgets what is let go; what was pressed that way is let go that way',
           !plain.helper.length && plain.host === 'kd,md' && okE && elev.host === 'ku+a,mu+a,mu+a' && after.helper.length === 1 && after.helper[0].key.scan === 0x1d && after.helper[0].key.flags === 10

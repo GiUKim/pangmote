@@ -2273,12 +2273,14 @@ async function showAssist(st) {
   const who = t('등록된 기기 {0}대', a.may) + (a.names.length ? ` (${a.names.slice(0, 5).map((n) => n || t('이름 없는 기기')).join(', ')}${a.names.length > 5 ? ', …' : ''})` : '');
   $('admWith').style.display = withAdmin && !st.busy ? '' : 'none';
   $('admWithText').textContent = t('관리자 권한 창도 원격 조종') + ' — ' + who;
+  $('admWithWarn').style.display = $('admWith').style.display;
   $('admCard').style.display = ready ? '' : 'none';
+  $('admWarn').style.display = a.may ? '' : 'none';
   const same = a.on === a.may && !a.extra;
   $('admState').textContent = '— ' + (a.on ? t('켜짐') : t('꺼짐'));
   $('admText').textContent = (!a.may && !a.extra ? t('작업 관리자나 설치 프로그램처럼 관리자 권한으로 실행된 창과 권한 확인 창(UAC)에는 원격 입력이 닿지 않습니다. 클라이언트 앱에서 한 번 접속해 기기로 등록하면 여기서 허용할 수 있습니다.')
     : !a.on ? t('작업 관리자나 설치 프로그램처럼 관리자 권한으로 실행된 창과 권한 확인 창(UAC)에는 원격 입력이 닿지 않습니다. 켜면 등록된 기기에서는 그대로 조종할 수 있습니다(Windows 확인 창이 한 번 뜹니다).')
-      : same ? t('등록된 기기에서 관리자 권한 창과 권한 확인 창(UAC)도 그대로 조종할 수 있습니다. 새로 등록한 기기는 여기서 다시 허용해야 합니다. Pangmote의 이 설정은 원격으로 바꿀 수 없습니다.')
+      : same ? t('등록된 기기에서 관리자 권한 창과 권한 확인 창(UAC)도 그대로 조종할 수 있습니다. 새로 등록한 기기는 여기서 다시 허용해야 합니다.')
         : t('허용한 기기 목록이 지금 등록된 기기와 다릅니다. 맞추면 등록된 기기만 관리자 권한 창을 조종할 수 있습니다(Windows 확인 창이 한 번 뜹니다).')) + (a.may ? ' ' + who : '');
   $('admGo').style.display = (a.may || a.extra) && !(a.on && same) ? '' : 'none';
   $('admGo').textContent = a.on || a.extra ? t('목록 맞추기') : t('켜기');

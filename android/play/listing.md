@@ -47,6 +47,12 @@ Pangmote는 다른 곳에 있는 내 PC를 휴대폰으로 조종하는 무료 �
 • 개인이 만든 오픈소스(MIT) 프로그램이며 보안 감사를 받지 않았습니다.
 ```
 
+**출시 노트** (0.4.0, versionCode 7: 관리자 권한 창)
+
+```
+Windows PC에서 관리자 권한으로 실행된 창(작업 관리자, 설치 프로그램 등)과 권한 확인 창(UAC)을 휴대폰에서 그대로 조종할 수 있습니다. PC의 Pangmote가 0.23.0 이상이어야 하고, PC 앞에서 이 휴대폰을 한 번 허용해야 합니다. 와이파이와 모바일 데이터를 오갈 때 더 빨리 다시 연결됩니다.
+```
+
 **출시 노트** (0.3.1, versionCode 6: 안정성)
 
 ```
@@ -119,6 +125,12 @@ Pangmote is a free remote desktop: your phone controls your own PC somewhere els
 • The PC must be on, with sleep turned off.
 • Use it with a work PC only where your company's security policy allows it.
 • Open source (MIT), made by one person, not security audited.
+```
+
+**Release notes** (0.4.0, versionCode 7: administrator windows)
+
+```
+On a Windows PC, windows running as administrator (Task Manager, installers) and permission prompts (UAC) can now be used from the phone. The PC's Pangmote must be 0.23.0 or later, and you allow this phone once at the PC. Reconnects sooner when the phone moves between Wi-Fi and mobile data.
 ```
 
 **Release notes** (0.3.1, versionCode 6: stability)
