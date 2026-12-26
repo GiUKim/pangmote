@@ -116,6 +116,8 @@ access key in your terminal. The PC needs a signed-in desktop session.
   window they stay on your PC, and the **Actions** menu sends them when you need them.
 - **The lock screen (Windows hosts).** Turn on **Remote control on the lock screen** once, with administrator approval at
   that PC, and you can type the password from afar. The PC can also be restarted from the client.
+- **Administrator windows (Windows hosts, from 0.23.0).** Installers, Task Manager and permission prompts (UAC) work from your
+  registered devices, once you have allowed them at that PC. Read [what that means](#administrator-windows-and-uac) first.
 - **Privacy mode (Windows 10 2004 and later).** Turns the host's monitors black while you work on it, once you have allowed
   it at that PC. Any mouse movement or key press there brings the picture back.
 - **One-time codes.** Let somebody help you without giving them the key: a code works once, for ten minutes, and you
@@ -175,11 +177,28 @@ The Android app shows one ad banner under its list of PCs, never while a PC is o
 - **One client at a time** per host.
 - **After a reboot** a Windows host is back once somebody signs in. A restart from Pangmote or by Windows Update usually signs
   you in again by itself. After a power cut the PC waits at the sign-in screen, where Pangmote does not run.
-- **Windows' permission prompts (UAC) and programs running as administrator** can be seen but not controlled. Task Manager
-  is an exception: Pangmote opens it so that you can use it.
+- **Windows' permission prompts (UAC) and programs running as administrator** can be used only from registered devices you
+  allowed at that PC (see below). From anywhere else, such as a browser or a one-time code, they can be seen but not controlled,
+  except Task Manager, which Pangmote opens so that you can use it.
 - **Tested mostly on 1080p monitors.** 4K, ultrawide, portrait and mixed scaling should work, but have not been verified.
 - **On a work PC,** check that your company allows remote access tools.
 - **Never give your key or a one-time code to somebody who calls you.** No bank, authority or company asks for it.
+
+### Administrator windows and UAC
+
+Read this before you turn on **Remote control of administrator windows too** in the host window's **Remote control on the lock
+screen** card.
+
+- **It is allowed at the PC only,** with Windows' own prompt, and only for apps registered with that PC (the PC app from
+  0.23.0, the Android app from 0.4.0). A device you register later has to be allowed there again.
+- **An allowed device is the same as an administrator of that PC.** Pangmote's own administrator windows take no remote input,
+  but an administrator command window can change anything, Pangmote's settings included. Allow only devices you use
+  yourself, and block a lost one in the host window at once.
+- **If malware already runs on the host PC, the picture cannot be trusted.** It could show you a false one to make you press
+  "Yes". Answer "No" to a prompt you did not cause.
+- The input is encrypted by the allowed device, and the system service checks for itself that it came from there. The host
+  program only passes it on and can neither read nor make it, so another program cannot gain administrator rights by
+  posing as the host.
 
 ## How it works
 

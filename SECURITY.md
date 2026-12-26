@@ -17,7 +17,10 @@ What the design relies on (details in the README's "보안" section):
   media channel is trusted through the DTLS fingerprints inside those messages.
 - Updates install only when their manifest verifies with the Ed25519 keys built into the app, and the files
   match the manifest.
-- The Windows lock screen support (`PangmoteAssist`, `MyRemoteAssist` before 0.10.0; LocalSystem) injects input only while the session is
-  locked, never into a UAC prompt, and serves only the signed-in user of that session.
+- The Windows lock screen support (`PangmoteAssist`, `MyRemoteAssist` before 0.10.0; LocalSystem) injects what the host
+  sends only while the session is locked, and serves only the signed-in user of that session. Into administrator windows and UAC
+  prompts it injects only input sealed for it by a registered device that was allowed with administrator rights at that PC (from
+  0.23.0); the host passes it on and can neither read nor make it. Such a device is as good as an administrator of the PC. The
+  picture is not authenticated: malware already running as the host's user could show a false one.
 
 Supported: the latest release. 지원 대상은 최신 릴리스입니다.
