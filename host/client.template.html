@@ -125,6 +125,12 @@
   .padcur { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; display: none; will-change: transform; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
   .padcur img { display: block; }
   .padring { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; box-sizing: border-box; border-radius: 50%; border: 3px solid #2b6cff; background: rgba(43,108,255,.15); z-index: 3; pointer-events: none; display: none; }
+  /* the magnifier in the black margin beside the picture (placeLens) */
+  .lens { position: absolute; z-index: 2; overflow: hidden; border-radius: 12px; background: #000; box-shadow: 0 0 0 1px #4a5668, 0 6px 20px rgba(0,0,0,.5); pointer-events: none; opacity: 0; transition: opacity .12s; }
+  .lens.on { opacity: 1; }
+  .lens video, .lens img { position: absolute; left: 0; top: 0; max-width: none; will-change: transform; }
+  .lens video { object-fit: fill; }
+  .lens img { filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
   /* the finger is at the glass's edge and the pointer goes on by itself (edgeGo) */
   .edgeglow { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .15s; }
   /* two fingers moved sideways: the monitor that comes in, at the side it comes from; blue once letting go brings it (swipeShow) */
@@ -209,6 +215,7 @@
     <option value="smooth" data-i18n>부드러움 우선 (영상·스크롤)</option>
   </select></label>
   <button id="snd" style="display:none" data-i18n>소리 켜짐</button>
+  <button id="lensBtn" style="display:none" title="트랙패드로 조작할 때 커서 주변을 화면 옆 빈 공간에 크게 보여 줍니다" data-i18n-title></button>
   <hr>
   <button id="keys" class="deskOnly" data-i18n>단축키</button>
   <button id="diagBtn" title="느리거나 끊길 때 원인을 찾기 위한 측정값" data-i18n-title data-i18n>진단</button>
@@ -987,6 +994,7 @@ function refreshStreams() {
     const st = monitors[p.idx] && monitors[p.idx].stream;
     if (st && p.video.srcObject !== st) { p.video.srcObject = st; p.video.play().catch(() => {}); }
   }
+  for (const view of liveViews()) placeLens(view);
 }
 // While something is being carried out of the picture (see attachPointer), every window shows the
 // "copy" cursor instead of the host's.
@@ -1024,6 +1032,10 @@ function sendView(force) {
       else if (!w || !cur.w) need.set(p.idx, { w: 0, h: 0 });
       else need.set(p.idx, { w: Math.max(cur.w, w), h: Math.max(cur.h, h) });
     }
+    // The magnifier shows a part of one of them larger. Asked for as long as there is room for it, not each time it comes
+    // and goes: every change of size starts the host's encoder anew.
+    const b = LENS.sharp && !viaRelay && view.lens && view.lens.used ? lensBox(view) : null, cur = b && need.get(b.pane.idx);
+    if (cur && cur.w) need.set(b.pane.idx, { w: Math.max(cur.w, Math.ceil(b.m.width * Math.min(1, b.k * dpr))), h: Math.max(cur.h, Math.ceil(b.m.height * Math.min(1, b.k * dpr))) });
   }
   // The arrangement panel shows every monitor small, including those no window shows.
   if (arr.open) for (const t of arr.host) {
@@ -1905,7 +1917,8 @@ function padImage(view) {
     el.hx = hx; el.hy = hy;
   }
 }
-function placePad(view) {
+function placePad(view) { placePadCur(view); placeLens(view); }
+function placePadCur(view) {
   if (!view.padEl) {
     if (!padOn(view)) return;
     const el = (view.padEl = view.win.document.createElement('div'));
@@ -1940,9 +1953,102 @@ function padBy(view, dx, dy) {
     const my = q.y < EDGE ? EDGE - q.y : q.y > H - EDGE ? H - EDGE - q.y : 0;
     if (mx || my) { view.pan.x += mx; view.pan.y += my; placePanes(view); scheduleView(); }
   }
+  lensPace(view, Math.hypot(dx, dy));
   placePad(view);
   return view.padAt;
 }
+// The magnifier (the user's idea, 2026-12-26): a phone's screen is longer than a monitor, and what the picture leaves
+// black shows the part around the trackpad's pointer larger, while the pointer is slow or still - when one aims or reads -
+// and not while it crosses the screen. Held sideways it is beside the picture, away from the finger (which side is
+// settled when the finger comes down and stays for that touch); upright above it, since the hand covers what is below,
+// or below when the finger came down above. It never covers the picture, goes when the margin is gone (a zoomed picture),
+// and takes no touch: the trackpad works on it as on the bare margin. It is the same video a second time, moved about.
+// zoom: how much larger than the picture; least, most: px per host pixel, whatever the zoom (a 4K monitor's text would
+// still be too small; more than this shows less and no more clearly); min: the narrowest margin worth it, px; slow, fast:
+// the pointer's speed (px/ms on the screen) below which it comes and above which it goes, each kept up for showMs / hideMs;
+// sharp: ask the host for more pixels than the picture itself needs (not through the relay for blocked networks).
+const LENS = { on: store.get('mr_lens') !== '0', zoom: 2.2, least: 0.42, most: 1.25, min: 84, slow: 0.35, fast: 1.1, showMs: 120, hideMs: 180, sharp: true };
+let viaRelay = false; // this session's picture runs through the TURN server (the stats say so)
+const lensOf = (view) => view.lens || (view.lens = { want: false, used: false, moves: [], since: 0, h: 'left', v: 'top' });
+// Where it goes and how large it shows the host: { x, y, w, h (in the window's root), k: px per host pixel, pane, m }, or
+// null when there is no room for one, or nothing to gain.
+function lensBox(view) {
+  if (!LENS.on || !padOn(view) || !view.padAt || !view.lens) return null;
+  const p = padXY(view), m = p && monitors[p.pane.idx];
+  if (!m || !p.r.width) return null;
+  const W = view.root.clientWidth, H = view.root.clientHeight, L = view.lens, gap = 8;
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity; // all the window's pictures together
+  for (const q of view.panes) { const s = q.video.style, x = parseFloat(s.left), y = parseFloat(s.top); l = Math.min(l, x); t = Math.min(t, y); r = Math.max(r, x + parseFloat(s.width)); b = Math.max(b, y + parseFloat(s.height)); }
+  const room = { left: l, right: W - r, top: t, bottom: H - b }, fits = (s) => room[s] - 2 * gap >= LENS.min;
+  const side = [L.h, L.h === 'left' ? 'right' : 'left', L.v, L.v === 'top' ? 'bottom' : 'top'].find(fits);
+  if (!side) return null;
+  let x, y, w, h;
+  if (side === 'left' || side === 'right') {
+    w = Math.min(room[side] - 2 * gap, 260); h = Math.min(H - 2 * gap, w * 2.6);
+    x = side === 'left' ? l - gap - w : r + gap; y = (H - h) / 2;
+  } else {
+    w = Math.min(W - 2 * gap, 620); h = Math.min(room[side] - 2 * gap, w * 0.72);
+    x = (W - w) / 2; y = side === 'top' ? t - gap - h : b + gap;
+  }
+  const shown = p.r.width / m.width, k = Math.max(clamp(shown * LENS.zoom, LENS.least, LENS.most), w / m.width, h / m.height);
+  return k < shown * 1.25 ? null : { x, y, w, h, k, pane: p.pane, m, side };
+}
+function placeLens(view) {
+  const L = view.lens;
+  if (!L) return;
+  const b = L.want && !L.off ? lensBox(view) : null, st = b && b.m.stream;
+  if (!b || !st) { if (L.el) { L.el.classList.remove('on'); L.side = null; } return; }
+  if (!L.el) {
+    const d = view.win.document;
+    L.el = d.createElement('div'); L.el.className = 'lens';
+    L.video = L.el.appendChild(d.createElement('video')); L.video.autoplay = L.video.muted = L.video.playsInline = true;
+    L.cur = L.el.appendChild(d.createElement('img'));
+    view.root.appendChild(L.el);
+  }
+  if (L.video.srcObject !== st) { L.video.srcObject = st; L.video.play().catch(() => {}); }
+  if (!L.used) { L.used = true; scheduleView(); }
+  const at = view.padAt, vw = b.m.width * b.k, vh = b.m.height * b.k;
+  // The pointer in the middle, but never past the monitor's edges: there the pointer goes to the side instead.
+  const x = clamp(b.w / 2 - at.x * vw, b.w - vw, 0), y = clamp(b.h / 2 - at.y * vh, b.h - vh, 0);
+  const s = L.el.style, px = (n) => Math.round(n) + 'px';
+  s.left = px(b.x); s.top = px(b.y); s.width = px(b.w); s.height = px(b.h);
+  L.video.style.width = vw + 'px'; L.video.style.height = vh + 'px';
+  L.video.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  const pic = view.padEl && view.padEl.firstChild;
+  if (pic) {
+    if (L.cur.src !== pic.src) L.cur.src = pic.src;
+    L.cur.style.width = pic.style.width;
+    L.cur.style.transform = `translate(${(x + at.x * vw - (view.padEl.hx || 0)).toFixed(1)}px, ${(y + at.y * vh - (view.padEl.hy || 0)).toFixed(1)}px)`;
+  }
+  L.side = b.side;
+  L.el.classList.add('on');
+}
+// The pointer went d px on the screen: slow enough to look closely, or crossing the screen? Looked at again by a timer
+// until it is settled, since a pointer that stands still says nothing.
+function lensPace(view, d) {
+  const L = lensOf(view), now = performance.now(), SPAN = 120;
+  if (d) L.moves.push([now, d]);
+  while (L.moves.length && now - L.moves[0][0] > SPAN) L.moves.shift();
+  const speed = L.moves.reduce((a, m) => a + m[1], 0) / SPAN;
+  const next = speed > LENS.fast ? false : speed < LENS.slow ? true : L.want;
+  if (next === L.want) L.since = 0;
+  else if (!L.since) L.since = now;
+  else if (now - L.since >= (next ? LENS.showMs : LENS.hideMs)) { L.want = next; L.since = 0; placeLens(view); }
+  clearTimeout(L.timer);
+  if (L.moves.length || L.since) L.timer = setTimeout(() => lensPace(view, 0), 40);
+}
+// A finger came down at (x, y) of the window: the lens goes to the other side for this touch.
+function lensAside(view, x, y) {
+  const L = lensOf(view), W = view.root.clientWidth, p = view.panes[0];
+  if (x > W * 0.55) L.h = 'left'; else if (x < W * 0.45) L.h = 'right';
+  L.v = p && y < parseFloat(p.video.style.top) ? 'bottom' : 'top';
+  lensPace(view, 0);
+  placeLens(view);
+}
+function paintLens() { $('lensBtn').style.display = TOUCH ? '' : 'none'; $('lensBtn').textContent = LENS.on ? tr('빈 공간 돋보기 켜짐') : tr('빈 공간 돋보기 꺼짐'); }
+$('lensBtn').onclick = () => { LENS.on = !LENS.on; store.set('mr_lens', LENS.on ? '1' : '0'); paintLens(); for (const v of liveViews()) placePad(v); scheduleView(); };
+paintLens();
+
 // At the edge of the glass (the user's idea, 2026-12-26): a finger that runs into the edge while the pointer still has
 // a way to go would have to be lifted and put down again, over and over on a zoomed picture. So the pointer goes on by
 // itself in that direction, as fast as it was going, for as long as the finger stays there (attachTouch, edgeGo). Only
@@ -2154,7 +2260,7 @@ function attachTouch(view) {
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, t: performance.now() });
     if (pts.size === 1 && (!g || g.kind !== 'after')) {
       const pad = padOn(view);
-      if (pad) padStart(view);
+      if (pad) { padStart(view); const R = root.getBoundingClientRect(); lensAside(view, ev.clientX - R.left, ev.clientY - R.top); }
       const h = hit(ev.clientX, ev.clientY);
       // Direct touch in the margin: no spot of the picture is under the finger, so nothing is clicked or held there.
       const start = pad || !h || !h.on ? null : at(h.pane, ev.clientX, ev.clientY);
@@ -2266,6 +2372,7 @@ function swipeShow(view, g) {
   const p = view.panes[0];
   if (!p) return;
   const W = view.root.clientWidth, dir = g.dx < 0 ? 1 : -1, to = sideOf(view.sel, dir), far = Math.min(SWIPE_FAR, W * SWIPE_PART);
+  if (view.lens) view.lens.off = true; // back once the picture stands (swipeEnd)
   p.video.style.transition = 'none';
   p.video.style.transform = `translateX(${Math.round(to == null ? g.dx * 0.25 : g.dx)}px)`;
   placePad(view); // the trackpad's pointer moves with the picture
@@ -2301,7 +2408,7 @@ function swipeEnd(view, g, cancelled) {
     s.transition = 'none'; s.transform = from;
     void p.video.offsetWidth; // that start is drawn first
     s.transition = 'transform .18s ease-out, opacity .18s ease-out'; s.transform = ''; s.opacity = '';
-    setTimeout(() => { s.transition = ''; if (cur) cur.style.visibility = ''; placePad(view); }, 220);
+    setTimeout(() => { s.transition = ''; if (cur) cur.style.visibility = ''; if (view.lens) view.lens.off = false; placePad(view); }, 220);
   };
   if (!cancelled && to != null && (Math.abs(g.dx) >= far || flick)) {
     if (padOn(view) && view.padAt) view.padAt = { d: to, x: view.padAt.x, y: view.padAt.y }; // the same spot of the next monitor
@@ -4420,7 +4527,7 @@ setInterval(async () => {
       rtt = pair.currentRoundTripTime;
       const rc = rep.get(pair.remoteCandidateId), lc = rep.get(pair.localCandidateId);
       relay = (rc && rc.candidateType === 'relay') || (lc && lc.candidateType === 'relay');
-      if (rc && lc) turnPath(!!relay);
+      if (rc && lc) { turnPath(!!relay); viaRelay = !!relay; }
     }
   });
   const fps = {}, res = {};

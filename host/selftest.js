@@ -1285,6 +1285,14 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         await sleep(800);
         fs.writeFileSync(out.replace(/\.png$/, name + '-settings.png'), (await pw.webContents.capturePage()).toPNG());
         await pjs(`document.getElementById('moreBtn').click(); document.getElementById('keyBtn').click(); 1`);
+        // The magnifier in the black margin, the pointer standing still a third into the picture (<file>-<way>-lens.png);
+        // and with the host asked for no more pixels than the picture needs (-lens-soft.png).
+        for (const sharp of [true, false]) {
+          await pjs(`setTouchMode('pad'); LENS.sharp = ${sharp}; mainView.padAt = { d: mainView.sel, x: .33, y: .42 }; Object.assign(lensOf(mainView), { want: true, used: true }); layout(mainView); lastView = ''; sendView(true); 1`);
+          await sleep(4000);
+          fs.writeFileSync(out.replace(/\.png$/, name + (sharp ? '-lens' : '-lens-soft') + '.png'), (await pw.webContents.capturePage()).toPNG());
+          console.log('[selftest] INFO  lens' + name + (sharp ? '' : ' (soft)') + ': ' + await pjs(`JSON.stringify({ box: (({ x, y, w, h, k, side }) => ({ x, y, w, h, k, side }))(lensBox(mainView) || {}), view: lastView, res: window.__rd.res })`));
+        }
         // Half way through two fingers moved sideways (with more than one monitor): the picture following the fingers
         // and the monitor that comes named at its side; then given up.
         const swiping = await pjs(`(async () => {
@@ -2480,6 +2488,54 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       check('a phone\'s trackpad: a finger that ran into the edge of the glass keeps the pointer and the zoomed picture going, until it comes back or is lifted; one that came slowly does not',
         glide.lit && glide.on > 0.02 && glide.panned && glide.tremble > 0.01 && glide.other && glide.back === 0 && glide.dark && glide.slow === 0 && glide.lifted === 0 && glide.second === 0
           && glide.cancelled === 0 && glide.end.x > 0.999 && glide.end.sent === 0 && !glide.end.lit && glide.drag > 0.02 && glide.held, JSON.stringify(glide));
+      // The magnifier in the black margin (2026-12-26, the user's idea): there while the pointer stands or goes slowly, gone
+      // while it crosses the screen, as it was at a speed in between; the pointer in its middle, at the host's edge at the
+      // side; beside the picture away from the finger, for the whole of a touch, or above it; never over the picture and
+      // never in the finger's way; gone with the margin; the host asked for more pixels, but not over the TURN server; off by
+      // the menu's button.
+      const lens = await js(`(async () => {
+        if (typeof mainView.sel !== 'number') setSel(mainView, 0);
+        const ak = autoKbd, ro0 = READONLY, relay0 = viaRelay, on0 = LENS.on; autoKbd = false; READONLY = false; viaRelay = false; LENS.on = true; mainView.lens = null;
+        const wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), root = mainView.root, out = {}, st = root.style.cssText;
+        const m = monitors[mainView.sel], ar = m.width / m.height;
+        // The window's area as a phone's, held sideways or upright: w x h px, the picture in it as wide or as high as it goes.
+        const area = (w, h) => { root.style.cssText = st + ';left:0;top:0;right:auto;bottom:auto;width:' + w + 'px;height:' + h + 'px'; mainView.zoom = 1; mainView.padAt = { d: mainView.sel, x: .5, y: .5 }; layout(mainView); };
+        const R = () => root.getBoundingClientRect();
+        const P = (type, id, x, y) => root.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: id, isPrimary: true, clientX: R().left + x, clientY: R().top + y, bubbles: true, cancelable: true }));
+        const L = () => mainView.lens || {}, on = () => !!L().el && L().el.classList.contains('on');
+        const asked = () => { lastView = ''; window.__rd.trace = []; sendView(true); const v = window.__rd.trace.find((x) => x.t === 'view'); return v.v.find((x) => x.i === mainView.sel).w; };
+        // Whether the lens lies on the picture, and where the pointer is in it (0..1).
+        const over = () => { const a = L().el.getBoundingClientRect(), b = mainView.panes[0].video.getBoundingClientRect(); return a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1; };
+        const spot = () => { const a = L().el.getBoundingClientRect(), v = L().video.getBoundingClientRect(); return [(v.left + mainView.padAt.x * v.width - a.left) / a.width, (v.top + mainView.padAt.y * v.height - a.top) / a.height].map((n) => +n.toFixed(2)); };
+        window.__rd.trace = [];
+        setTouchMode('pad');
+        const H = 360, W = Math.round(H * ar) + 300; // 150 px free on either side
+        area(W, H); const plain = asked();
+        P('pointerdown', 81, W - 20, 200); await wait(260);
+        out.still = on(); out.side = L().side; out.clear = !over(); out.mid = spot(); out.through = getComputedStyle(L().el).pointerEvents;
+        out.more = asked() > plain; viaRelay = true; out.relay = asked() === plain; viaRelay = false;
+        // Across the screen: gone; slowly: back; at a speed in between it stays as it is. The finger ends on the other side.
+        const go = async (px, n, from) => { let x = from; for (let i = 0; i < n; i++) { x -= px; P('pointermove', 81, x, 200); await wait(16); } return x; };
+        let x = await go(34, 18, W - 20); out.fast = on();
+        await wait(420); out.back = on(); out.stays = L().side;
+        P('pointerup', 81, x, 200);
+        P('pointerdown', 82, 20, 200); await wait(30); out.other = L().side; P('pointerup', 82, 20, 200);
+        mainView.padAt = { d: mainView.sel, x: 0, y: 0 }; placePad(mainView); out.corner = spot();
+        mainView.zoom = 3; layout(mainView); out.zoomed = on(); mainView.zoom = 1; layout(mainView); out.again = on();
+        $('lensBtn').click(); out.off = on(); out.kept = localStorage.getItem('mr_lens'); out.offAsk = asked() === plain; $('lensBtn').click(); out.on = on();
+        setTouchMode('direct'); placePad(mainView); out.direct = on(); setTouchMode('pad');
+        // Upright: above the picture, below when the finger came down above.
+        const w2 = 380, h2 = Math.round(w2 / ar) + 440;
+        area(w2, h2); P('pointerdown', 83, 200, h2 - 40); await wait(300); out.up = on() && L().side; out.upClear = !over(); P('pointerup', 83, 200, h2 - 40);
+        P('pointerdown', 84, 200, 30); await wait(30); out.down = on() && L().side; P('pointerup', 84, 200, 30);
+        root.style.cssText = st; clearTimeout(L().timer); if (L().el) L().el.remove(); mainView.lens = null; localStorage.removeItem('mr_lens');
+        window.__rd.trace = null; autoKbd = ak; READONLY = ro0; viaRelay = relay0; LENS.on = on0; paintLens();
+        setTouchMode('direct'); layout(mainView); lastView = ''; sendView(true);
+        return out;
+      })()`);
+      check('a phone\'s trackpad: the part around a slow or still pointer larger in the black margin, away from the finger, never over the picture; not while the pointer crosses the screen, nor without a margin, nor switched off',
+        lens.still && lens.side === 'left' && lens.clear && lens.mid.every((n) => n > .45 && n < .55) && lens.through === 'none' && lens.more && lens.relay && !lens.fast && lens.back && lens.stays === 'left' && lens.other === 'right'
+          && lens.corner.every((n) => n < .05) && !lens.zoomed && lens.again && !lens.off && lens.kept === '0' && lens.offAsk && lens.on && !lens.direct && lens.up === 'top' && lens.upClear && lens.down === 'bottom', JSON.stringify(lens));
       // The keyboard comes up by itself (2026-11-26): the host says a text caret came up after the tap (a made-up answer
       // here: small text near the bottom of the picture): the hidden field takes the focus (the phone's keyboard), the
       // picture is zoomed in about the caret and the caret stays in the window; no caret after the next tap: the

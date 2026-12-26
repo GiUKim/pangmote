@@ -1838,6 +1838,15 @@ the client app instead).
   are the screen's to the pixel, also beside the camera's cut-out where the page ends 49 px earlier; a finger that comes from inside
   is not taken for "back" or for the status bar, however long it stays; one put down within some 25 px of the left or right edge and moved
   inwards is (`pointercancel`), as before. The self-test acts it out (its hidden window is hardly ever asked to draw: frames from a timer there).
+  **The magnifier in the black margin** (`LENS`, `placeLens`, `lensBox`, `lensPace`; 2026-12-26, the user's idea; a trial on the branch
+  `phone-lens` until the user has settled its values on a real phone). The trackpad only: while the pointer is slow or still the part around it is
+  shown larger in the margin the picture leaves: held sideways beside the picture, away from where the finger came down
+  (settled then, kept for the whole touch), upright above it, or below when the finger came down above. It goes while the pointer crosses the
+  screen (two speeds, `slow` and `fast`, each kept up for a moment, so that it does not flicker), when the margin is under `min` px (a zoomed picture),
+  during two fingers sideways, and with the button in 설정 ▾ (`mr_lens`). It is the same video a second time, moved about (one decoder), never
+  over the picture and never in a finger's way (`pointer-events: none`). The host is asked for the pixels it shows as long as there is room for it, not each
+  time it comes and goes (a new size starts the encoder anew), and not over the TURN server (`viaRelay`). A 1920x1080 host held upright then sends all of its
+  pixels instead of 1280x720; held sideways it sent them all before.
   **The keyboard comes up by itself** where a tap made a text caret appear on the host (the user's wish: "Caret
   Blinking"): after a tap's click the page sends `caretq` (phones and tablets only: `autoKbd`), `caretQuery` in host.js
   looks four times over a second (`CARET_LOOKS`) through `main.js caretNow`: Windows' system caret
