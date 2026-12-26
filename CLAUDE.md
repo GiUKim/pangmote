@@ -1845,8 +1845,8 @@ the client app instead).
   are the screen's to the pixel, also beside the camera's cut-out where the page ends 49 px earlier; a finger that comes from inside
   is not taken for "back" or for the status bar, however long it stays; one put down within some 25 px of the left or right edge and moved
   inwards is (`pointercancel`), as before; the slow start there too, all four edges both ways up, with the button held, pushing again and again. The self-test acts it out (its hidden window is hardly ever asked to draw: frames from a timer there).
-  **The magnifier in the black margin** (`LENS`, `placeLens`, `lensBox`, `lensPace`; 2026-12-26, the user's idea; a trial on the branch
-  `phone-lens` until the user has settled its values on a real phone). The trackpad only: while the pointer is slow or still the part around it is
+  **The magnifier in the black margin** (`LENS`, `placeLens`, `lensBox`, `lensPace`; 2026-12-26, the user's idea; tried by
+  them on their phone in a trial app first, whose values they kept: "디폴트 셋팅값이 마음에 드네요"; 0.24.0). The trackpad only: while the pointer is slow or still the part around it is
   shown larger in the margin the picture leaves: held sideways beside the picture, away from where the finger came down
   (settled then, kept for the whole touch), upright above it, or below when the finger came down above. It goes while the pointer crosses the
   screen (two speeds, `slow` and `fast`, each kept up for a moment, so that it does not flicker), when the margin is under `min` px (a zoomed picture),

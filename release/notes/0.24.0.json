@@ -1,0 +1,12 @@
+{
+  "ko": [
+    "휴대폰(트랙패드): 손가락이 화면 끝에 닿아 더 갈 수 없어도 커서와 확대한 화면이 그쪽으로 계속 움직입니다. 천천히 와서 끝에서 밀고 있어도 됩니다. 손을 떼거나 되돌리면 바로 멈춥니다",
+    "휴대폰(트랙패드): 커서를 천천히 움직이거나 멈추면 화면 옆이나 위의 검은 여백에 커서 주변이 크게 보입니다. '설정'의 '빈 공간 돋보기'로 끌 수 있습니다",
+    "휴대폰 앱은 업데이트하지 않아도 됩니다. 이 PC를 업데이트하면 다음 접속부터 바뀝니다"
+  ],
+  "en": [
+    "Phone (trackpad): when your finger reaches the edge of the screen and cannot go further, the pointer and a zoomed picture keep moving that way, also when the finger came slowly and pushes on at the edge. Lift it or move it back to stop",
+    "Phone (trackpad): while the pointer moves slowly or stands still, the part around it is shown larger in the black margin beside or above the picture. 'Magnifier in the empty space' under 'Settings' turns it off",
+    "The phone app needs no update for this: update this PC and it is there from the next connection"
+  ]
+}
