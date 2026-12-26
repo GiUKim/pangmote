@@ -4620,10 +4620,12 @@ setInterval(async () => {
 }, 2000);
 
 // The host's problem report (host/report.js), asked for when 진단 opens or is refreshed while connected: { text, wait }.
-const hostRep = { text: '', wait: false, parts: null, timer: 0 };
+// The host makes one every 3 s at most and says nothing to a question before that, so the one just received stays, and one on
+// its way is not asked for again (0.21.0-0.24.0: 진단 closed and opened again showed "on its way" for 15 s, then "not received").
+const hostRep = { text: '', wait: false, parts: null, timer: 0, at: -1e9, dc: null };
 function askHostReport() {
-  if (!dc || dc.readyState !== 'open') return;
-  hostRep.wait = true; hostRep.parts = null;
+  if (!dc || dc.readyState !== 'open' || (hostRep.dc === dc && (hostRep.wait || performance.now() - hostRep.at < 3500))) return;
+  hostRep.wait = true; hostRep.parts = null; hostRep.dc = dc;
   clearTimeout(hostRep.timer);
   hostRep.timer = setTimeout(() => { if (!hostRep.wait) return; hostRep.wait = false; hostRep.text = tr('(호스트 보고서를 받지 못했습니다)'); refreshDiag(); }, 15000);
   send({ t: 'report' });
@@ -4633,7 +4635,7 @@ function gotHostReport(m) {
   if (!hostRep.parts || hostRep.parts.length !== m.n) hostRep.parts = new Array(m.n).fill(null);
   hostRep.parts[m.i] = m.text;
   if (hostRep.parts.some((x) => x === null)) return;
-  hostRep.text = hostRep.parts.join(''); hostRep.parts = null; hostRep.wait = false;
+  hostRep.text = hostRep.parts.join(''); hostRep.parts = null; hostRep.wait = false; hostRep.at = performance.now();
   clearTimeout(hostRep.timer);
   window.__rd.hostReport = hostRep.text.length;
   refreshDiag();

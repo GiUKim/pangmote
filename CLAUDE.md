@@ -644,7 +644,8 @@ the client app instead).
   - The client's 진단: always this PC, its browser, whether it is the client app and whether the page is signed, the
     measurements once there are enough, the last 40 steps of connecting (`connTrail`: connect.log's steps with the time
     of day, kept in the page too, so browsers have them), and, while connected, the host's report. The start panel links
-    to it ("연결이 안 되나요? 문제 보고서"), since a connection that fails is when it is needed most.
+    to it ("연결이 안 되나요? 문제 보고서"), since a connection that fails is when it is needed most. Opened again within 3 s it
+    keeps the host's report it has (`askHostReport`, after 0.24.0; the host answers nothing that soon, and the page waited in vain).
   - The lock screen helper's side (`assist.diag`, Windows): installed or not and whether it is this app's program, and
     this host's place (`whoAmI`: its session and the console's, elevated or not, someone signed in at the console and
     whether that is this host's user, from `ProcessIdToSessionId`, `WTSGetActiveConsoleSessionId`, the token's

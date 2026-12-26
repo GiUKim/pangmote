@@ -615,12 +615,15 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         for (let i = 0; i < 150 && !window.__rd.hostReport; i++) await new Promise((r) => setTimeout(r, 100));
         const v = document.getElementById('diagText').value;
         document.getElementById('diagClose').click();
-        return { v, n: window.__rd.hostReport || 0, link: !!document.getElementById('panelReport') };
+        openDiag(); // again at once: the host answers one question every 3 s, so the report just received has to stay
+        const again = document.getElementById('diagText').value;
+        document.getElementById('diagClose').click();
+        return { v, n: window.__rd.hostReport || 0, link: !!document.getElementById('panelReport'), again: again.includes('Pangmote problem report (host)') };
       })()`);
       const steps = /\n연결 단계 \(최근 \d+개\)\n[\s\S]*request key[\s\S]*connected \+\d+ ms/.test(c.v);
-      check('the client\'s 진단 has the steps of the connection and, while connected, the host\'s report (over the session\'s channel), with no key; the start panel links to it',
-        steps && c.n > 0 && c.v.includes('Pangmote problem report (host)') && !c.v.includes(cfg.key) && c.link,
-        JSON.stringify({ steps, hostReport: c.n, link: c.link, start: c.v.slice(0, 160) }));
+      check('the client\'s 진단 has the steps of the connection and, while connected, the host\'s report (over the session\'s channel), with no key, also when it is opened again at once; the start panel links to it',
+        steps && c.again && c.n > 0 && c.v.includes('Pangmote problem report (host)') && !c.v.includes(cfg.key) && c.link,
+        JSON.stringify({ steps, hostReport: c.n, link: c.link, again: c.again, start: c.v.slice(0, 160) }));
 
       // "개발자에게 보내기" in both (host/inquiry.js, relay/inquiry.py), against a stand-in for the server on 127.0.0.1: an
       // isolated run has nowhere to send to until the test names it. Nothing goes out before the button is pressed; too
@@ -668,7 +671,8 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       h.sent = /PM-7K3QXA/.test(h2.said) && !h2.form && h2.logged && h2.again && got.length === 2 && sent.from === 'host' && sent.email === 'someone@example.com' && /어제부터/.test(sent.text) && sent.report === h2.shownText && !!sent.app && !!sent.os;
       h.closedNetwork = h2.closed;
       inquiry.T.url = '';
-      const p1 = await inPage(`openDiag(); for (let i = 0; i < 150 && !window.__rd.hostReport; i++) await wait(100);
+      // This opening's report, not the one of the check above (which left hostReport set: the text then changed between the press and the look at it).
+      const p1 = await inPage(`openDiag(); for (let i = 0; i < 160 && (hostRep.wait || !hostRep.text); i++) await wait(100);
         const o = { form: shown(), quiet: said() === '' };
         window.__rd.inquiryUrl = ${JSON.stringify(deskUrl)};
         el('askText').value = '연결이 자꾸 끊깁니다. 와이파이예요.'; o.said = await press(); o.gone = !shown(); o.text = el('diagText').value;
