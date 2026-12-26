@@ -151,6 +151,7 @@ to direct touch instead.
 | Fingers | |
 |---|---|
 | Drag one | Move the pointer |
+| Drag one to the edge of the phone's screen and stay | The pointer keeps going that way |
 | Tap | Click |
 | Hold, then let go | Right-click |
 | Hold, then move | Drag |
@@ -159,6 +160,10 @@ to direct touch instead.
 | Pinch | Zoom |
 
 Tap a text field on the PC and the phone's keyboard comes up by itself, in most programs.
+
+While the pointer moves slowly or stands still, the part around it is shown larger in the black margin beside or above the
+PC's picture. Held upright this uses more data while the PC's screen scrolls; turn it off under **Settings ▾ > Magnifier in the empty space**.
+(Both from 0.24.0 on the PC.)
 
 The Android app shows one ad banner under its list of PCs, never while a PC is open. The PC program has no ads.
 
