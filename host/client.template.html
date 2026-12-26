@@ -131,7 +131,7 @@
   .lens video, .lens img { position: absolute; left: 0; top: 0; max-width: none; will-change: transform; }
   .lens video { object-fit: fill; }
   .lens img { filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
-  /* the finger is at the glass's edge and the pointer goes on by itself (edgeGo) */
+  /* the finger is at the glass's edge and the pointer goes on by itself, or is about to (edgeGo) */
   .edgeglow { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .15s; }
   /* two fingers moved sideways: the monitor that comes in, at the side it comes from; blue once letting go brings it (swipeShow) */
   .swipe { position: absolute; top: 50%; z-index: 4; display: none; padding: 10px 18px; border-radius: 22px; background: rgba(20,23,28,.9); border: 1px solid #3a4350; color: #e6e8eb; font: 600 15px var(--mr-font); white-space: nowrap; pointer-events: none; transform: translateY(-50%); box-shadow: 0 4px 14px rgba(0,0,0,.5); transition: background .12s, border-color .12s; }
@@ -2051,12 +2051,21 @@ paintLens();
 
 // At the edge of the glass (the user's idea, 2026-12-26): a finger that runs into the edge while the pointer still has
 // a way to go would have to be lifted and put down again, over and over on a zoomed picture. So the pointer goes on by
-// itself in that direction, as fast as it was going, for as long as the finger stays there (attachTouch, edgeGo). Only
-// a finger that came with some speed starts it: one that came to rest near the edge is aiming at something there.
+// itself in that direction for as long as the finger stays there (attachTouch, edgeGo), faster by and by. It starts
+// - at once, as fast as it was going, when the finger came to the edge with some speed (start);
+// - and, since a finger that came slowly is stopped by the edge too and pushes on without getting anywhere (the user's
+//   word after trying it, the same day), when the finger stays where it came to the edge: up to `hold` ms, the shorter
+//   the faster it came, shorter too while the zoomed picture has more to show there, longer with the button held. (One
+//   that still gets on, however slowly, is no such finger.) A faint light says so beforehand. Such a start is slow, and a finger lifted within
+//   `undo` ms of it - sooner than anybody can answer to what they see: it was at its place and about to lift - puts the
+//   pointer back to where it stood.
+// A finger that is near the edge only by the way (moved along it, or put down there) starts nothing: it must have come
+// `reach` px towards it in this touch, and its last stroke must have gone there more than along it.
 // band: px from the edge that count as the edge (a fingertip's middle never quite gets there); start: the finger's
-// speed towards the edge that starts it, px/ms; max: the pointer's speed at most, px/ms on the screen; back: px the
-// finger comes back that end it (less is a finger's tremble).
-const GLIDE = { band: 24, start: 0.25, max: 0.9, back: 4 };
+// speed towards the edge that starts it, px/ms; max: the pointer's speed at most, px/ms on the screen, reached after
+// `ramp` ms (0: it keeps the speed it began with); from: its speed at a slow start; back: px the finger comes back that
+// end it (less is a finger's tremble, or its giving way as it pushes: such a finger stands).
+const GLIDE = { band: 24, start: 0.25, max: 0.9, back: 4, hold: 400, reach: 12, from: 0.15, ramp: 1200, undo: 200 };
 // How far a finger is from each edge of the glass. The page's own edges are not always the glass's: a finger goes on
 // over a browser's address bar, the keyboard or the space beside a camera. So by the screen's coordinates, unless they
 // cannot be this window's (made-up events; a second screen): then by the window's.
@@ -2065,8 +2074,8 @@ function glassEdges(win, ev) {
   if (ox >= -1 && oy >= -1 && ox + win.innerWidth <= s.width + 1 && oy + win.innerHeight <= s.height + 1) return { left: ev.screenX, right: s.width - ev.screenX, top: ev.screenY, bottom: s.height - ev.screenY };
   return { left: ev.clientX, right: win.innerWidth - ev.clientX, top: ev.clientY, bottom: win.innerHeight - ev.clientY };
 }
-// A soft light along the edge the pointer is going on towards (x, y: -1, 0 or 1).
-function edgeGlow(view, x, y) {
+// A soft light along the edge the pointer is going on towards (x, y: -1, 0 or 1); fainter when it is about to.
+function edgeGlow(view, x, y, soon) {
   if (!view.glowEl) {
     if (!x && !y) return;
     view.glowEl = view.win.document.createElement('div'); view.glowEl.className = 'edgeglow'; view.root.appendChild(view.glowEl);
@@ -2075,7 +2084,7 @@ function edgeGlow(view, x, y) {
   if (x) s.push(`inset ${-x * 18}px 0 16px -12px rgba(90,150,255,.8)`);
   if (y) s.push(`inset 0 ${-y * 18}px 16px -12px rgba(90,150,255,.8)`);
   if (s.length) view.glowEl.style.boxShadow = s.join(',');
-  view.glowEl.style.opacity = s.length ? '1' : '0';
+  view.glowEl.style.opacity = !s.length ? '0' : soon ? '0.45' : '1';
 }
 // The ring of a long press: let go now for the right button, move on for a drag.
 function padRing(view, at) {
@@ -2211,51 +2220,102 @@ function attachTouch(view) {
     }
   };
   // Going on at the edge of the glass (GLIDE), each direction for itself: the blocked one goes by itself, the other one
-  // still follows the finger. g.glide: { x, y: the pointer's own speed, px/ms; px, py: the furthest the finger got }.
-  const goOff = () => { if (g && g.glide) { view.win.cancelAnimationFrame(g.glide.raf); g.glide = null; edgeGlow(view, 0, 0); } };
+  // still follows the finger. g.ways, per direction: { dir: where the finger is going (-1, 1), turn: where it turned
+  // that way last (and o: where it was in the other direction then), ext: the furthest it got since, lo, hi: the ends
+  // of all it did, side: the edge it came to and is at (0: none), push: it may be pushing on there, soon: the faint
+  // light is on, top: its fastest towards it there, done: the host's screen ends that way, v: the pointer's own speed, px/ms, v0, t0: that speed at
+  // its beginning and when that was }. g.stands: where the finger stands and since when. g.glide: the frames under way
+  // while something goes on or may start.
+  const newWay = (pos, o) => ({ dir: 0, turn: pos, o, ext: pos, lo: pos, hi: pos, side: 0, push: false, soon: false, top: 0, done: false, v: 0, v0: 0, t0: 0 });
+  const launch = (w, side, speed, now) => { w.v = side * speed; w.v0 = speed; w.t0 = now; };
+  // Whether the pointer can go on that way at all, and whether it stands where a zoomed picture has more to show there.
+  const room = (k, w, side) => !w.done && (view.panes.length > 1 || (side > 0 ? view.padAt[k] < 0.9999 : view.padAt[k] > 0));
+  const more = (k, side) => {
+    const p = padXY(view);
+    if (!p) return false;
+    const [lo, hi] = k === 'x' ? ['left', 'right'] : ['top', 'bottom'];
+    return side > 0 ? p.r[hi] > p.R[hi] + 1 && p[k] > p.R[hi] - p.R[lo] - 40 : p.r[lo] < p.R[lo] - 1 && p[k] < 40;
+  };
+  // `lifted`: the finger left (or a second one came): what a slow start did in its first moment is taken back.
+  const goOff = (lifted) => {
+    const a = g && g.glide;
+    if (!a) return;
+    const u = a.undo;
+    if (lifted && u && g.ways[u.k].v && performance.now() - u.t < GLIDE.undo && view.padAt.d === u.d) {
+      view.padAt = { ...view.padAt, [u.k]: u.at };
+      view.pan[u.k] = u.pan;
+      placePanes(view); placePad(view);
+      queueMove(view, view.padAt, g.kind === 'drag' ? 1 : 0);
+    }
+    view.win.cancelAnimationFrame(a.raf);
+    g.glide = null;
+    g.ways.x.v = g.ways.y.v = 0;
+    edgeGlow(view, 0, 0);
+  };
   const goStep = () => {
     const a = g && g.glide;
     if (!a) return;
-    const now = performance.now(), dt = Math.min(50, now - a.t), was = view.padAt;
+    const now = performance.now(), dt = Math.min(50, now - a.t), was = view.padAt, { x: X, y: Y } = g.ways, soon = { x: 0, y: 0 };
     a.t = now;
-    const p = padBy(view, a.x * dt, a.y * dt);
-    if (!p) return goOff();
-    // The end of the host's screen in that direction: nothing more to go for there.
-    if (dt > 0 && p.d === was.d) { if (p.x === was.x) a.x = 0; if (p.y === was.y) a.y = 0; }
-    if (p.d !== was.d || p.x !== was.x || p.y !== was.y) queueMove(view, p, g.kind === 'drag' ? 1 : 0);
-    if (!a.x && !a.y) return goOff();
-    edgeGlow(view, Math.sign(a.x), Math.sign(a.y));
+    for (const [k, w] of [['x', X], ['y', Y]]) {
+      if (w.v) { // faster by and by
+        const u = GLIDE.ramp ? Math.min(1, (now - w.t0) / GLIDE.ramp) : 0;
+        w.v = Math.sign(w.v) * (w.v0 + Math.max(0, GLIDE.max - w.v0) * u * u);
+        continue;
+      }
+      if (!w.push || !room(k, w, w.side)) { w.soon = false; continue; }
+      const waited = now - g.stands.t; // a finger that stands still sends nothing: these frames look
+      const wait = GLIDE.hold * clamp(1 - w.top / GLIDE.start, 0, 1) * (more(k, w.side) ? 0.7 : 1) * (g.kind === 'drag' ? 1.5 : 1);
+      if (waited >= wait) {
+        a.undo = { t: now, k, d: view.padAt.d, at: view.padAt[k], pan: view.pan[k] };
+        launch(w, w.side, clamp(w.top, GLIDE.from, GLIDE.max), now);
+      } else if (w.soon || waited > wait * 0.4) { w.soon = true; soon[k] = w.side; } // once lit it stays: no flicker as the finger creeps on
+    }
+    if (X.v || Y.v) {
+      const p = padBy(view, X.v * dt, Y.v * dt);
+      if (!p) return goOff();
+      // The end of the host's screen in that direction: nothing more to go for there.
+      if (dt > 0 && p.d === was.d) for (const [k, w] of [['x', X], ['y', Y]]) if (w.v && p[k] === was[k]) { w.v = 0; w.done = true; }
+      if (p.d !== was.d || p.x !== was.x || p.y !== was.y) queueMove(view, p, g.kind === 'drag' ? 1 : 0);
+    }
+    if (!X.v && !Y.v && !X.side && !Y.side) return goOff();
+    if (X.v || Y.v) edgeGlow(view, Math.sign(X.v), Math.sign(Y.v)); else edgeGlow(view, soon.x, soon.y, true);
     a.raf = view.win.requestAnimationFrame(goStep);
   };
   // What of a finger's move (dx, dy) still moves the pointer; starts, speeds up and ends its going on by itself.
-  const edgeGo = (ev, now, dx, dy) => {
-    const h = g.hist || (g.hist = []); // the last 80 ms, for the finger's speed
+  const edgeGo = (ev, now, dx, dy, pt) => {
+    const h = g.hist || (g.hist = []) /* the last 80 ms, for the finger's speed */, ways = g.ways || (g.ways = { x: newWay(pt.x0, pt.y0), y: newWay(pt.y0, pt.x0) });
     h.push({ t: now, x: ev.clientX, y: ev.clientY });
     while (h.length > 2 && now - h[1].t > 80) h.shift();
-    const ms = now - h[0].t, vx = ms > 8 ? (ev.clientX - h[0].x) / ms : 0, vy = ms > 8 ? (ev.clientY - h[0].y) / ms : 0;
-    const e = glassEdges(view.win, ev), gain = PAD_GAIN(Math.hypot(vx, vy)), had = g.glide;
-    const a = had || { x: 0, y: 0, px: 0, py: 0, t: now, raf: 0 };
-    const axis = (k, v, other, pos, low, high, d) => {
-      const out = v < 0 && low <= GLIDE.band ? -1 : v > 0 && high <= GLIDE.band ? 1 : 0, fast = Math.min(GLIDE.max, Math.abs(v) * gain);
-      if (a[k]) {
-        const dir = Math.sign(a[k]), far = a['p' + k];
-        if ((far - pos) * dir > GLIDE.back) { a[k] = 0; g.hist = [{ t: now, x: ev.clientX, y: ev.clientY }]; return d; } // the finger comes back
-        if ((pos - far) * dir > 0) a['p' + k] = pos;
-        if (out === dir && fast > Math.abs(a[k])) a[k] = dir * fast;
-        return 0;
+    const ms = now - h[0].t, f = ms > 8 ? { x: (ev.clientX - h[0].x) / ms, y: (ev.clientY - h[0].y) / ms } : { x: 0, y: 0 };
+    const gain = PAD_GAIN(Math.hypot(f.x, f.y)), e = glassEdges(view.win, ev);
+    if (!g.stands || Math.hypot(ev.clientX - g.stands.x, ev.clientY - g.stands.y) > GLIDE.back) g.stands = { x: ev.clientX, y: ev.clientY, t: now };
+    const axis = (k, other, pos, o, low, high, d) => {
+      const w = ways[k];
+      w.lo = Math.min(w.lo, pos); w.hi = Math.max(w.hi, pos);
+      if ((pos - w.ext) * w.dir > 0) w.ext = pos;
+      else if (Math.abs(pos - w.ext) > GLIDE.back) { // it turned
+        if (w.dir) { w.turn = w.ext; w.o = o; }
+        w.dir = Math.sign(pos - w.ext); w.ext = pos; w.top = 0; w.done = false;
       }
-      if (out && Math.abs(v) >= GLIDE.start && Math.abs(v) > Math.abs(other) / 2) { a[k] = out * fast; a['p' + k] = pos; }
+      if (w.v && w.dir !== Math.sign(w.v)) { w.v = w.side = 0; w.push = false; g.hist = [{ t: now, x: ev.clientX, y: ev.clientY }]; return d; } // the finger comes back
+      const edge = low <= GLIDE.band ? -1 : high <= GLIDE.band ? 1 : 0, v = f[k] * edge, fast = Math.min(GLIDE.max, v * gain);
+      w.side = edge && edge === w.dir ? edge : 0;
+      w.push = !!w.side && (edge > 0 ? w.ext - w.lo : w.hi - w.ext) >= GLIDE.reach && Math.abs(w.ext - w.turn) >= Math.abs(o - w.o) / 2;
+      w.top = w.side ? Math.max(w.top, v) : 0;
+      if (w.v) { if (w.side && fast > Math.abs(w.v)) launch(w, edge, fast, now); return 0; }
+      if (w.side && v >= GLIDE.start && v > Math.abs(other) / 2 && room(k, w, edge)) launch(w, edge, fast, now);
       return d;
     };
-    const x = axis('x', vx, vy, ev.clientX, e.left, e.right, dx), y = axis('y', vy, vx, ev.clientY, e.top, e.bottom, dy);
-    if (!a.x && !a.y) goOff();
-    else if (!had) { g.glide = a; a.raf = view.win.requestAnimationFrame(goStep); }
+    const x = axis('x', f.y, ev.clientX, ev.clientY, e.left, e.right, dx), y = axis('y', f.x, ev.clientY, ev.clientX, e.top, e.bottom, dy);
+    if (!ways.x.v && !ways.y.v && !ways.x.side && !ways.y.side) goOff();
+    else if (!g.glide) { g.glide = { t: now, raf: 0, undo: null }; g.glide.raf = view.win.requestAnimationFrame(goStep); }
     return { x, y };
   };
   const down = (ev) => {
     if (ev.pointerType !== 'touch' || !ours(ev)) return;
     take(ev);
-    goOff();
+    goOff(true);
     try { root.setPointerCapture(ev.pointerId); } catch {}
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, t: performance.now() });
     if (pts.size === 1 && (!g || g.kind !== 'after')) {
@@ -2310,7 +2370,7 @@ function attachTouch(view) {
       button(true, 0, here());
     }
     if (g.kind === 'move' || (g.kind === 'drag' && g.pad)) {
-      const m = edgeGo(ev, now, dx, dy);
+      const m = edgeGo(ev, now, dx, dy, pt);
       const p = (m.x || m.y) && padMove(view, m.x, m.y, dt);
       if (p) queueMove(view, p, g.kind === 'drag' ? 1 : 0);
     } else if (g.kind === 'drag') {
@@ -2321,7 +2381,7 @@ function attachTouch(view) {
   const end = (ev, cancelled) => {
     if (ev.pointerType !== 'touch' || !pts.has(ev.pointerId)) return;
     take(ev);
-    goOff();
+    goOff(true);
     if (g && pts.size === 2 && TWO.has(g.kind) && seen.size) twoStep(performance.now()); // a move not looked at yet
     pts.delete(ev.pointerId);
     if (!g) return;

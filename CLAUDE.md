@@ -1832,12 +1832,19 @@ the client app instead).
   of the glass that came at `GLIDE.start` px/ms or more towards it keeps the pointer going that way by itself (`edgeGo`, `goStep`,
   a frame at a time through `padBy`), at the speed it had, at most `GLIDE.max`; each direction for itself, the other one still
   follows the finger; also with the button held (a drag). It ends when the finger comes back by more than `GLIDE.back`, is lifted or cancelled, a second
-  finger comes down, or the host's screen ends that way. A finger that came slowly starts nothing. A soft light along that edge
-  (`edgeGlow`) says so. The edges are the glass's, not the page's (`glassEdges`, by `screenX/Y`): a finger goes on over a toolbar, the
+  finger comes down, or the host's screen ends that way. A soft light along that edge
+  (`edgeGlow`) says so. **A finger that came slowly and stays there** (the same evening, the user after trying it on their phone: a slow
+  finger is stopped by the edge as well, and then pushes on to go further) starts it too: a finger that stands still sends no events at
+  all, so frames look (`goStep`) while one is at the edge it came to. It must have come `GLIDE.reach` px towards the edge in this touch, its
+  last stroke more towards it than along it, and stay within `GLIDE.back` px for up to `GLIDE.hold` ms: the shorter the faster it came
+  (nothing at `GLIDE.start`, which joins the two starts), 0.7 of it while a zoomed picture has more to show at the pointer's side, 1.5 times with
+  the button held. The light is faint before the start. It begins slowly (`from`); both starts get faster to `max` within `ramp` ms. A finger that only paused to aim is told from
+  one that pushes by the time alone, so a lift within `GLIDE.undo` ms (200: less than it takes to answer to what one sees) of a slow start puts the
+  pointer and the picture back. The edges are the glass's, not the page's (`glassEdges`, by `screenX/Y`): a finger goes on over a toolbar, the
   keyboard or the space beside a camera. Seen in Google's emulator (Android 16, gesture navigation, both ways up): the coordinates
   are the screen's to the pixel, also beside the camera's cut-out where the page ends 49 px earlier; a finger that comes from inside
   is not taken for "back" or for the status bar, however long it stays; one put down within some 25 px of the left or right edge and moved
-  inwards is (`pointercancel`), as before. The self-test acts it out (its hidden window is hardly ever asked to draw: frames from a timer there).
+  inwards is (`pointercancel`), as before; the slow start there too, all four edges both ways up, with the button held, pushing again and again. The self-test acts it out (its hidden window is hardly ever asked to draw: frames from a timer there).
   **The magnifier in the black margin** (`LENS`, `placeLens`, `lensBox`, `lensPace`; 2026-12-26, the user's idea; a trial on the branch
   `phone-lens` until the user has settled its values on a real phone). The trackpad only: while the pointer is slow or still the part around it is
   shown larger in the margin the picture leaves: held sideways beside the picture, away from where the finger came down

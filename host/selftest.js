@@ -2440,8 +2440,11 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         edgeOk, JSON.stringify(edge));
       // A finger that runs into the edge of the glass (2026-12-26, the user's idea): the pointer goes on by itself that way,
       // the zoomed picture with it, and the other direction still follows the finger; a trembling finger does not end it,
-      // one that comes back does, as do its lifting, a second finger, a cancelled touch and the end of the host's screen; a
-      // finger that came slowly starts nothing; with the button held it goes on too, and lets go where the pointer is.
+      // one that comes back does, as do its lifting, a second finger, a cancelled touch and the end of the host's screen;
+      // with the button held it goes on too, and lets go where the pointer is. A finger that came slowly and stays there,
+      // pushing on, starts it as well (the user's word after trying it on their phone), a faint light first, slowly and then
+      // faster; not one that only pauses, is lifted right after (the pointer goes back to where it stood), still gets on, stops short of the
+      // edge, was put down there or moved along it, nor at the end of the host's screen.
       const glide = await js(`(async () => {
         if (typeof mainView.sel !== 'number') setSel(mainView, 0);
         if (mainView.fit !== 'fit') setFit(mainView, 'fit');
@@ -2469,12 +2472,23 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         const y1 = mainView.padAt.y; for (let i = 1; i <= 5; i++) { P('pointermove', 71, W - 10, y0 + 8 * i); await wait(16); } out.other = mainView.padAt.y > y1;
         P('pointermove', 71, W - 22, y0 + 40); await wait(30); out.back = await during(200); out.dark = !going();
         P('pointerup', 71, W - 22);
-        reset(3, .3); await run(2); out.slow = await during(200); P('pointerup', 71, W - 8);
+        reset(3, .3); await run(2); out.slow = await during(80); P('pointerup', 71, W - 8); out.paused = await during(300);
+        // Until it goes on by itself (null: not in ms), and whether a faint light came first.
+        const starts = async (ms) => { const a = X(), t = performance.now(); let soon = false; while (performance.now() - t < ms) { if (mainView.glowEl && mainView.glowEl.style.opacity === '0.45') soon = true; if (X() > a) return { ms: Math.round(performance.now() - t), soon }; await wait(8); } return null; };
+        reset(3, .3); await run(2); out.push = await starts(2000);
+        { const a = X(); await wait(200); const b = X(); await wait(600); const c = X(); await wait(200); out.faster = +((X() - c) / Math.max(b - a, 1e-6)).toFixed(1); }
+        P('pointermove', 71, W - 20); await wait(30); out.pushBack = await during(300); P('pointerup', 71, W - 20);
+        reset(3, .3); await run(2); { const a = X(); window.__rd.trace = []; out.early = !!(await starts(2000)); P('pointerup', 71, W - 8); const m = window.__rd.trace.filter((x) => x.t === 'mm').pop(); out.undone = X() === a && !!m && m.x === a; }
+        reset(3, .3); await run(1); for (let i = 0; i < 40; i++) { P('pointermove', 71, W - 28 + i * .5); await wait(8); } out.creeps = !going(); P('pointerup', 71, W - 8);
+        reset(3, .3); P('pointerdown', 71, W - 100); for (let i = 0; i <= 12; i++) { await wait(16); P('pointermove', 71, W - 100 + i * 5); } out.short = await starts(700); P('pointerup', 71, W - 40);
+        reset(3, .3); P('pointerdown', 71, W - 14, y0 - 60); for (let i = 1; i <= 12; i++) { await wait(16); P('pointermove', 71, W - 14 + i / 2, y0 - 60 + i * 4); } out.along = await starts(700); P('pointerup', 71, W - 8);
+        reset(3, .9999); await run(2); { let lit = false; for (let i = 0; i < 70; i++) { await wait(10); if (mainView.glowEl.style.opacity !== '0') lit = true; } out.ends = !lit; } P('pointerup', 71, W - 8);
         reset(3, .3); await run(20); P('pointerup', 71, W - 8); out.lifted = await during(200);
         reset(3, .3); await run(20); P('pointerdown', 72, W / 2); out.second = await during(200); P('pointerup', 72, W / 2); P('pointerup', 71, W - 8);
         reset(3, .3); await run(20); P('pointercancel', 71, W - 8); out.cancelled = await during(200);
         reset(3, .97); await run(20); for (let i = 0; i < 40 && X() < .9999; i++) await wait(50);
         await wait(80); window.__rd.trace = []; await wait(200); out.end = { x: X(), sent: window.__rd.trace.filter((m) => m.t === 'mm').length, lit: going() }; P('pointerup', 71, W - 8);
+        reset(3, .3); await run(2, true); out.pushHeld = await starts(3000); P('pointerup', 71, W - 8);
         reset(3, .3); await run(20, true); window.__rd.trace = []; out.drag = await during(300); P('pointerup', 71, W - 8); await wait(60);
         const d = window.__rd.trace.filter((m) => m.t === 'mm' || m.t === 'mu');
         out.held = d.length > 3 && d.slice(0, -1).every((m) => m.t === 'mm' && m.h === 1) && d[d.length - 1].t === 'mu' && d[d.length - 1].x === X();
@@ -2485,8 +2499,10 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
         lastView = ''; sendView(true);
         return out;
       })()`);
-      check('a phone\'s trackpad: a finger that ran into the edge of the glass keeps the pointer and the zoomed picture going, until it comes back or is lifted; one that came slowly does not',
-        glide.lit && glide.on > 0.02 && glide.panned && glide.tremble > 0.01 && glide.other && glide.back === 0 && glide.dark && glide.slow === 0 && glide.lifted === 0 && glide.second === 0
+      check('a phone\'s trackpad: a finger that ran into the edge of the glass keeps the pointer and the zoomed picture going, until it comes back or is lifted; one that came slowly does once it stays there',
+        glide.lit && glide.on > 0.02 && glide.panned && glide.tremble > 0.01 && glide.other && glide.back === 0 && glide.dark && glide.slow === 0 && glide.paused === 0
+          && glide.push && glide.push.soon && glide.faster > 1.5 && glide.pushBack === 0 && glide.early && glide.undone && glide.creeps && glide.short === null && glide.along === null && glide.ends
+          && glide.pushHeld && glide.pushHeld.ms > glide.push.ms && glide.lifted === 0 && glide.second === 0
           && glide.cancelled === 0 && glide.end.x > 0.999 && glide.end.sent === 0 && !glide.end.lit && glide.drag > 0.02 && glide.held, JSON.stringify(glide));
       // The magnifier in the black margin (2026-12-26, the user's idea): there while the pointer stands or goes slowly, gone
       // while it crosses the screen, as it was at a speed in between; the pointer in its middle, at the host's edge at the
