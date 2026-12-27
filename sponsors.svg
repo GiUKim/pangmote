@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="124" viewBox="0 0 880 124" font-family='"Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'>
+<!-- sponsors-key: 3971c65daf2efd25d853b113b9de88622ea61dc4b22988cbbe5354ff8c410b7c -->
+  <title>Pangmote 후원</title>
+  <rect width="880" height="124" rx="18" fill="#14171c"/>
+  <rect x="1" y="1" width="878" height="122" rx="17" fill="none" stroke="#2c333d" stroke-width="2"/>
+  <path transform="translate(428 14)" d="M12 21C12 21 3 14.5 3 8.6C3 5.5 5.4 3 8.4 3C10 3 11.3 3.8 12 5C12.7 3.8 14 3 15.6 3C18.6 3 21 5.5 21 8.6C21 14.5 12 21 12 21Z" fill="#4a8dff"/>
+  <text x="440" y="68" text-anchor="middle" font-size="17" font-weight="600" fill="#e6e8eb">GitHub Sponsors로 Pangmote를 응원해 주세요</text>
+  <text x="440" y="96" text-anchor="middle" font-size="13" fill="#aeb9c6">공개로 후원해 주신 분의 프로필 사진이 여기에 나옵니다</text>
+</svg>
