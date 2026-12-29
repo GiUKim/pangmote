@@ -1,0 +1,14 @@
+{
+  "ko": [
+    "조종하는 화면에서 호스트를 업데이트할 수 있습니다. 호스트에 새 버전이 있으면 알림이 뜨고, '호스트 업데이트'를 누르면 Pangmote만 다시 시작한 뒤 저절로 다시 연결됩니다. PC, 휴대폰, 브라우저에서 모두 됩니다",
+    "이 버튼은 호스트가 0.25.0 이상일 때부터 나옵니다. 그 전 버전의 호스트는 이번 한 번만 호스트 창의 '업데이트 확인'으로 업데이트하세요",
+    "PC 목록에 이전 버전을 쓰는 PC가 표시됩니다",
+    "휴대폰: 관리자 권한 창이 앞에 있는데 휴대폰 앱이 오래된 버전이면, 앱을 업데이트하라는 안내와 Play 스토어 버튼이 나옵니다"
+  ],
+  "en": [
+    "Update the host from the PC or phone you control it with: when a new version is waiting on the host, a note says so, and 'Update the host' restarts Pangmote there and connects again by itself. Works from PCs, phones and browsers",
+    "The button is there once the host runs 0.25.0 or later. Update an older host one more time with 'Check for updates' in its window",
+    "The list of PCs says which PC runs an older version",
+    "Phone: when an administrator window is in front and the phone's app is too old to control it, the note says so and opens Google Play"
+  ]
+}

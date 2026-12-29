@@ -2296,6 +2296,11 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
   - Who may come back: a device's token is never asked. A page on the key with new devices confirmed is allowed again at the
     PC (the new page has a new key of its own), so the note warns it first (`ask`); the pass of the PC's restart
     (`restart.passPut`) lets the old page in once, which only makes it load the new one.
+  - **An older Android app** (the user's go-ahead the same day, after a review of how the phone's side should go): the note above
+    comes from the host, so phones have it without an app update. The app's own version is not matched either: only where a
+    function needs a newer one does the page say so, with a button to Play (`appBefore`, `admOldApp`: administrator
+    windows need the app 0.4.0). No version of the app is written into a release as "the newest": Play alone knows which one
+    a phone can get.
   - Hosts from before 0.25.0 serve their own older page and can show none of this: the client app's list says "이전 버전: v…"
     for them (`hosts.json` `ver`, from the signed page's statement), and the host window's "업데이트 확인" updates them.
   - Checked: `release/test-hostupdate.js` (16), `test-hosts.js`, the self-test (acted out with a stand-in updater: view-only, the

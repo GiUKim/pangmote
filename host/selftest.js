@@ -925,6 +925,29 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
       } finally { Object.assign(T, saved); }
     }
 
+    // The same note on a phone whose app is older than that function (0.4.0): it says to update the app, with a button to
+    // Play; not with a newer app, not on a computer, not for a Linux host. (The host's system is acted out.)
+    {
+      const o = await js(`(async () => {
+        const ro0 = READONLY, os0 = offerInfo.os, app0 = adm.app, st0 = adm.st, out = {};
+        const look = () => { gotElev({ on: false }); gotElev({ on: true, title: 'Setup', exe: 'setup.exe', d: 0, hit: true });
+          const v = liveViews().find((x) => x.elevEl && x.elevEl.el.style.display === 'block'), a = v && v.elevEl.play, r = a && a.getBoundingClientRect();
+          return v ? { play: a.style.display !== 'none' && r.width > 20, href: a.href, hint: v.elevEl.hint.textContent } : null; };
+        try {
+          READONLY = false; adm.app = {}; adm.st = null; offerInfo.os = { ...(os0 || {}), os: 'windows' };
+          out.pc = look();
+          window.mrAndroid = { version: () => '0.3.1' }; out.old = look();
+          READONLY = true; out.ro = look(); READONLY = false;
+          offerInfo.os = { ...(os0 || {}), os: 'linux' }; out.linux = look(); offerInfo.os = { ...(os0 || {}), os: 'windows' };
+          window.mrAndroid = { version: () => '0.4.0' }; out.now = look();
+          window.mrAndroid = { version: () => { throw new Error('x'); } }; out.odd = look();
+          return out;
+        } finally { delete window.mrAndroid; gotElev({ on: false }); READONLY = ro0; offerInfo.os = os0; adm.app = app0; adm.st = st0; }
+      })()`);
+      check('an administrator window in front on a phone with an app from before 0.4.0: the note says to update the app and has a button to Play; not for a newer app, a computer, a view-only page or a Linux host',
+        o.old && o.old.play && o.old.href === 'https://play.google.com/store/apps/details?id=kr.pangmote.app' && /0\.4\.0/.test(o.old.hint) && [o.pc, o.ro, o.linux, o.now, o.odd].every((x) => x && !x.play && !/0\.4\.0/.test(x.hint)), JSON.stringify(o));
+    }
+
     // Administrator windows and UAC prompts used from the client (Windows hosts; host/adminchan.js), end to end with a
     // stand-in for the assist service's helper (adminchan.standIn; the real one: release/test-admin.js) and for the
     // client app (its half of the handshake, done here). The view-only page tells no key. Then: the host says the device

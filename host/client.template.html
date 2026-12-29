@@ -658,9 +658,10 @@ function elevEl(view) {
   const head = mk('div', 'font-weight:600'), name = mk('div', 'margin-top:2px;color:#f0c674'), how = mk('div', 'margin-top:4px;color:#c3ccd8'), hint = mk('div', 'margin-top:4px;color:#9fc3ff');
   const row = mk('div', 'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px');
   const btn = 'padding:5px 10px;border:0;border-radius:5px;background:#2b6cff;color:#fff;font:12px var(--mr-font);cursor:pointer';
-  const tm = mk('button', btn, row), min = mk('button', btn.replace('#2b6cff', '#3a4250'), row);
+  const tm = mk('button', btn, row), min = mk('button', btn.replace('#2b6cff', '#3a4250'), row), play = mk('a', btn + ';text-decoration:none', row);
+  play.href = PLAY_APP; play.rel = 'noopener noreferrer';
   view.root.appendChild(el);
-  const n = (view.elevEl = { el, head, name, how, hint, min, tm, x });
+  const n = (view.elevEl = { el, head, name, how, hint, min, tm, play, x });
   const back = () => { const p = view.panes[0]; if (doc.activeElement && el.contains(doc.activeElement) && p) p.video.focus(); }; // the keys go to the host again
   n.hide = () => { el.style.display = 'none'; back(); };
   x.addEventListener('click', () => { n.closed = hostElev ? hostElev.key : ''; n.hide(); });
@@ -704,6 +705,8 @@ function showElev(hit) {
     n.tm.textContent = tr('조종할 수 있게 다시 열기');
     n.tm.title = tr('관리자 권한 작업 관리자를 닫고, 호스트와 같은 권한으로 다시 열어 원격으로 조종할 수 있게 합니다');
     n.tm.style.display = !READONLY && isWinHost() && /^taskmgr\.exe$/i.test(e.exe) ? '' : 'none';
+    n.play.textContent = tr('Play 스토어 열기');
+    n.play.style.display = !own && admOldApp() ? '' : 'none';
     n.x.title = n.x.ariaLabel = tr('닫기');
     n.el.style.display = 'block';
   }
@@ -867,10 +870,19 @@ function admRoute(o) {
     default: return false;
   }
 }
+// An Android app from before the version that has what is wanted here. Said only where it is wanted (2026-12-29, the user's
+// go-ahead): the phone's app need not be the PC's version, and Play alone knows which version a phone can get. The link is
+// opened by Android outside the app (every version of it: MainActivity shouldOverrideUrlLoading), i.e. in Play.
+const PLAY_APP = 'https://play.google.com/store/apps/details?id=kr.pangmote.app';
+function appBefore(v) {
+  try { const a = window.mrAndroid && window.mrAndroid.version ? verOf(window.mrAndroid.version()) : ''; return !!a && verOlder(a, v); } catch { return false; }
+}
+const admOldApp = () => !READONLY && isWinHost() && !(adm.app && typeof adm.app.adminKey === 'function') && appBefore('0.4.0');
 // Why such a window cannot be used from here yet, and what the person can do about it.
 function admHint() {
   if (READONLY || !isWinHost()) return '';
-  // The Android app from 0.4.0 can (a PC added with its QR code); an older one, or a key typed in there: nothing to offer.
+  if (admOldApp()) return tr('휴대폰의 Pangmote 앱을 업데이트하면 이런 창도 조종할 수 있습니다(0.4.0부터, QR 코드로 추가한 PC에서. 호스트 PC에서 한 번 허용해야 합니다).');
+  // The Android app from 0.4.0 can (a PC added with its QR code); with a key typed in there: nothing to offer.
   if (!adm.app || typeof adm.app.adminKey !== 'function') return window.mrAndroid ? '' : tr('Pangmote 클라이언트 앱에서 등록된 기기로 접속하면 이런 창도 조종할 수 있습니다(호스트 PC에서 한 번 허용해야 합니다).');
   return adm.st === 'ask' ? tr('여기서도 조종하려면 호스트 PC 앞에서 호스트 창의 "관리자 권한 창도 원격 조종"을 켜세요. 한 번만 하면 됩니다.')
     : adm.st === 'old' || adm.st === 'none' ? tr('여기서도 조종하려면 호스트 PC 앞에서 호스트 창의 "잠금 화면에서도 원격 조종"을 설치하거나 업데이트하면서 "관리자 권한 창도 원격 조종"을 켜세요. 한 번만 하면 됩니다.') : '';
