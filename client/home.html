@@ -276,6 +276,7 @@ function subOf(h) {
   if (h.name && h.pc && h.pc !== h.name) lines.push(h.pc);
   const os = [h.osName, h.monitors > 0 ? t('모니터 {0}개', h.monitors) : '', h.paired ? t('기기로 등록됨') : ''].filter(Boolean).join(' · ');
   if (os) lines.push(os);
+  if (h.old) lines.push(t('이전 버전: v{0}', h.ver));
   if (h.lan) lines.push(t('같은 망: {0}', h.lan));
   else if (h.lanAuto) lines.push(t('같은 망(자동): {0}', h.lanAuto));
   return lines.length ? lines : [t('접속하면 정보가 채워집니다')];
@@ -293,7 +294,7 @@ function card(h) {
   const name = el('div', 'name', shown(h)); name.title = shown(h) + ' ' + t('(더블클릭: 이름 바꾸기)');
   const more = el('button', 'more', '⋯'); more.title = t('이름 바꾸기, 키 바꾸기, 지우기'); more.setAttribute('aria-label', t('더 보기'));
   top.append(os, name, more);
-  for (const line of subOf(h)) { const sub = el('div', 'sub', line); sub.title = line; top.append(sub); }
+  for (const line of subOf(h)) { const sub = el('div', 'sub', line); sub.title = h.old && line === t('이전 버전: v{0}', h.ver) ? t('마지막으로 접속했을 때 이 PC의 Pangmote가 이 앱보다 이전 버전이었습니다. 접속해서 호스트 창의 "업데이트 확인"을 누르면 업데이트할 수 있습니다.') : line; top.append(sub); }
   const bottom = el('div', 'bottom');
   const st = stateOf(h), state = el('div', 'state ' + st.cls);
   state.append(el('i', 'dot'), document.createTextNode(st.text)); state.title = st.title;

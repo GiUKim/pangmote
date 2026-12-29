@@ -14,6 +14,7 @@ const inquiry = require('./inquiry'); // the report sent to the developer when t
 const appsync = require('./appsync'); // the installed app's two faces kept one app (see appsync.js)
 const autostart = require('./autostart'); // the installed app at sign-in: the host when it is on, else the start screen (see autostart.js)
 const comeback = require('./comeback'); // whether a restart Windows plans brings this host back (ARSO)
+const hostUpdate = require('./hostupdate'); // this host updated from the client: what it is told, and the update
 const pcRestart = require('./restart'); // the host PC restarted from the client, signing in by itself after (ARSO)
 const taskmgr = require('./taskmgr'); // Task Manager opened at this program's level for the client (Windows)
 const curtain = require('./curtain'); // the privacy screen: this PC's monitors covered black while a client controls it (see curtain.js)
@@ -1468,6 +1469,12 @@ function followNewer() {
     restart(`version ${newerVersion}, which the client app installed`);
   }, 1500);
 }
+// A session began: is there an update its client could be told about (hostupdate.js)? The last look may be 6 hours old, so
+// the feed is asked again when it was over an hour ago; what it finds reaches the host window and through it the client.
+function updateLook() {
+  const u = APP && APP.update, s = u && u.status();
+  if (s && (s.state === 'idle' || s.state === 'available') && Date.now() - (s.checkedAt || 0) > 3600e3) Promise.resolve(u.check()).catch(() => {});
+}
 async function installUpdate() {
   try { if (APP && APP.update) { quitting = true; await APP.update.install(); return true; } } catch (e) { quitting = false; console.error('[host] update:', e.message); }
   return false;
@@ -1815,6 +1822,7 @@ else {
       if (sessionLive && !live) sessionEndedAt = Date.now();
       sessionLive = !!live;
       if (live) elevKey = ''; // a new client hears of a window running as administrator in front (elevatedLook)
+      if (live) updateLook();
       if (!live) mutterLater(); // GNOME on Wayland: the screen cast ends a minute after the session (a reconnect takes it over)
       setTray(!!live);
       if (!live) setTimeout(followNewer, 3000); // a version the client app installed meanwhile: now (the client may reconnect first)
@@ -1880,6 +1888,36 @@ else {
       return r;
     });
     ipcMain.handle('restart-pass', () => pcRestart.passTake(passFile()));
+    // This host updated from the client (host/hostupdate.js), only while a session is on. An isolated run has no
+    // updater: hostUpdate.T stands in (the self-test), and nothing is installed or started again.
+    const upNow = () => (ISOLATED ? { update: hostUpdate.T.update, version: hostUpdate.T.version || appVersion(), newer: '' } : { update: APP && APP.update, version: appVersion(), newer: newerVersion });
+    ipcMain.handle('host-update-info', (_e, o) => {
+      const u = upNow();
+      return hostUpdate.offer({ version: u.version, status: u.update ? u.update.status() : null, newer: u.newer, via: o && o.via, paired: !!(o && o.paired), confirmNew: !!cfg.confirmNew });
+    });
+    ipcMain.handle('host-update-go', async (_e, o) => {
+      o = o || {};
+      if (!sessionLive || quitting) return { ok: false, why: 'nosession' };
+      const u = upNow(), to = hostUpdate.offer({ version: u.version, status: u.update ? u.update.status() : null, newer: u.newer, via: o.via }).to;
+      const said = (why) => { try { accessLog.add({ ev: 'update', via: o.via, dev: o.dev, name: o.name, relay: o.relay, how: to, why }); } catch {} };
+      if (!to) return { ok: false, why: 'none' };
+      console.log(`[host] update to ${to} asked from the client`);
+      // In the access log first: the host may be gone before the page could say it. The page that asked may come back
+      // on the key without being asked at this PC (its first request after the start; a new page is asked again).
+      said('');
+      if (o.via === 'key') pcRestart.passPut(passFile(), o.pk);
+      if (!ISOLATED) quitting = true; // as installUpdate: nothing else starts a restart or a swap meanwhile
+      try {
+        await hostUpdate.run({ update: u.update, newer: u.newer, restart: () => (ISOLATED ? hostUpdate.T.restart() : restart(`version ${to}, asked from the client`)) });
+        return { ok: true };
+      } catch (e) {
+        if (!ISOLATED) quitting = false;
+        pcRestart.passTake(passFile());
+        console.error('[host] update asked from the client: ' + e.message);
+        said('failed');
+        return { ok: false, why: 'failed' };
+      }
+    });
     // ---- the privacy screen (host/curtain.js, curtain-win.js) ----------------------------------------------------
     // A client on the key or a device token covers this PC's monitors black while it controls it, when the person here
     // allowed it (curtainAllow: turned on here only, never during a remote session). Any real input at this PC lifts it.

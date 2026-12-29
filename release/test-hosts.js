@@ -53,6 +53,8 @@ const crypt = (opts = {}) => ({
   h.seen(b.id, { pc: '' });
   check('a host that names no computer does not erase the name known', h.get(b.id).pc === 'line break');
 
+  check('the version its host runs is kept as a version only, and shown to the list', h.setVersion(b.id, '0.24.0') && h.get(b.id).ver === '0.24.0' && !h.setVersion(b.id, '0.24.0') && !h.setVersion(b.id, '<b>1</b>') && !h.setVersion(b.id, '') && h.get(b.id).ver === '0.24.0'
+    && Hosts.create({ file, crypt }).get(b.id).ver === '0.24.0');
   check('a name is changed, and cut to 40', h.rename(a.id, 'N'.repeat(60)) && h.get(a.id).name.length === 40 && !h.rename('nosuchidhere', 'x'));
 
   // The PC's address on this network (its host's own relay, host/lanrelay.js): names and addresses, a port or not, at

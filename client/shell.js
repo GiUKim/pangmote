@@ -404,6 +404,7 @@ function setupIpc() {
     s.trusted = d.trusted;
     s.legacy = d.legacy;
     if (d.pin && list.markSigned) list.markSigned(s.host);
+    if (r.ok && inList && list.version) list.version(s.host, r.version); // the host's version: it serves its own page
     if (!r.ok && !s.toldUnsigned) {
       s.toldUnsigned = true;
       console.log(d.legacy ? '[client] the host sent no signed page (a host from before 0.8.0): its page keeps what it had, without device tokens'

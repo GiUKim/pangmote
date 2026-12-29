@@ -86,9 +86,7 @@ function plan(o) {
 // fails: it lets that page in again once without 허용 (passTake).
 function start({ force, pass }) {
   const flags = flagsFor(!!force);
-  if (pass && pass.file && typeof pass.pk === 'string' && pass.pk && pass.pk.length <= 200) {
-    try { fs.writeFileSync(pass.file, JSON.stringify({ pk: pass.pk, until: (pass.now || Date.now()) + PASS_MS })); } catch {}
-  }
+  if (pass) passPut(pass.file, pass.pk, pass.now);
   let code;
   try { code = T.initiate ? T.initiate(flags) : process.platform === 'win32' ? initiateReal(flags) : 50 /* ERROR_NOT_SUPPORTED */; }
   catch (e) { code = -1; }
@@ -99,6 +97,11 @@ function start({ force, pass }) {
 }
 
 const PASS_MS = 15 * 60 * 1000;
+// Also before the host is updated at a client's request (hostupdate.js): the program starts again then, not the PC.
+function passPut(file, pk, now = Date.now()) {
+  if (!file || typeof pk !== 'string' || !pk || pk.length > 200) return false;
+  try { fs.writeFileSync(file, JSON.stringify({ pk, until: now + PASS_MS })); return true; } catch { return false; }
+}
 // Read once after the restart: the page's key when the pass is still good, else ''. The file goes either way.
 function passTake(file, now = Date.now()) {
   let text, o = null;
@@ -108,4 +111,4 @@ function passTake(file, now = Date.now()) {
   return o && typeof o.pk === 'string' && o.pk.length <= 200 && Number(o.until) > now && Number(o.until) <= now + PASS_MS ? o.pk : '';
 }
 
-module.exports = { plan, start, passTake, flagsFor, whyOf, F, REASON, PASS_MS, T };
+module.exports = { plan, start, passPut, passTake, flagsFor, whyOf, F, REASON, PASS_MS, T };

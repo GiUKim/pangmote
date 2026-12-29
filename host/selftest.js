@@ -2993,6 +2993,74 @@ exports.run = async ({ cfg, buildClientHtml, buildLoaderHtml, app, offerFile, dr
     hostWin.reload();
     [ok, s] = await until((x) => x.connects > before && x.state === 'connected' && x.frames > 20, 60);
     check('auto reconnect after host restart', ok, ok ? '' : JSON.stringify(s));
+
+    // An older host updated from its client (hostupdate.js; T.update stands in for the updater: nothing is installed, and the
+    // host page loading again is the host starting again). The view-only client shows and sends nothing; then the note comes
+    // by itself once, "나중에" keeps it away for that version while the menu still has it, a failed install is said, and one
+    // that works is followed by a connection that says which version runs; so is one the app had to take back.
+    {
+      const U = require('./hostupdate').T, up = (version) => ({ state: 'available', available: version ? { version, kind: 'bundle', required: false } : null });
+      let st = up('1.1.0'), installs = 0, install = async () => { throw new Error('acted out'); };
+      const t0 = Date.now();
+      U.version = '1.0.0';
+      U.restart = () => {};
+      U.update = { status: () => st, check: async () => st, onChange: () => () => {}, install: () => { installs++; return install(); } };
+      const hjs = (code) => hostWin.webContents.executeJavaScript(code);
+      const tell = () => hjs('session ? upTell(session).then(() => 1) : 0');
+      const said = async (re, secs) => { let x = null; for (let i = 0; i < secs * 5; i++) { await sleep(200); try { x = await js('window.__rd.hostUp || null'); if (x && re.test(x.said)) return x; } catch {} } return x; };
+      const lift = (code) => js(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); READONLY = false; try { ${code} } finally { READONLY = true; } })()`);
+      await tell(); await sleep(300);
+      const ro = await js(`(async () => { send({ t: 'hostup' }); await new Promise((r) => setTimeout(r, 300)); return { up: window.__rd.hostUp, note: !!document.getElementById('hostUp') }; })()`);
+      const roInstalls = installs;
+      st = up('1.2.0');
+      await lift(`hostUpTold = false; await wait(50);`);
+      await js('READONLY = false; 1');
+      await tell(); await sleep(300);
+      const a = await lift(`
+        const el = document.getElementById('hostUp'), vis = () => !!el && getComputedStyle(el).display !== 'none', out = { shown: vis(), text: el ? el.textContent : '' };
+        const r = el.getBoundingClientRect();
+        out.inside = r.left >= 0 && r.right <= innerWidth && r.width > 100;
+        [...el.querySelectorAll('button')].pop().click();
+        out.later = !vis();
+        hostUpTold = false; gotHostVer({ v: '1.0.0', to: '1.2.0', st: 'offer' });
+        out.stillAway = !vis();
+        out.menu = actItems().some((i) => /1\\.2\\.0/.test(i.label || ''));
+        gotHostVer({ v: '1.0.0', to: '1.2.0', st: 'offer', ask: true }); showHostUp();
+        out.warned = vis() && /다시 허용/.test(el.textContent);
+        gotHostVer({ v: '1.0.0', to: '1.2.0', st: 'offer' }); showHostUp();
+        el.querySelector('button').click();
+        for (let i = 0; i < 30 && !/^failed/.test(window.__rd.hostUp.said); i++) await wait(100);
+        out.failed = window.__rd.hostUp.said; out.waiting = !!restarting;
+        return out;`);
+      const failInstalls = installs;
+      // Installed: this host comes back as 1.2.0.
+      const go = async (after) => {
+        const n = (await state()).connects;
+        install = async () => { after(); setTimeout(() => hostWin.reload(), 100); };
+        const began = await lift(`send({ t: 'hostup' }); for (let i = 0; i < 30 && !restarting; i++) await wait(50); return { waits: !!restarting && hostRestarts, kept: !!sessionStorage.getItem('mr_hostup') };`);
+        const t = Date.now();
+        const [back] = await until((x) => x.connects > n && x.state === 'connected' && x.frames > 0, 45);
+        return { ...began, back, ms: Date.now() - t };
+      };
+      const g = await go(() => { U.version = '1.2.0'; st = up(''); });
+      const done = await said(/1\.2\.0/, 5);
+      const cleared = await js(`!restarting && !hostRestarts && !sessionStorage.getItem('mr_hostup')`);
+      // Taken back: 1.3.0 did not come up, so 1.2.0 runs again and 1.3.0 is offered no more.
+      st = up('1.3.0'); await tell(); await sleep(300);
+      const b = await go(() => { st = up(''); });
+      const back = await said(/1\.3\.0/, 5);
+      const acc = accessLog.read(50).filter((e) => e.t >= t0 && e.ev === 'update').map((e) => `${e.how}${e.why ? ' ' + e.why : ''}`).reverse();
+      U.version = ''; U.update = U.restart = null;
+      await js(`store.set('mr_hostup_later', null); hostUp = null; hideHostUp(); window.__rd.hostUp = null; 1`);
+      check('an older host updated from its client: a view-only client shows and sends nothing; a note offers it once, "later" keeps it away while the menu has it, a client that must be allowed again is warned; a failure is said; installed, the client waits, connects again and says the version, or that the old one is back; the access log has each',
+        ro.up && ro.up.v === '1.0.0' && ro.up.to === '1.1.0' && !ro.note && roInstalls === 0
+        && a.shown && /1\.0\.0/.test(a.text) && /1\.2\.0/.test(a.text) && a.inside && a.later && a.stillAway && a.menu && a.warned && a.failed === 'failed failed' && !a.waiting && failInstalls === 1
+        && g.waits && g.kept && g.back && done && /업데이트했습니다/.test(done.said) && done.to === '' && cleared
+        && b.waits && b.back && back && /돌아왔습니다/.test(back.said) && back.v === '1.2.0'
+        && acc.join(', ') === '1.2.0, 1.2.0 failed, 1.2.0, 1.3.0',
+        JSON.stringify({ ro, roInstalls, a, failInstalls, g, done, cleared, b, back, acc }));
+      s = await state();
+    }
     // The loader file: fetches the client page from the host, runs it, and skips the download next time.
     {
       const lf = path.join(dir, 'loader.html');

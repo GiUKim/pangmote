@@ -146,6 +146,11 @@ contextBridge.exposeInMainWorld('hostApi', {
   restartPlan: (route) => ipcRenderer.invoke('restart-plan', route),
   restartPc: (o) => ipcRenderer.invoke('restart-pc', o),
   restartPass: () => ipcRenderer.invoke('restart-pass'),
+  // This host updated from the client (host/hostupdate.js): what a session's client is told, and the update.
+  hostUpdate: {
+    info: (o) => ipcRenderer.invoke('host-update-info', o), // { via, paired } -> { v, to, st, ask }
+    go: (o) => ipcRenderer.invoke('host-update-go', o), // -> { ok, why }: ok = the host is about to start again
+  },
   // The privacy screen (host/curtain.js): this PC's monitors covered black while a client controls it.
   curtain: {
     info: () => ipcRenderer.invoke('curtain-info'), // { no ('' = this PC can have it, 'os', 'old'), allowed, on }

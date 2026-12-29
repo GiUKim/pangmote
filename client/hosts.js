@@ -32,6 +32,7 @@ const OSES = new Set(['windows', 'linux', 'mac']);
 // The PC's address on this network, where its host's own relay is (host/lanrelay.js; from 2026-11-30): names and
 // addresses with a port or not, separated by commas or spaces, as the host window shows them. No secret: kept as text.
 const cleanLan = (s) => String(s == null ? '' : s).split(/[\s,;]+/).filter((a) => /^(\[[0-9a-fA-F:.]+\](:\d{1,5})?|[A-Za-z0-9.:-]+)$/.test(a) && a.length <= 80).slice(0, 4).join(', ');
+const cleanVer = (v) => (/^\d{1,5}(\.\d{1,5}){2}$/.test(String(v)) ? String(v) : ''); // the version its host runs
 const validDevId = (id) => typeof id === 'string' && /^[0-9a-f]{16}$/.test(id);
 // A token is known by this hash of it (the page says which token worked, see dropKey): 64 bits of a hash of
 // 256 random bits say nothing about it.
@@ -55,7 +56,7 @@ function readJson(f) {
 
 function create({ file, crypt, now = () => Date.now() }) {
   const tokFile = path.join(path.dirname(file), 'tokens.json');
-  let hosts = []; // { id, name, fp, keyEnc, addedAt, lastAt, os, osName, pc, monitors, lan, lanAuto }
+  let hosts = []; // { id, name, fp, keyEnc, addedAt, lastAt, os, osName, pc, monitors, ver, lan, lanAuto }
   let tokens = {}; // entry id -> { id, secretEnc, fp }: that host's token for this app
   // Entries whose host has sent a page a release signed (client/pagecheck.js decide): from then on an
   // unsigned page from it runs as in a browser; before, it keeps what it had before 0.8.0.
@@ -84,7 +85,7 @@ function create({ file, crypt, now = () => Date.now() }) {
         id: h.id, name: clean(h.name, 40), fp: typeof h.fp === 'string' ? h.fp.slice(0, 16) : '', keyEnc: h.keyEnc,
         addedAt: Number(h.addedAt) || 0, lastAt: Number(h.lastAt) || 0,
         os: OSES.has(h.os) ? h.os : '', osName: clean(h.osName, 60), pc: clean(h.pc, 60), monitors: Math.max(0, Math.min(64, Number(h.monitors) | 0)),
-        lan: cleanLan(h.lan), lanAuto: cleanLan(h.lanAuto),
+        ver: cleanVer(h.ver), lan: cleanLan(h.lan), lanAuto: cleanLan(h.lanAuto),
       });
     }
     let t;
@@ -119,7 +120,7 @@ function create({ file, crypt, now = () => Date.now() }) {
   const hasKey = (h) => !!h.keyEnc && h.keyEnc !== NO_KEY;
   // What a page may know of an entry: everything but the key and the token. `paired`: it connects with a
   // token of its own; `hasKey`: the key is still kept (until the token has been seen to work).
-  const pub = (h) => ({ id: h.id, name: h.name, pc: h.pc, os: h.os, osName: h.osName, monitors: h.monitors, addedAt: h.addedAt, lastAt: h.lastAt, paired: !!tokens[h.id], hasKey: hasKey(h), lan: h.lan || '', lanAuto: h.lanAuto || '' });
+  const pub = (h) => ({ id: h.id, name: h.name, pc: h.pc, os: h.os, osName: h.osName, monitors: h.monitors, ver: h.ver || '', addedAt: h.addedAt, lastAt: h.lastAt, paired: !!tokens[h.id], hasKey: hasKey(h), lan: h.lan || '', lanAuto: h.lanAuto || '' });
 
   async function seal(key) {
     if (!(await crypt.ready())) throw new Error('nostore');
@@ -265,6 +266,14 @@ function create({ file, crypt, now = () => Date.now() }) {
       const h = find(id);
       if (!h || !hasKey(h)) return null;
       try { const k = await crypt.decrypt(h.keyEnc); return validKey(k) ? k : null; } catch { return null; }
+    },
+    // The version its host runs, from the page it sent (a release's signature says which: client/pagecheck.js).
+    setVersion(id, v) {
+      const h = find(id), ver = cleanVer(v);
+      if (!h || !ver || h.ver === ver || !canWrite()) return false;
+      h.ver = ver;
+      save();
+      return true;
     },
     // A connection to that PC is up: when, and what the PC said it is (its page tells the app).
     seen(id, info, at) {

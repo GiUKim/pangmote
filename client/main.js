@@ -15,6 +15,7 @@ const AdminKeys = require('./adminkeys'); // this app's keys for administrator w
 const appsync = require('../host/appsync');
 const autostart = require('../host/autostart'); // the installed app at sign-in: the host when it is on, else the start screen
 const shellswap = require('../host/shellswap');
+const { older } = require('../host/hostupdate');
 
 // No spell checker, and no dictionary fetched from Google's servers for it (see host/main.js; every PC's
 // window has a session of its own, and each gets this when it is made).
@@ -348,6 +349,7 @@ function listMode() {
     hello: () => deviceHello(),
     // Whether that PC's host has sent a page a release signed (client/pagecheck.js decide).
     signedSeen: (id) => hosts.signedSeen(id),
+    version: (id, v) => { const ok = hosts.setVersion(id, v); if (ok) changed(); return ok; },
     markSigned: (id) => hosts.markSigned(id),
     async paired(id, dev) {
       const ok = await hosts.setDevice(id, dev);
@@ -380,7 +382,9 @@ function listMode() {
   // Only the list's own window may ask these.
   const fromHome = (e) => !!home && !home.isDestroyed() && e.sender === home.webContents;
   const handle = (name, f) => ipcMain.handle(name, (e, ...args) => (fromHome(e) ? f(...args) : null));
-  const state = (h) => ({ ...h, open: open.has(h.id), connected: connected.has(h.id) });
+  // old: that PC ran an older version than this app at its last connection (the list says so; the host's own window, and
+  // from 0.25.0 on the page while connected, can update it).
+  const state = (h) => ({ ...h, open: open.has(h.id), connected: connected.has(h.id), old: older(h.ver, APP ? APP.version : require('../host/package.json').version) });
   handle('home:list', () => ({ hosts: hosts.list().map(state), note: hosts.note() }));
   handle('home:info', async () => ({
     version: APP ? APP.version : require('../host/package.json').version,
@@ -576,6 +580,7 @@ function listMode() {
       console.log(`[client] import: ${r.ok ? 'added' : r.why}`);
       if (r.id && it && it.loader) loaders.set(r.id, path.resolve(testDir, String(it.loader)));
       if (homeShot && r.ok && it.seen) hosts.seen(r.id, it.seen, it.lastAt);
+      if (homeShot && r.ok && it.ver) hosts.setVersion(r.id, it.ver);
       if (it && it.open && !homeShot && (r.ok || r.why === 'exists')) await openHost(r.id);
     }
     changed();

@@ -931,6 +931,44 @@ function curtainTell(s, extra) {
   return curtainTold;
 }
 
+// ---- this host updated from its client (main.js 'host-update-*', hostupdate.js) --------------------------------------
+// { t: 'hostver', v, to, st, ask }: when the channel opens and whenever the updater's word changes. The client's
+// { t: 'hostup' } installs what this window's own card offers; it is told before the start ('updating'), or why not.
+let upTold = Promise.resolve();
+const upInfo = (s) => api.hostUpdate.info({ via: s.route.kind, paired: !!s.devKey }).catch(() => null);
+function upTell(s) {
+  upTold = upTold.then(async () => {
+    const i = await upInfo(s);
+    if (!i || session !== s || !s.dc || s.dc.readyState !== 'open') return;
+    const text = JSON.stringify({ t: 'hostver', ...i });
+    if (s.upSaid === text) return; // the download's progress changes nothing here
+    s.upSaid = text;
+    try { s.dc.send(text); } catch {}
+  });
+  return upTold;
+}
+// Installed, and about to start again: the connection is closed at once, or the client would look at a still picture for
+// some 10 s before it noticed (measured: WebRTC's 5 s without a packet and the page's grace).
+function upGone(s) {
+  if (session !== s) return;
+  try { s.pc.close(); } catch {}
+  teardown('호스트 업데이트로 다시 시작', true);
+}
+async function updateSelf(s, dc) {
+  if (s.updating) return;
+  s.updating = true;
+  const say = (o) => { try { if (session === s && dc.readyState === 'open') dc.send(JSON.stringify(o)); } catch {} };
+  const i = await upInfo(s);
+  if (!i || !i.to) { s.updating = false; say({ t: 'updatefail', why: 'none' }); return; }
+  say({ t: 'updating', from: i.v, to: i.to });
+  log(t('클라이언트의 요청으로 호스트를 새 버전(v{0})으로 업데이트합니다 ({1})', i.to, whoText(s.who)));
+  const r = await Promise.resolve(api.hostUpdate.go({ pk: s.route.kind === 'key' ? s.pk : '', via: s.route.kind, dev: s.route.id, name: s.who, relay: s.route.relay })).catch(() => null);
+  if (r && r.ok) { upGone(s); return; }
+  s.updating = false;
+  log(t('클라이언트가 요청한 업데이트를 설치하지 못했습니다'));
+  say({ t: 'updatefail', why: (r && r.why) || 'failed' });
+}
+
 function onClientMessage(s, dc, data) {
   if (session !== s || typeof data !== 'string') return;
   let m;
@@ -981,6 +1019,8 @@ function onClientMessage(s, dc, data) {
     api.restartPlan(s.route.kind).then((p) => { if (session === s && dc.readyState === 'open') dc.send(JSON.stringify({ t: 'restartinfo', ...p })); }).catch(() => {});
   } else if (m.t === 'restart') {
     restartPc(s, dc, !!m.force);
+  } else if (m.t === 'hostup') {
+    updateSelf(s, dc);
   } else if (m.t === 'unlock') {
     // This PC's password for its lock screen (GNOME on Wayland). It goes to main and is kept nowhere; not written to any log.
     const pw = typeof m.pw === 'string' ? m.pw : '';
@@ -1173,6 +1213,7 @@ async function sendFiles(s, files) {
 function startChannelTasks(s, dc) {
   const tx = (o) => { if (dc.readyState === 'open') dc.send(JSON.stringify(o)); };
   curtainTell(s); // what the 작업 menu's 프라이버시 보호 can do for this client
+  upTell(s); // this host's version, and the update it could take
   // Whether the screen is locked right now (the session may have started on a locked PC).
   api.hostLocked().then((v) => { screenGone.lock = !!v; screenGone.lockFrom = 'query'; }, () => {}).then(() => { if (session === s) sendLock(true); });
   // Cursor shape (or picture) -> the client draws the cursor itself.
@@ -1262,6 +1303,7 @@ async function pairDevice(s) {
   s.devId = r.id;
   adminTell(s);
   s.devKey = 'dev:' + r.id;
+  upTell(s); // with a token its client comes back without being asked here
   if (s.path === 'lan') lanSeenSet(s.devKey, true);
   log(p.pc ? t('{0}을(를) 기기로 등록했습니다 — 다음부터 키 없이 접속합니다', p.pc) : t('이 클라이언트 앱을 기기로 등록했습니다 — 다음부터 키 없이 접속합니다'));
   if (s.route.kind === 'qr') { qrDone = { name: p.pc || '?', at: Date.now() }; qrPaint(); }
@@ -2219,7 +2261,11 @@ function watchUpdates() {
   $('updCheck').onclick = checkUpdate;
   $('exitStart').onclick = () => api.startScreen().then((ok) => { if (!ok) log(t('처음 화면을 열지 못했습니다')); }, () => {});
   api.update.status().then(showUpdate, () => {});
-  api.update.onChange(showUpdate);
+  api.update.onChange((u) => {
+    showUpdate(u);
+    if (session && session.updating && u && u.state === 'ready') upGone(session);
+    else if (session) upTell(session);
+  });
 }
 
 // The lock screen support (Windows; host/assist.js): installed once with administrator rights, from this
@@ -2385,7 +2431,7 @@ function renameDevice(d, el) {
 }
 // "접속 기록": what came to this host, the newest first (main.js keeps it in access.log, 90 days).
 // (Words of their own, not the buttons' '허용'/'거부' or the tray's '종료': a translation reads them as what happened.)
-const ACCESS_WHAT = { connect: '접속', end: '접속 종료', denied: '거부됨', paired: '기기 등록', asked: '허용 요청', approved: '허용됨', restart: '원격으로 PC 다시 시작', unlock: '원격으로 잠금 풀기' };
+const ACCESS_WHAT = { connect: '접속', end: '접속 종료', denied: '거부됨', paired: '기기 등록', asked: '허용 요청', approved: '허용됨', restart: '원격으로 PC 다시 시작', unlock: '원격으로 잠금 풀기', update: '원격으로 호스트 업데이트' };
 const UNLOCK_WHY = { wrong: '비밀번호가 맞지 않음', wait: '비밀번호를 여러 번 틀림', failed: '잠금을 풀지 못함' };
 // The privacy screen's entries say on or off.
 const accessWhat = (e) => (e.ev === 'curtain' ? (e.on ? '프라이버시 보호 켜짐' : '프라이버시 보호 꺼짐') : ACCESS_WHAT[e.ev]);
@@ -2521,6 +2567,7 @@ async function renderAccess() {
     if (e.ev === 'denied') parts.push(ACCESS_WHY[e.why] ? t(ACCESS_WHY[e.why]) : e.why || '');
     if (e.ev === 'approved') parts.push(GATE_HOW[e.how] ? t(GATE_HOW[e.how]) : e.how || '');
     if (e.ev === 'restart' && (RESTART_WHY[e.why] || RESTART_WHY[e.how])) parts.push(t(RESTART_WHY[e.why] || RESTART_WHY[e.how]));
+    if (e.ev === 'update') parts.push(e.why ? t('설치하지 못함') : e.how ? 'v' + e.how : '');
     if (e.ev === 'unlock' && e.why) parts.push(t(UNLOCK_WHY[e.why] || UNLOCK_WHY.failed));
     if (e.ev === 'curtain' && !e.on && CURTAIN_WHY[e.how]) parts.push(t(CURTAIN_WHY[e.how]));
     const line = document.createElement('div');

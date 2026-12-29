@@ -2278,6 +2278,36 @@ Windows and Linux: one program with two faces (`--host`, `--client`). Read `app/
     a refusal acted out with 1191; a restart under way: the client told and waiting, the forced flags, the pass the
     session's key, read once, both in the access log). Not tried yet: the whole way with a real restart (the test VMs
     have the call, not this code), a PC with another user signed in, a program that holds the restart up.
+- **The host updated from the client** (`host/hostupdate.js`; the user's go-ahead 2026-12-29, after asking whether the two PCs'
+  versions are matched). They are not, on purpose: the page comes from the host, so a session always fits, and each PC takes
+  its updates by itself. But an ordinary update waits for somebody at the host's window. So the host tells its client which
+  version it runs and which one its own updater found (`hostver`), a note offers it ("호스트 PC의 Pangmote가 이전 버전입니다",
+  once per page by itself, not for 7 days after 나중에 for that version: `mr_hostup_later`), and the 작업 menu has "호스트 업데이트…"
+  as long as it waits. `hostup` makes the host do what its own window offers, nothing else: the client names no version
+  and no address, and only the shell's updater installs (signed releases, never an older one, taken back when they do not
+  come up).
+  - Never on a one-time code or a QR pairing (they end with the host), never for an update that needs a new package. A
+    required one, which waits up to 30 minutes for the session to end, starts at once when asked; so does a version this
+    PC's client app installed already. When a session begins and the last look at the feed was over an hour ago, the host asks
+    it again (`updateLook`; PRIVACY.md says so).
+  - The client keeps trying meanwhile (`restarting` with `hostRestarts`: every 2.5 s, 10 minutes at most) and usually loads itself
+    anew (the new host serves a new page), so what was asked is kept in the tab's storage (`mr_hostup`), and the first
+    `hostver` after it says "updated" or "went back to the version before".
+  - Who may come back: a device's token is never asked. A page on the key with new devices confirmed is allowed again at the
+    PC (the new page has a new key of its own), so the note warns it first (`ask`); the pass of the PC's restart
+    (`restart.passPut`) lets the old page in once, which only makes it load the new one.
+  - Hosts from before 0.25.0 serve their own older page and can show none of this: the client app's list says "이전 버전: v…"
+    for them (`hosts.json` `ver`, from the signed page's statement), and the host window's "업데이트 확인" updates them.
+  - Checked: `release/test-hostupdate.js` (16), `test-hosts.js`, the self-test (acted out with a stand-in updater: view-only, the
+    note, later, the menu, the warning, a failure, installed, taken back, the access log) and, for real, 2026-12-29: five
+    versions of this code signed with a throwaway key, a feed and a relay on 127.0.0.1, the installed app as the host and a
+    client pressing the note's button. From the press to the picture 4 s on Ubuntu 24.04 (Xvfb), 9.7 s on Windows 11 (the
+    0.24.0 package in its VM); a version whose code throws at its start: back on the one before after 3.8 and 8.6 s, and the
+    client says so. On Linux also a phone-sized page on the key, and one that was asked for again at the host. At first
+    the client looked at a still picture for 10 s before it noticed that the host was gone, so the host closes the
+    connection itself once the update is installed (`upGone`).
+    Not tried: a slow download, a version that starts but never says it is up (the shell takes it back after 2 minutes, and
+    the client waits 10), a real phone, a GNOME Wayland host.
 - **The shell replaced by a newer package** (`host/shellswap.js`, 0.7.0; the user's go-ahead 2026-11-16,
   after an app unpacked from the 0.4.2 package kept showing its old first-start dialog: without this every
   PC needs its package unpacked again by hand for a new Electron or shell, and a PC reached only through
@@ -2448,7 +2478,7 @@ that name is made again under the account; GitHub Pages is not forwarded: the we
 Set up 2026-11-15 at the user's request ("기능을 넣을 때 통과해야 하는 벤치마크, 버그를 잡는 CI/CD"):
 
 - **`.github/workflows/ci.yml`** on every push to `main`, every pull request, by hand and weekly:
-  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-taskmgr.js`, `test-curtain.js`, `test-admin.js`, `test-signal.js`, `test-relay-watch.js`, `test-turn.js`, `test-inquiry.js`, `test-dbus.js`, `test-waylock.js`, `test-xwl.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
+  `checks` (`release/ci-checks.js`, `test-update.js`, `test-hosts.js`, `test-devices.js`, `test-qr.js`, `test-totp.js`, `test-pagecheck.js`, `test-appsync.js`, `test-autostart.js`, `test-comeback.js`, `test-shellswap.js` with sh, `test-watchdog.js`, `test-cycle.js`, `test-relaunch.js`, `test-report.js`, `test-restart.js`, `test-hostupdate.js`, `test-taskmgr.js`, `test-curtain.js`, `test-admin.js`, `test-signal.js`, `test-relay-watch.js`, `test-turn.js`, `test-inquiry.js`, `test-dbus.js`, `test-waylock.js`, `test-xwl.js`, `test-keylock.js`, `test-imecheck.js`, `test-i18n.js`, `test-signed-exe.js`, `test-sponsors.js`), `native` (`release/ci-native.js`:
   every committed binary rebuilt from `native/` with Ubuntu 22.04's mingw-w64 and compared byte for byte),
   `Windows self-test` (`test-admin.js` against the committed winassist.exe, `test-assist.js`, `test-curtain.js --real --inject`, `test-signed-exe.js` with Windows' Authenticode verdict, `test-shellswap.js` with PowerShell, `test-watchdog.js`, the self-test with `--client-app-check` (from 2026-11-16: device tokens, and safeStorage's key that only a normal quit writes, are Windows matters)), `Windows packaged app` (`test-app.js --packaged`), `Linux X11 self-test` (the self-test with
   `--input-check --clip-check --client-app-check` under Xvfb), `Linux X11 packaged app` (`test-app.js --packaged`), `Android app` (the test APK, the bundle and lint; Gradle's downloads kept between runs with `actions/cache`) and the `performance
@@ -2605,6 +2635,7 @@ Run from `host/` with Electron's env var cleared.
 | `electron . --selftest --curtain-check [--curtain-wait=<s>]` | Windows, a test PC: the privacy screen with the real helper in the self-test's session. Every monitor goes black for some seconds (the system cursors hidden too); checked that each is covered where Windows has it and left out of the capture, and that the client's picture still shows the desktop. `--curtain-wait` then waits for the mouse or a key at the PC (nothing is injected), which must lift it |
 | `electron . --selftest --taskmgr-check` | Windows, a test PC (or with the user's agreement): only Task Manager at the host's own level for real. Starts one as at the PC (elevated on an administrator's account with UAC on), lets the host's way replace it with one at its own level, then once more with none open, and closes what it opened. Windows open and close on the screen for some seconds; no input is injected. A Task Manager open already is left alone (nothing checked) |
 | `node release/test-restart.js` | The host PC restarted from the client (`host/restart.js`) in plain Node with a stand-in for the Win32 call: the ARSO flags with and without force, the Win32 errors as the client reads them, what the person is told before (`plan`), the pass for after the restart (written before the call, taken away when it fails, read once, expired, broken, too long). Restarts nothing. A second |
+| `node release/test-hostupdate.js` | The host updated from the client (`host/hostupdate.js`) in plain Node with a stand-in for the updater: what is offered to whom, the warning, ordinary, required and already installed updates, failures. A second |
 | `node release/test-relaunch.js` | The app started again after it ended (`host/relaunch.js`): starts once the old process is gone, its arguments as they are, no no-new-privileges flag (Linux). Seconds |
 | `node release/test-cycle.js` | Connections that come back on themselves (`host/cycle.js`) in plain Node: a client app on this PC (`self`), the client app of a PC this PC's client app controls (`loop`), a chain, a browser, a stale or dead `live.json`. A second |
 | `node release/test-signal.js` | The signaling channel (`host/signal.js`) in plain Node against a relay of its own that keeps long bodies as attachments as ntfy.sh does: chunks within 4096 bytes, the client page as one attachment and the receiver fetching only the relay's own file address, a relay that keeps no files, chunks of 3000 characters from older senders, a 429; and `natOf` on made-up candidates. A second |
@@ -2686,6 +2717,7 @@ must then be given the new file). Run `npm run selftest` after either.
 | `host/report.js`, `release/test-report.js` | The problem report: the tails of the logs, the text scrubbed of keys, tokens, codes, names and full addresses, kept under its size; its test, plain Node (see "The problem report") |
 | `host/curtain.js`, `host/curtain-win.js`, `release/test-curtain.js` | The privacy screen: who may cover the host's monitors black and when it goes (Electron-free), the Win32 helper that puts the black windows up (left out of the capture) and lifts them at real input; its test, plain Node (see "The privacy screen") |
 | `host/taskmgr.js`, `release/test-taskmgr.js` | Task Manager opened at the host's own level for the client (Windows: RunAsInvoker, an elevated one closed first), so that it can be used remotely; its test, plain Node (see "A window running as administrator in front") |
+| `host/hostupdate.js`, `release/test-hostupdate.js` | The host updated from its client: what the client is told and the update itself; its test, plain Node (see "The host updated from the client") |
 | `host/restart.js`, `release/test-restart.js` | The host PC restarted from the client the way Windows Update does it (ARSO: signed in and locked after it), what the client is told before, the pass that lets the asking page back in once without 허용; its test, plain Node (see "The host PC restarted from the client") |
 | `host/cycle.js`, `release/test-cycle.js` | Whether a hello comes back on itself (`self`: this PC's own client app; `loop`: the client app of a PC this PC's client app controls), from the hello's `from`, this start's id and the client app's `live.json`; its test, plain Node. See "Connections that come back on themselves" |
 | `host/lanrelay.js`, `release/test-lanrelay.js` | The host's own relay for the PCs of its network (closed networks): the host's topics only, who may come, limits; its test, plain Node. See "The host's own relay for its network" |
@@ -2925,6 +2957,10 @@ Data channel `input` (JSON text):
 | client -> host | `restartq` | (2026-12-08) The 작업 menu's "호스트 PC 다시 시작…": what would a restart do? Not sent by a view-only page |
 | host -> client | `restartinfo` | The answer (`restart.plan`): `can` (Windows hosts only), `arso` (`on`, `user`, `policy`, `managed`, '' unknown), `autostart` (`on`, `off`, `none`: not the installed app), `unlock` (the lock screen helper: `on`, `none`, `stopped`, `old`), `code` (this session is on a one-time code, which ends with the host) |
 | client -> host | `restart` | Restart the host PC now: `force` (programs and other users' sessions closed without asking). Only during a session; not sent by a view-only page |
+| host -> client | `hostver` | (2026-12-29) When the channel opens and when it changes: `v` (this host's version), `to` (the update on offer, or ''), `st` (`offer`; `busy`: being installed already), `ask` (this client has to be allowed at the PC again after it) |
+| client -> host | `hostup` | The note's or the 작업 menu's "호스트 업데이트": install what `hostver` offered and start again. Not sent by a view-only page |
+| host -> client | `updating` | It begins (`from`, `to`): the client keeps trying to connect and says so |
+| host -> client | `updatefail` | It could not be installed (`why`: `none`, `failed`, `nosession`); the host goes on as it was |
 | host -> client | `restarting` | Sent before the call: the client keeps trying to connect for 10 minutes and says so |
 | host -> client | `restartfail` | Windows refused: `why` (`others`: another user signed in, `already`, `denied`, `os`, `failed`) and `code` (the Win32 error) |
 | client -> host | `unlock` | (GNOME on Wayland, 2026-12-24) `pw`: that PC's sign-in password, typed over the picture while `lock` came with `pw`. Checked by PAM on the host, kept nowhere. Not sent by a view-only page |
